@@ -1671,23 +1671,33 @@ const DirectoryPage = (() => {
           item.anexo===''||item.anexo===null||item.anexo===undefined?'—':String(item.anexo),key(item.observaciones)
         ].forEach(value=>{const td=document.createElement('td');td.textContent=value||'—';row.appendChild(td);});
         const actions=document.createElement('td');actions.className='directory-assignment-actions';
-        const edit=document.createElement('button');edit.type='button';edit.className='sunarp-btn sunarp-btn-outline directory-small-button';
-        edit.textContent='Editar';edit.disabled=editorIsOpen;edit.addEventListener('click',()=>openAssignmentEditor(index));actions.appendChild(edit);
+        const edit=SUNARPUI.createButton({
+          label:'Editar',
+          variant:'outline',
+          className:'sunarp-btn-outline directory-small-button',
+          disabled:editorIsOpen,
+          onClick:()=>openAssignmentEditor(index)
+        });
+        actions.appendChild(edit);
         if(!key(item.asignacion_id)||canDeleteAssignments){
-          const remove=document.createElement('button');remove.type='button';remove.className='sunarp-btn sunarp-btn-outline directory-small-button';
-          remove.textContent='Quitar';remove.disabled=editorIsOpen;
-          remove.addEventListener('click',()=>{
-            const candidate=draft[index];
-            if(key(candidate.asignacion_id)){
-              const anotherPersisted=draft.some((item,itemIndex)=>itemIndex!==index&&key(item.asignacion_id));
-              if(!anotherPersisted){
-                notify('warning','Conserva al menos una asignación registrada. Puedes editarla o mantenerla y agregar otras asignaciones.');
-                return;
+          const remove=SUNARPUI.createButton({
+            label:'Quitar',
+            variant:'outline',
+            className:'sunarp-btn-outline directory-small-button',
+            disabled:editorIsOpen,
+            onClick:()=>{
+              const candidate=draft[index];
+              if(key(candidate.asignacion_id)){
+                const anotherPersisted=draft.some((item,itemIndex)=>itemIndex!==index&&key(item.asignacion_id));
+                if(!anotherPersisted){
+                  notify('warning','Conserva al menos una asignación registrada. Puedes editarla o mantenerla y agregar otras asignaciones.');
+                  return;
+                }
               }
+              const deleted=draft.splice(index,1)[0];
+              if(key(deleted.asignacion_id))removedIds.add(key(deleted.asignacion_id));
+              renderTable();
             }
-            const deleted=draft.splice(index,1)[0];
-            if(key(deleted.asignacion_id))removedIds.add(key(deleted.asignacion_id));
-            renderTable();
           });
           actions.appendChild(remove);
         }
@@ -1714,8 +1724,14 @@ const DirectoryPage = (() => {
       const condition=makeSelect(conditions.map(x=>({value:x.id,label:key(x.name)})),'Selecciona una condición',current?conditionId(current.condicion_cargo):'');
       condition.id='directoryEditorCondition';condition.required=true;
       const annex=makeInput('number',current&&current.anexo);annex.id='directoryEditorAnnex';annex.min='1';annex.max='99999';annex.step='1';
-      const observations=document.createElement('textarea');observations.id='directoryEditorObservations';observations.className='sunarp-input';
-      observations.rows=2;observations.maxLength=1000;observations.value=current?key(current.observaciones):'';
+      const observations=SUNARPUI.createField({
+        kind:'textarea',
+        value:current?key(current.observaciones):'',
+        rows:2,
+        maxLength:1000,
+        inputClassName:'sunarp-input'
+      }).input;
+      observations.id='directoryEditorObservations';
       fields.append(makeField('Cargo *',cargo),makeField('Condición del cargo *',condition),makeField('Anexo',annex),makeField('Observaciones',observations));
       panel.append(heading,fields);
 
@@ -1733,8 +1749,18 @@ const DirectoryPage = (() => {
       locationFields.append(siteField,localField);location.append(locationTitle,locationFields,hierarchyHost,relationField);panel.appendChild(location);
 
       const actions=document.createElement('div');actions.className='directory-assignment-editor-actions';
-      const cancel=document.createElement('button');cancel.type='button';cancel.className='sunarp-btn sunarp-btn-outline';cancel.textContent='Cancelar';
-      const save=document.createElement('button');save.type='button';save.className='sunarp-btn sunarp-btn-primary';save.textContent=current?'Actualizar asignación':'Agregar a la tabla';
+      const cancel=SUNARPUI.createButton({
+        label:'Cancelar',
+        variant:'outline',
+        className:'sunarp-btn-outline',
+        onClick:closeEditor
+      });
+      const save=SUNARPUI.createButton({
+        label:current?'Actualizar asignación':'Agregar a la tabla',
+        variant:'primary',
+        className:'sunarp-btn-primary',
+        onClick:saveAssignment
+      });
       actions.append(cancel,save);panel.appendChild(actions);editorHost.appendChild(panel);
 
       let snapshot=null,hierarchy=null;
@@ -1822,8 +1848,7 @@ const DirectoryPage = (() => {
       site.addEventListener('change',()=>{selectedLocal='';selectedPath=[];selectedRelation='';loadLocation(site.value,false);});
       local.addEventListener('change',()=>{selectedLocal=key(local.value);selectedPath=[];selectedRelation='';if(snapshot){hierarchy=buildHierarchyContext(snapshot,site.value,selectedLocal);renderHierarchy();}});
       relation.addEventListener('change',()=>{selectedRelation=key(relation.value);});
-      cancel.addEventListener('click',closeEditor);
-      save.addEventListener('click',()=>{
+      function saveAssignment(){
         if(!cargo.value)return cargo.reportValidity();if(!condition.value)return condition.reportValidity();
         const relationId=key(relation.value||selectedRelation);
         const relationItem=(snapshot&&snapshot.catalogs.estructuraLocal||[]).find(x=>key(x.id)===relationId);
@@ -1836,7 +1861,7 @@ const DirectoryPage = (() => {
           condicion_cargo:key(condition.value),anexo:annex.value===''?'':Number(annex.value),observaciones:key(observations.value),
           estructura_local_id:relationId,local_id:localId});
         if(Number.isInteger(editIndex))draft[editIndex]=updated;else draft.push(updated);closeEditor();
-      });
+      }
       if(initialSite)await loadLocation(initialSite,true);
       else if(!canChooseSite&&fixedSiteId){site.value=fixedSiteId;await loadLocation(fixedSiteId,false);}
     }

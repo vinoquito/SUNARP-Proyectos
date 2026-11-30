@@ -20,14 +20,18 @@ test('los siete módulos delegan campos simples en SUNARP UI', () => {
   }
 });
 
-test('los módulos que crean botones delegan en SUNARP UI', () => {
+test('los módulos que crean botones delegan en SUNARP UI y no duplican el DOM del botón', () => {
   for (const name of [
+    'DirectoryScripts.html',
     'AccessManagementScripts.html',
     'GeographicMaintenanceScripts.html',
     'SecurityMaintenanceScripts.html'
   ]) {
-    assert.match(read(name), /SUNARPUI\.createButton\s*\(/, name);
+    const source = read(name);
+    assert.match(source, /SUNARPUI\.createButton\s*\(/, name);
+    assert.doesNotMatch(source, /document\.createElement\(['"]button['"]\)/, name);
   }
+  assert.doesNotMatch(read('DirectoryScripts.html'), /document\.createElement\(['"]textarea['"]\)/);
 });
 
 test('Administración de accesos utiliza el loader localizado compartido', () => {
