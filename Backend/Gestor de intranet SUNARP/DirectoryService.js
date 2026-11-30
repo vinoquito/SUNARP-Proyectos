@@ -2055,7 +2055,7 @@ function getDirectorySiteData(sedeId) {
       typeof SUNARPCore.getOrBuildCachedValue === 'function' &&
       _directoryKey_(authorization.auth && authorization.auth.personaId)) {
     const authorizationFingerprint = _directoryAuthorizationCacheFingerprint_(authorization);
-    const cacheKey = 'directory-site-snapshot:v5:' +
+    const cacheKey = 'directory-site-snapshot:v6:' +
       _directoryKey_(authorization.auth.personaId) + ':' +
       selectedSedeId + ':' + authorizationFingerprint;
     const cacheLookupStartedAt = Date.now();
@@ -2146,7 +2146,7 @@ function getDirectoryAuthorizedData() {
     validateSnapshot: false
   };
   const authorizationFingerprint = _directoryAuthorizationCacheFingerprint_(authorization);
-  const cacheKey = 'directory-authorized-snapshot:v1:' +
+  const cacheKey = 'directory-authorized-snapshot:v2:' +
     _directoryKey_(authorization.auth && authorization.auth.personaId) + ':' +
     authorizationFingerprint;
   const cacheStartedAt = Date.now();
