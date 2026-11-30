@@ -38,7 +38,9 @@ function include(fileName) {
  */
 function getAppShellConfig() {
   const auth = getAuthContext_();
-  const sourceItems = _mergeMaintenanceNavigationItems_(getNavigationItems_());
+  const sourceItems = _mergeAgentsSunarpNavigationItems_(
+    _mergeMaintenanceNavigationItems_(getNavigationItems_())
+  );
 
   const allowedItems = sourceItems.filter(item => {
     const requiredCode = String(item.permissionCode || '')
@@ -214,6 +216,60 @@ function _mergeMaintenanceNavigationItems_(sourceItems) {
     }
   });
 
+  return items.sort((a, b) => Number(a.order || 9999) - Number(b.order || 9999));
+}
+
+
+/**
+ * Incorpora Agentes SUNARP a Gestión de contenidos.
+ * El enlace se filtra posteriormente con AGENTES_SUNARP_VER.
+ */
+function _mergeAgentsSunarpNavigationItems_(sourceItems) {
+  const items = (sourceItems || []).map(item => Object.assign({}, item));
+  const normalize = value => String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  let parent = items.find(item =>
+    normalize(item.label) === 'gestion de contenidos'
+  );
+  if (!parent) {
+    const used = new Set(items.map(item => String(item.id || '').toUpperCase()));
+    let id = 'GESTION_CONTENIDOS';
+    let suffix = 2;
+    while (used.has(id)) id = 'GESTION_CONTENIDOS_' + suffix++;
+    parent = {
+      id, parentId: '', label: 'Gestión de contenidos',
+      description: 'Administración de contenidos y recursos institucionales.',
+      icon: 'article', route: '', order: 20, permissionCode: ''
+    };
+    items.push(parent);
+  }
+  const infoPersonal = items.find(item =>
+    String(item.route || '').trim().toLowerCase() === 'informacion-personal'
+  );
+  const nextOrder = infoPersonal ? Number(infoPersonal.order || 1) + 1 : 2;
+  let item = items.find(candidate =>
+    String(candidate.route || '').trim().toLowerCase() === 'agentes-sunarp'
+  );
+  if (!item) {
+    const usedIds = new Set(items.map(candidate => String(candidate.id || '').toUpperCase()));
+    let id = 'GESTION_CONTENIDOS_AGENTES_SUNARP';
+    let suffix = 2;
+    while (usedIds.has(id)) id = 'GESTION_CONTENIDOS_AGENTES_SUNARP_' + suffix++;
+    item = { id };
+    items.push(item);
+  }
+  Object.assign(item, {
+    parentId: String(parent.id),
+    label: 'Agentes SUNARP',
+    description: 'Administra los agentes SUNARP y sus datos de ubicación.',
+    icon: 'location_on',
+    route: 'agentes-sunarp',
+    order: nextOrder,
+    permissionCode: 'AGENTES_SUNARP_VER'
+  });
   return items.sort((a, b) => Number(a.order || 9999) - Number(b.order || 9999));
 }
 
