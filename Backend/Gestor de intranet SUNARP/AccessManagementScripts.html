@@ -501,23 +501,7 @@
   /**
  * Cambia el estado y actualiza la tabla.
  */
-async function changeAccessStatus(method, id, row, entityLabel) {
-  const isActive = _accessUiIsActive(row.active);
-  const nextActive = !isActive;
-  const action = isActive ? 'desactivar' : 'activar';
-  const confirmed = window.confirm('¿Deseas ' + action + ' ' + entityLabel + '?\n\n' + id);
-  if (!confirmed) return;
-  const finishLoading = beginAccessPanelLoading();
-  let result;
-  try {
-    result = await rpc(method, id, nextActive);
-    invalidateAccessAuditPageCache();
-    await refreshCurrentTabData(false);
-  } finally {
-    finishLoading();
-  }
-  SUNARPUI.notify('success', result.message || 'Estado actualizado correctamente.');
-}
+// El cambio de estado y su confirmación se delegan en SUNARP UI.
 
 
 function _accessUiIsActive(value) {
@@ -527,31 +511,30 @@ function _accessUiIsActive(value) {
 
 function createAccessStatusCell(row, method, id, entityLabel) {
   const active = _accessUiIsActive(row.active);
-  const wrapper = document.createElement('div');
-  wrapper.className = 'access-status-cell';
-  wrapper.appendChild(SUNARPUI.createBadge({
-    label: active ? 'Activo' : 'Inactivo',
-    variant: active ? 'success' : 'danger',
-    icon: active ? 'check_circle' : 'cancel'
-  }));
-  const link = document.createElement('button');
-  link.type = 'button';
-  link.className = active
-    ? 'access-status-link access-status-link--deactivate'
-    : 'access-status-link access-status-link--activate';
-  link.textContent = active ? 'Desactivar' : 'Activar';
-  link.addEventListener('click', async () => {
-    link.disabled = true;
-    try {
-      await changeAccessStatus(method, id, row, entityLabel);
-    } catch (error) {
-      SUNARPUI.notify('error', error.message || 'No se pudo cambiar el estado.');
-    } finally {
-      if (link.isConnected) link.disabled = false;
-    }
+  return SUNARPUI.createStatusAction({
+    active: active,
+    className: 'access-status-cell',
+    confirm: nextActive => ({
+      title: '¿Deseas ' + (nextActive ? 'activar ' : 'desactivar ') + entityLabel + '?',
+      text: id,
+      icon: 'warning',
+      confirmButtonText: nextActive ? 'Sí, activar' : 'Sí, desactivar',
+      cancelButtonText: 'Cancelar'
+    }),
+    onChange: async nextActive => {
+      const finishLoading = beginAccessPanelLoading();
+      try {
+        const result = await rpc(method, id, nextActive);
+        invalidateAccessAuditPageCache();
+        await refreshCurrentTabData(false);
+        SUNARPUI.notify('success', result.message || 'Estado actualizado correctamente.');
+        return Object.assign({}, result, { active: nextActive });
+      } finally {
+        finishLoading();
+      }
+    },
+    onError: error => SUNARPUI.notify('error', error.message || 'No se pudo cambiar el estado.')
   });
-  wrapper.appendChild(link);
-  return wrapper;
 }
 
 

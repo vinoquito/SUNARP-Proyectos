@@ -1259,38 +1259,12 @@ const DirectoryPage = (() => {
           key: 'active',
           label: 'Estado',
           searchable: false,
-          render: (value, record) => {
-            const active = isActive(record);
-            const wrapper = document.createElement('div');
-            wrapper.className = 'sunarp-datatable-status access-status-cell';
-            const badge = SUNARPUI.createBadge({
-              label: active ? 'Activo' : 'Inactivo',
-              variant: active ? 'success' : 'danger',
-              icon: active ? 'check_circle' : 'cancel'
-            });
-            wrapper.appendChild(badge);
-            const statusButton = document.createElement('button');
-            statusButton.type = 'button';
-            statusButton.className =
-              `sunarp-datatable-status-link access-status-link ${
-                active
-                  ? 'sunarp-datatable-status-link--deactivate access-status-link--deactivate'
-                  : 'sunarp-datatable-status-link--activate access-status-link--activate'
-              }`;
-            statusButton.textContent = active ? 'Desactivar' : 'Activar';
-            statusButton.addEventListener('click', async () => {
-              statusButton.disabled = true;
-              try {
-                await changeDirectoryStatus(record, !active);
-              } catch (error) {
-                notify('error', error.message || 'No se pudo cambiar el estado.');
-              } finally {
-                if (statusButton.isConnected) statusButton.disabled = false;
-              }
-            });
-            wrapper.appendChild(statusButton);
-            return wrapper;
-          }
+          render: (value, record) => SUNARPUI.createStatusAction({
+            active: isActive(record),
+            className: 'access-status-cell',
+            onChange: nextActive => changeDirectoryStatus(record, nextActive),
+            onError: error => notify('error', error.message || 'No se pudo cambiar el estado.')
+          })
         }
       ],
       pageSize: 10,
@@ -1913,21 +1887,18 @@ const DirectoryPage = (() => {
  * Activa o desactiva un servidor desde su celda de estado.
  */
 async function changeDirectoryStatus(record, active) {
-
   const result = await callServer(
     'setDirectoryAssignmentActive',
     record.asignacion_id || record.id,
     active
   );
-
   await refreshActiveSede();
-
   notify(
     'success',
     result.message ||
-      `Asignación ${active ? 'activada' : 'desactivada'} correctamente.`
+      'Asignación ' + (active ? 'activada' : 'desactivada') + ' correctamente.'
   );
-
+  return Object.assign({}, result, { active });
 }
 
 
@@ -1936,22 +1907,15 @@ async function changeDirectoryStatus(record, active) {
  * Utiliza SweetAlert2 para solicitar confirmación.
  */
 async function deleteDirectoryEntry(record) {
-  if (!window.Swal) {
-    throw new Error('SweetAlert2 no está disponible. Verifica su carga en SUNARP UI.');
-  }
   const fullName = [record.nombres, record.apellidos].filter(Boolean).join(' ');
-  const confirmation = await Swal.fire({
+  const confirmed = await SUNARPUI.confirmAction({
     title: '¿Eliminar servidor?',
     text: 'Se eliminará el servidor y sus registros relacionados únicamente si no tiene acciones operativas registradas que deban conservarse para la trazabilidad.',
     icon: 'warning',
-    showCancelButton: true,
     confirmButtonText: 'Sí, eliminar servidor',
-    cancelButtonText: 'Cancelar',
-    reverseButtons: true,
-    focusCancel: true,
-    customClass: { popup: 'sunarp-swal-popup' }
+    cancelButtonText: 'Cancelar'
   });
-  if (!confirmation.isConfirmed) return;
+  if (!confirmed) return;
 
   const result = await callServer('deleteDirectoryPerson', record.persona_id);
   await refreshActiveSede();

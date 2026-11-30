@@ -84,41 +84,24 @@
   }
 
   function statusCell(record) {
-    const active = record.active === true;
-    const wrapper = element('div', 'sunarp-datatable-status access-status-cell');
-    wrapper.appendChild(SUNARPUI.createBadge({
-      label: active ? 'Activo' : 'Inactivo',
-      variant: active ? 'success' : 'danger',
-      icon: active ? 'check_circle' : 'cancel'
-    }));
-    const statusButton = element(
-      'button',
-      'sunarp-datatable-status-link access-status-link ' +
-        (active
-          ? 'sunarp-datatable-status-link--deactivate access-status-link--deactivate'
-          : 'sunarp-datatable-status-link--activate access-status-link--activate'),
-      active ? 'Desactivar' : 'Activar'
-    );
-    statusButton.type = 'button';
-    statusButton.addEventListener('click', async () => {
-      statusButton.disabled = true;
-      try {
-        const result = await rpc('setAgentsSunarpStatus', record.id, !active);
-        record.active = result.active;
+    return SUNARPUI.createStatusAction({
+      active: record.active === true,
+      className: 'access-status-cell',
+      onChange: async nextActive => {
+        const result = await rpc('setAgentsSunarpStatus', record.id, nextActive);
+        record.active = result && typeof result.active === 'boolean'
+          ? result.active
+          : nextActive;
         if (state.table && typeof state.table.setData === 'function') {
           state.table.setData(filteredRecords());
         } else {
           renderTable();
         }
-        notify('success', result.message || 'Estado actualizado correctamente.');
-      } catch (error) {
-        notify('error', error.message || 'No se pudo cambiar el estado.');
-      } finally {
-        if (statusButton.isConnected) statusButton.disabled = false;
-      }
+        notify('success', result && result.message || 'Estado actualizado correctamente.');
+        return Object.assign({}, result, { active: record.active });
+      },
+      onError: error => notify('error', error.message || 'No se pudo cambiar el estado.')
     });
-    wrapper.appendChild(statusButton);
-    return wrapper;
   }
 
   function renderTable() {
@@ -383,21 +366,14 @@
   }
 
   async function deleteRecord(record) {
-    if (!window.Swal) {
-      throw new Error('SweetAlert2 no está disponible. Verifica su carga en SUNARP UI.');
-    }
-    const confirmation = await Swal.fire({
+    const confirmed = await SUNARPUI.confirmAction({
       title: '¿Eliminar agente SUNARP?',
       text: 'Se eliminará el agente "' + record.nombre + '" y se conservará el evento de auditoría.',
       icon: 'warning',
-      showCancelButton: true,
       confirmButtonText: 'Sí, eliminar agente',
-      cancelButtonText: 'Cancelar',
-      reverseButtons: true,
-      focusCancel: true,
-      customClass: { popup: 'sunarp-swal-popup' }
+      cancelButtonText: 'Cancelar'
     });
-    if (!confirmation.isConfirmed) return;
+    if (!confirmed) return;
     try {
       await rpc('deleteAgentsSunarpRecord', record.id);
       state.data.records = state.data.records.filter(item => item.id !== record.id);

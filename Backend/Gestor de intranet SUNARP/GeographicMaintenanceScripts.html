@@ -376,11 +376,12 @@
   }
 
   async function geoDeleteRecord(tab, record) {
-    const confirmed = window.confirm(
-      '¿Deseas eliminar ' + geoTabName(tab).replace(/s$/, '') +
-      ' "' + record.name + '" (' + record.id + ')?\n\n' +
-      'La operación se rechazará si existen registros geográficos relacionados.'
-    );
+    const confirmed = await SUNARPUI.confirmAction({
+      title: '¿Deseas eliminar ' + geoTabName(tab).replace(/s$/, '') + '?',
+      text: '"' + record.name + '" (' + record.id + '). La operación se rechazará si existen registros geográficos relacionados.',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    });
     if (!confirmed) return;
 
     const panel = document.getElementById('geographicMaintenancePanel');

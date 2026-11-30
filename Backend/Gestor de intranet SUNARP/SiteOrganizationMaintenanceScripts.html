@@ -307,46 +307,32 @@
   }
 
   function activeStatusCell(route, entity, record, capability) {
-    const active = isActive(record.active);
-    const wrapper = el('div', 'access-status-cell');
-    wrapper.appendChild(SUNARPUI.createBadge({
-      label: active ? 'Activo' : 'Inactivo',
-      variant: active ? 'success' : 'danger',
-      icon: active ? 'check_circle' : 'cancel'
-    }));
-
-    if (capability) {
-      const button = el(
-        'button',
-        active
-          ? 'sunarp-datatable-status-link access-status-link access-status-link--deactivate'
-          : 'sunarp-datatable-status-link access-status-link access-status-link--activate',
-        active ? 'Desactivar' : 'Activar'
-      );
-      button.type = 'button';
-      button.addEventListener('click', async function () {
-        const next = !active;
-        const verb = next ? 'activar' : 'desactivar';
-        if (!window.confirm('¿Deseas ' + verb + ' ' + entityLabels[entity] + ' "' + record.name + '"?')) return;
-
-        button.disabled = true;
+    return SUNARPUI.createStatusAction({
+      active: isActive(record.active),
+      className: 'access-status-cell',
+      canChange: capability === true,
+      confirm: nextActive => ({
+        title: '¿Deseas ' + (nextActive ? 'activar ' : 'desactivar ') + entityLabels[entity] + '?',
+        text: '"' + record.name + '"',
+        confirmButtonText: nextActive ? 'Sí, activar' : 'Sí, desactivar',
+        cancelButtonText: 'Cancelar'
+      }),
+      onChange: async nextActive => {
         const panel = document.getElementById(groups[route].panelId);
         const finish = beginLoading(panel, 'Actualizando estado...');
         try {
-          const result = await rpc('setSiteOrganizationMaintenanceStatus', entity, record.id, next);
-          replaceLocalRecord(entity, 'status', result.record || Object.assign({}, record, { active: next }), record.id);
+          const result = await rpc('setSiteOrganizationMaintenanceStatus', entity, record.id, nextActive);
+          const updated = result.record || Object.assign({}, record, { active: nextActive });
+          replaceLocalRecord(entity, 'status', updated, record.id);
           renderActiveTab(route);
           notify('success', result.message || 'Estado actualizado correctamente.');
-        } catch (error) {
-          notify('error', error.message || 'No se pudo cambiar el estado.');
+          return Object.assign({}, result, { record: updated, active: updated.active === true });
         } finally {
           finish();
-          if (button.isConnected) button.disabled = false;
         }
-      });
-      wrapper.appendChild(button);
-    }
-    return wrapper;
+      },
+      onError: error => notify('error', error.message || 'No se pudo cambiar el estado.')
+    });
   }
 
   function replaceLocalRecord(entity, operation, record, originalId) {
@@ -765,9 +751,14 @@
       notify('warning', 'No se puede eliminar el registro. ' + reason);
       return;
     }
-    if (!window.confirm('¿Deseas eliminar ' + entityLabels[entity] + ' "' + record.name + '" (' + record.id + ')?')) {
-      return;
-    }
+    const confirmed = await SUNARPUI.confirmAction({
+      title: '¿Deseas eliminar ' + entityLabels[entity] + '?',
+      text: '"' + record.name + '" (' + record.id + ')',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    });
+    if (!confirmed) return;
+
     const panel = document.getElementById(groups[route].panelId);
     const finish = beginLoading(panel, 'Eliminando registro...');
     try {
