@@ -31,6 +31,12 @@ const INTRANET_DATA_SOURCES = Object.freeze({
   SECURITY: Object.freeze({
     spreadsheetId: '1RbY21JK7d2kEyV9t0trTquRU-BWB5Sb4Tz_iq6xOczI',
     label: 'Seguridad - Gestor de contenidos Intranet SUNARP'
+  }),
+
+  // Registros del módulo Agentes SUNARP.
+  AGENTS_SUNARP: Object.freeze({
+    spreadsheetId: '1bMMjklKWjHAM8GfWPFLYmOxz-B20lbsyzeOuOabRh-0',
+    label: 'Agentes SUNARP'
   })
 
 });
