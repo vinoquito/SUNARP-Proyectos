@@ -1557,9 +1557,11 @@ const DirectoryPage = (() => {
     }
 
     function makeField(labelText,control,full){
-      const box=document.createElement('div');box.className='sunarp-form-field'+(full?' directory-form-field-full':'');
-      const label=document.createElement('label');label.textContent=labelText;if(control.id)label.htmlFor=control.id;
-      box.append(label,control);return box;
+      return SUNARPUI.createField({
+        label: labelText,
+        control: control,
+        wrapperClassName: 'sunarp-form-field' + (full ? ' directory-form-field-full' : '')
+      }).wrapper;
     }
     function makeSelect(options,placeholder,value){
       return SUNARPUI.createSelect(
@@ -1574,7 +1576,11 @@ const DirectoryPage = (() => {
       );
     }
     function makeInput(type,value){
-      const el=document.createElement('input');el.type=type;el.className='sunarp-input';el.value=value===null||value===undefined?'':String(value);return el;
+      return SUNARPUI.createField({
+        kind: 'input',
+        inputType: type || 'text',
+        value: value
+      }).input;
     }
     function assignmentSite(item){
       if(!item)return '';

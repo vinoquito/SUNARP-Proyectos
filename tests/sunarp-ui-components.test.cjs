@@ -124,6 +124,20 @@ test('SUNARP UI crea campos input, textarea y select con su configuración', () 
   });
   assert.equal(select.input.tagName, 'SELECT');
   assert.equal(select.input.value, 'MOD_INFO');
+
+  const existing = new FakeElement('input');
+  existing.value = 'from-module';
+  existing.required = true;
+  existing.id = 'existing-code';
+  const wrapped = ui.createField({
+    label: 'Código',
+    control: existing,
+    wrapperClassName: 'access-field'
+  });
+  assert.equal(wrapped.input, existing);
+  assert.equal(wrapped.input.value, 'from-module');
+  assert.equal(wrapped.input.required, true);
+  assert.equal(wrapped.wrapper.className, 'access-field');
 });
 
 test('SUNARP UI crea botones configurables y ejecuta el callback', async () => {

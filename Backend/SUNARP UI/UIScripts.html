@@ -933,11 +933,18 @@
     if (options.label !== undefined && options.label !== null && options.label !== '') {
       const label = document.createElement('span');
       label.textContent = String(options.label);
+      label.className = options.labelClassName || '';
+      if (options.control && options.control.id) label.htmlFor = options.control.id;
       wrapper.appendChild(label);
     }
 
+    const providedControl = options.control &&
+      typeof options.control === 'object' &&
+      typeof options.control.appendChild === 'function';
     let control;
-    if (kind === 'select') {
+    if (providedControl) {
+      control = options.control;
+    } else if (kind === 'select') {
       control = createSelect(
         Array.isArray(options.options) ? options.options : [],
         options.value,
@@ -962,9 +969,9 @@
     }
 
     if (options.name) control.name = String(options.name);
-    control.required = options.required === true;
-    control.readOnly = options.readOnly === true;
-    control.disabled = options.disabled === true;
+    if (!providedControl || options.required !== undefined) control.required = options.required === true;
+    if (!providedControl || options.readOnly !== undefined) control.readOnly = options.readOnly === true;
+    if (!providedControl || options.disabled !== undefined) control.disabled = options.disabled === true;
 
     if (options.maxLength !== undefined && options.maxLength !== null) {
       control.maxLength = Number(options.maxLength);
@@ -976,6 +983,7 @@
     if (options.max !== undefined && options.max !== null) control.max = String(options.max);
     if (options.step !== undefined && options.step !== null) control.step = String(options.step);
     if (options.autocomplete) control.autocomplete = String(options.autocomplete);
+    if (options.inputMode) control.inputMode = String(options.inputMode);
 
     wrapper.appendChild(control);
     if (options.hint) {

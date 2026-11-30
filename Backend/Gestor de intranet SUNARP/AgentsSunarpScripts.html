@@ -196,27 +196,21 @@
 
   function makeField(labelText, value, config) {
     const settings = config || {};
-    const wrapper = element('label', 'sunarp-form-field');
-    wrapper.appendChild(element('span', '', labelText));
-    let control;
-    if (settings.kind === 'select') {
-      control = SUNARPUI.createSelect(settings.options || [], value);
-    } else if (settings.kind === 'textarea') {
-      control = element('textarea', 'sunarp-textarea');
-      control.rows = settings.rows || 3;
-      control.value = value || '';
-    } else {
-      control = element('input', 'sunarp-input');
-      control.type = settings.type || 'text';
-      control.value = value || '';
-    }
-    if (settings.required) control.required = true;
-    if (settings.readOnly) control.readOnly = true;
-    if (settings.maxLength) control.maxLength = settings.maxLength;
-    if (settings.placeholder) control.placeholder = settings.placeholder;
-    wrapper.appendChild(control);
-    if (settings.hint) wrapper.appendChild(element('small', 'access-field-hint', settings.hint));
-    return { wrapper, input: control };
+    return SUNARPUI.createField({
+      label: labelText,
+      kind: settings.kind || 'input',
+      inputType: settings.type || 'text',
+      value: value,
+      options: settings.options || [],
+      required: settings.required === true,
+      readOnly: settings.readOnly === true,
+      disabled: settings.disabled === true,
+      maxLength: settings.maxLength,
+      placeholder: settings.placeholder,
+      rows: settings.rows,
+      hint: settings.hint,
+      wrapperClassName: 'sunarp-form-field'
+    });
   }
 
   function geoSelections(record) {

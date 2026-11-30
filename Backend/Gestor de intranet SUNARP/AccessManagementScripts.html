@@ -181,52 +181,14 @@
 
 
   function createButton(label, variant, onClick, icon) {
-    const button = document.createElement('button');
-
-    button.type = 'button';
-    button.className = `sunarp-btn sunarp-btn--${variant || 'outline'}`;
-
-    if (icon) {
-      const iconNode = document.createElement('span');
-
-      iconNode.className =
-        'material-symbols-outlined sunarp-action-icon';
-
-      iconNode.setAttribute('aria-hidden', 'true');
-      iconNode.textContent = icon;
-
-      button.appendChild(iconNode);
-    }
-
-    const text = document.createElement('span');
-    text.textContent = label;
-
-    button.appendChild(text);
-    button.addEventListener('click', event => {
-      if (typeof onClick !== 'function') return;
-
-      const reportError = error => {
-        const message = error && error.message
-          ? error.message
-          : 'No se pudo completar la acción.';
-        if (window.SUNARPUI && typeof window.SUNARPUI.notify === 'function') {
-          window.SUNARPUI.notify('error', message);
-        } else {
-          console.error('[AccessManagement] Error de acción:', error);
-        }
-      };
-
-      try {
-        const result = onClick(event);
-        if (result && typeof result.then === 'function') {
-          Promise.resolve(result).catch(reportError);
-        }
-      } catch (error) {
-        reportError(error);
-      }
+    return SUNARPUI.createButton({
+      label: label,
+      variant: variant || 'outline',
+      icon: icon,
+      onClick: onClick,
+      onError: error => SUNARPUI.notify('error',
+        error && error.message || 'No se pudo completar la acción.')
     });
-
-    return button;
   }
 
 
@@ -236,65 +198,45 @@
 
 
   function createInput(type, value, attributes) {
-    const input = document.createElement('input');
-
-    input.type = type || 'text';
-    input.className = 'access-control';
-    input.value = value == null ? '' : String(value);
-
-    Object.entries(attributes || {}).forEach(([key, val]) => {
-      if (
-        key === 'required' ||
-        key === 'readOnly' ||
-        key === 'disabled'
-      ) {
-        input[key] = Boolean(val);
-
-      } else if (val !== undefined && val !== null) {
-        input.setAttribute(key, String(val));
+    const settings = attributes || {};
+    const field = SUNARPUI.createField({
+      kind: 'input',
+      inputType: type || 'text',
+      value: value,
+      inputClassName: 'access-control'
+    });
+    Object.entries(settings).forEach(([key, val]) => {
+      if (val === undefined || val === null) return;
+      if (['required', 'readOnly', 'disabled', 'maxLength', 'minLength',
+           'min', 'max', 'step', 'placeholder', 'inputMode', 'autocomplete'].includes(key)) {
+        field.input[key] = val;
+      } else {
+        field.input.setAttribute(key, String(val));
       }
     });
-
-    return input;
+    return field.input;
   }
 
 
   function createTextarea(value, rows) {
-    const textarea = document.createElement('textarea');
-
-    textarea.className =
-      'access-control access-control--textarea';
-
-    textarea.rows = rows || 3;
-    textarea.value = value == null ? '' : String(value);
-
-    return textarea;
+    return SUNARPUI.createField({
+      kind: 'textarea',
+      value: value,
+      rows: rows || 3,
+      inputClassName: 'access-control access-control--textarea'
+    }).input;
   }
 
 
   function createField(labelText, control, hint) {
-    const wrapper = document.createElement('label');
-
-    wrapper.className = 'access-field';
-
-    const label = document.createElement('span');
-
-    label.className = 'access-field-label';
-    label.textContent = labelText;
-
-    wrapper.appendChild(label);
-    wrapper.appendChild(control);
-
-    if (hint) {
-      const note = document.createElement('small');
-
-      note.className = 'access-field-hint';
-      note.textContent = hint;
-
-      wrapper.appendChild(note);
-    }
-
-    return wrapper;
+    return SUNARPUI.createField({
+      label: labelText,
+      control: control,
+      hint: hint,
+      wrapperClassName: 'access-field',
+      labelClassName: 'access-field-label',
+      hintClassName: 'access-field-hint'
+    }).wrapper;
   }
 
 
