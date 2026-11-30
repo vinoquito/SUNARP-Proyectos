@@ -7,6 +7,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
+const appConfigSource = fs.readFileSync(
+  path.join(root, 'Backend/Gestor de intranet SUNARP/AppConfig.js'),
+  'utf8'
+);
 const accessSource = fs.readFileSync(
   path.join(root, 'Backend/Gestor de intranet SUNARP/AccessManagementService.js'),
   'utf8'
@@ -51,6 +55,10 @@ const scopeTypes = [
   { tipo_ambito_id: 'LOCAL', nombre: 'Local', descripcion: 'Local', entidad_referencia: 'LOCAL', requiere_referencia: 'SI', permite_descendientes: 'NO', active: true }
 ];
 
+function sourceKeyForTest(sheetName) {
+  return ['Roles', 'Permisos', 'Modulos', 'TiposAmbito', 'Operaciones'].includes(sheetName) ? 'MASTER_DATA' : 'SECURITY';
+}
+
 function makeSandbox(options = {}) {
   const tables = {
     Roles: (options.Roles || [
@@ -83,7 +91,8 @@ function makeSandbox(options = {}) {
   let isAdmin = options.isAdmin !== false;
   const auth = { authenticated: true, personaId: 'PER_ADMIN', email: 'admin@sunarp.gob.pe', name: 'Administrador' };
 
-  const source = (sheetName) => ({ sourceKey: 'SECURITY', sheetName });
+  const masterCatalogs = new Set(['Roles', 'Permisos', 'Modulos', 'TiposAmbito', 'Operaciones']);
+  const source = (sheetName) => ({ sourceKey: masterCatalogs.has(sheetName) ? 'MASTER_DATA' : 'SECURITY', sheetName });
   const clone = values => (values || []).map(item => ({ ...item }));
   const SUNARPCore = {
     getOrBuildCachedValue(key, sources, builder) {
@@ -145,7 +154,10 @@ function makeSandbox(options = {}) {
   const sandbox = {
     console: { log() {}, warn() {}, error() {} },
     getIntranetDataSource(sourceKey, sheetName, headerRow) {
-      assert.equal(sourceKey, 'SECURITY');
+      assert.equal(headerRow, 1);
+      return Object.assign({ sourceKey }, source(sheetName));
+    },
+    getIntranetSecurityDataSource(sheetName, headerRow) {
       assert.equal(headerRow, 1);
       return source(sheetName);
     },
@@ -170,11 +182,37 @@ function makeSandbox(options = {}) {
   };
 }
 
-test('carga los cuatro catálogos desde SECURITY en una sola consulta agrupada y respeta sus encabezados', () => {
+test('AppConfig resuelve los cinco catálogos lógicos en las pestañas exactas de Global parameters', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(appConfigSource, sandbox, { filename: 'AppConfig.js' });
+  const expected = {
+    Roles: 'roles',
+    Permisos: 'permisos',
+    Modulos: 'modulos',
+    TiposAmbito: 'tipos_ambitos',
+    Operaciones: 'operaciones'
+  };
+  for (const [logicalName, physicalName] of Object.entries(expected)) {
+    const source = sandbox.getIntranetSecurityDataSource(logicalName, 1);
+    const master = sandbox.getIntranetDataSource('MASTER_DATA', physicalName, 1);
+    assert.equal(source.spreadsheetId, master.spreadsheetId, logicalName + ' debe usar el libro maestro.');
+    assert.equal(source.sheetName, physicalName, logicalName + ' debe usar la pestaña física exacta.');
+  }
+  for (const sheetName of ['Usuarios', 'UsuarioRol', 'RolPermiso', 'AmbitosAcceso', 'Auditoria']) {
+    assert.equal(
+      sandbox.getIntranetSecurityDataSource(sheetName, 1).spreadsheetId,
+      sandbox.getIntranetDataSource('SECURITY', sheetName, 1).spreadsheetId,
+      sheetName + ' debe conservar la fuente operativa SECURITY.'
+    );
+  }
+});
+
+test('carga los cuatro catálogos desde MASTER_DATA en una sola consulta agrupada y respeta sus encabezados', () => {
   const fixture = makeSandbox();
   const data = fixture.sandbox.getSecurityMaintenanceData();
   assert.equal(fixture.reads.length, 1);
   assert.equal(fixture.reads[0].join(','), 'Roles,Modulos,TiposAmbito,Operaciones');
+  assert.ok(['Roles', 'Modulos', 'TiposAmbito', 'Operaciones'].every(sheet => sourceKeyForTest(sheet) === 'MASTER_DATA'));
   assert.deepEqual(Object.keys(data), ['roles', 'modules', 'scopeTypes', 'operations', 'capabilities']);
   assert.deepEqual(Object.keys(data.operations[0]), ['operacion_id', 'nombre']);
   assert.equal(data.operations.some(row => 'active' in row || 'descripcion' in row), false);
@@ -241,6 +279,7 @@ test('ejecuta altas, ediciones y eliminaciones CRUD para Roles, Módulos, Tipos 
   api.deleteSecurityCatalogRecord('operations', operation.id);
 
   assert.equal(fixture.writes.length, 12);
+  assert.ok(fixture.writes.every(write => sourceKeyForTest(write.sheet) === 'MASTER_DATA'), 'Todas las escrituras CRUD deben dirigirse a MASTER_DATA.');
   assert.equal(fixture.audit.length, 12);
   assert.equal(fixture.tables.Roles.some(row => row.rol_id === 'ROL_ADMIN'), true);
 });
