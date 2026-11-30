@@ -131,7 +131,14 @@ function makeSecurityData(overrides = {}) {
 function createAdapterSandbox(data, email = 'prueba@sunarp.gob.pe') {
   const sandbox = vm.createContext({
     console: { log: () => {}, info: () => {}, warn: () => {}, error: () => {} },
-    getIntranetDataSource: (sourceKey, sheetName, headerRow) => ({ sourceKey, sheetName, headerRow })
+    getIntranetDataSource: (sourceKey, sheetName, headerRow) => ({ sourceKey, sheetName, headerRow }),
+    getIntranetSecurityDataSource: (sheetName, headerRow) => ({
+      sourceKey: ['Roles', 'Permisos', 'Modulos', 'TiposAmbito', 'Operaciones'].includes(sheetName)
+        ? 'MASTER_DATA'
+        : 'SECURITY',
+      sheetName,
+      headerRow
+    })
   });
 
   const dataKeyBySheet = {
@@ -2670,6 +2677,13 @@ test('refreshCurrentUserAuthorizationCache invalida fuentes y reconstruye el con
     console: { log() {}, warn() {}, error() {} },
     getIntranetDataSource: (sourceKey, sheetName, headerRow) => ({
       sourceKey, sheetName, headerRow
+    }),
+    getIntranetSecurityDataSource: (sheetName, headerRow) => ({
+      sourceKey: ['Roles', 'Permisos', 'Modulos', 'TiposAmbito', 'Operaciones'].includes(sheetName)
+        ? 'MASTER_DATA'
+        : 'SECURITY',
+      sheetName,
+      headerRow
     }),
     SUNARPCore: {
       invalidateSourceCache(source) {
