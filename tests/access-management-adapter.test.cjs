@@ -2748,3 +2748,21 @@ test('refreshCurrentUserAuthorizationCache invalida fuentes y reconstruye el con
   assert.equal(result.maintenance.canSeeMenu, true);
   assert.deepEqual(Array.from(result.maintenance.scopes, item => item.tipoAmbito), ['TOTAL']);
 });
+
+test('AccessManagement enruta únicamente los cinco catálogos maestros a MASTER_DATA', () => {
+  const sandbox = createAdapterSandbox(makeSecurityData());
+  const masterCatalogs = {
+    Roles: 'MASTER_DATA',
+    Permisos: 'MASTER_DATA',
+    Modulos: 'MASTER_DATA',
+    TiposAmbito: 'MASTER_DATA',
+    Operaciones: 'MASTER_DATA'
+  };
+  for (const [sheetName, expectedSource] of Object.entries(masterCatalogs)) {
+    assert.equal(sandbox._accessSecuritySource_(sheetName).sourceKey, expectedSource);
+  }
+  for (const sheetName of ['Usuarios', 'UsuarioRol', 'RolPermiso', 'AmbitosAcceso', 'Auditoria', 'Sedes', 'EstructuraOrg']) {
+    assert.equal(sandbox._accessSecuritySource_(sheetName).sourceKey, 'SECURITY');
+  }
+});
+
