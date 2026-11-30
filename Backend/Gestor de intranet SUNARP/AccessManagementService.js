@@ -5,7 +5,6 @@
  */
 
 const ACCESS_MANAGEMENT_CONFIG = Object.freeze({
-  sourceKey: 'SECURITY',
   peopleSourceKey: 'DIRECTORY',
   sheets: Object.freeze({
     users: 'Usuarios',
@@ -4551,9 +4550,10 @@ function _accessMigrationEnsureScopeTypes_(spreadsheet, markWriteStarted) {
 
 
 /**
- * Ejecuta una sola vez la migración del esquema en el archivo Seguridad.
- * Requiere ROL_ADMIN, todos sus permisos administrativos y ámbito TOTAL.
- * Los campos anteriores se conservan para permitir una revisión posterior.
+ * Ejecuta la migración de compatibilidad sobre las fuentes físicas vigentes.
+ * Los catálogos Permisos y TiposAmbito se resuelven en MASTER_DATA; los ámbitos
+ * asignados permanecen en SECURITY. Requiere administrador global y conserva
+ * las columnas anteriores como respaldo.
  */
 function migrateAccessManagementSchema() {
   if (
