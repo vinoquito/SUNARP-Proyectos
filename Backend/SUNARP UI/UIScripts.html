@@ -1330,7 +1330,10 @@
         option.selected = option.value === selected;
         select.appendChild(option);
       });
-      if (!selected) select.selectedIndex = 0;
+      if (!selected) {
+        const blankIndex = Array.from(select.options).findIndex(option => option.value === '');
+        select.selectedIndex = blankIndex;
+      }
       return select;
     },
 
