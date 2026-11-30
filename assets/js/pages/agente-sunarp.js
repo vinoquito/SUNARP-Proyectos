@@ -123,7 +123,7 @@ const app = createBaseApp({
             this.locations = rows
                 .filter(i =>
                     i.block?.trim() === 'locations' &&
-                    i.state?.trim().toLowerCase() === 'activo'
+                    i.active?.trim().toLowerCase() === 'true'
                 )
                 .map(i => ({
                     nombre: i.nombre,
