@@ -103,24 +103,9 @@
   }
 
   function beginElementLoading(target, message) {
-    if (!target) return () => {};
-    const overlay = document.createElement('div');
-    overlay.className = 'access-element-loader';
-    overlay.setAttribute('role', 'status');
-    overlay.setAttribute('aria-live', 'polite');
-    const spinner = document.createElement('span');
-    spinner.className = 'access-local-loader-spinner';
-    spinner.setAttribute('aria-hidden', 'true');
-    const label = document.createElement('span');
-    label.className = 'access-local-loader-message';
-    label.textContent = message || 'Consultando información...';
-    overlay.append(spinner, label);
-    target.appendChild(overlay);
-    target.setAttribute('aria-busy', 'true');
-    return function finishElementLoading() {
-      overlay.remove();
-      if (!target.querySelector('.access-element-loader')) target.removeAttribute('aria-busy');
-    };
+    return SUNARPUI.beginSectionLoading(target, {
+      message: message || 'Consultando información...'
+    });
   }
 
 

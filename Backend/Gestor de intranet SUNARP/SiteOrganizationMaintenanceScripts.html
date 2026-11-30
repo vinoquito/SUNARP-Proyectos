@@ -499,44 +499,43 @@
 
   function addTextField(form, labelText, value, options) {
     const settings = options || {};
-    const wrapper = el('label', 'sunarp-form-field');
-    wrapper.appendChild(el('span', '', labelText));
-    const input = el('input', 'sunarp-input');
-    input.type = settings.type || 'text';
-    input.name = settings.name || '';
-    input.value = value === undefined || value === null ? '' : String(value);
-    input.required = settings.required !== false;
-    if (settings.maxLength) input.maxLength = settings.maxLength;
-    if (settings.readOnly) input.readOnly = true;
-    if (settings.placeholder) input.placeholder = settings.placeholder;
-    if (settings.inputMode) input.inputMode = settings.inputMode;
-    if (settings.min !== undefined) input.min = settings.min;
-    if (settings.step !== undefined) input.step = settings.step;
-    wrapper.appendChild(input);
-    if (settings.hint) addHint(wrapper, settings.hint);
-    form.appendChild(wrapper);
-    return input;
+    const field = SUNARPUI.createField({
+      label: labelText,
+      kind: 'input',
+      inputType: settings.type || 'text',
+      value: value,
+      name: settings.name || '',
+      required: settings.required !== false,
+      maxLength: settings.maxLength,
+      readOnly: settings.readOnly === true,
+      placeholder: settings.placeholder,
+      inputMode: settings.inputMode,
+      min: settings.min,
+      step: settings.step,
+      hint: settings.hint,
+      wrapperClassName: 'sunarp-form-field',
+      inputClassName: 'sunarp-input'
+    });
+    form.appendChild(field.wrapper);
+    return field.input;
   }
 
   function addSelectField(form, labelText, value, options, settings) {
     const config = settings || {};
-    const wrapper = el('label', 'sunarp-form-field');
-    wrapper.appendChild(el('span', '', labelText));
-    const select = el('select', 'sunarp-select');
-    select.name = config.name || '';
-    select.required = config.required !== false;
-    (options || []).forEach(function (item) {
-      const option = el('option', '', item.label);
-      option.value = item.value;
-      option.disabled = item.disabled === true;
-      select.appendChild(option);
+    const field = SUNARPUI.createField({
+      label: labelText,
+      kind: 'select',
+      value: value,
+      options: options || [],
+      name: config.name || '',
+      required: config.required !== false,
+      disabled: config.disabled === true,
+      hint: config.hint,
+      wrapperClassName: 'sunarp-form-field',
+      inputClassName: 'sunarp-select'
     });
-    select.value = value === undefined || value === null ? '' : String(value);
-    if (config.disabled) select.disabled = true;
-    wrapper.appendChild(select);
-    if (config.hint) addHint(wrapper, config.hint);
-    form.appendChild(wrapper);
-    return select;
+    form.appendChild(field.wrapper);
+    return field.input;
   }
 
   function activeReferenceOptions(entity, currentValue, emptyLabel) {

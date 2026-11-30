@@ -49,10 +49,12 @@
   }
 
   function geoCreateButton(label, className, onClick) {
-    const button = geoElement('button', className, label);
-    button.type = 'button';
-    button.addEventListener('click', onClick);
-    return button;
+    return SUNARPUI.createButton({
+      label: label,
+      variant: 'outline',
+      className: className || '',
+      onClick: onClick
+    });
   }
 
   function geoBeginLoading(target, message) {
@@ -232,18 +234,16 @@
   }
 
   function geoField(labelText, value, type) {
-    const wrapper = geoElement('label', 'sunarp-form-field');
-    wrapper.appendChild(geoElement('span', '', labelText));
-    const input = geoElement(type === 'select' ? 'select' : 'input',
-      type === 'select' ? 'sunarp-select' : 'sunarp-input');
-    if (type !== 'select') input.type = 'text';
-    input.required = true;
-    if (type !== 'select') {
-      input.maxLength = 150;
-      input.value = value || '';
-    }
-    wrapper.appendChild(input);
-    return { wrapper, input };
+    return SUNARPUI.createField({
+      label: labelText,
+      kind: type === 'select' ? 'select' : 'input',
+      inputType: 'text',
+      value: type === 'select' ? undefined : value,
+      required: true,
+      maxLength: type === 'select' ? undefined : 150,
+      wrapperClassName: 'sunarp-form-field',
+      inputClassName: type === 'select' ? 'sunarp-select' : 'sunarp-input'
+    });
   }
 
   function geoAddHint(wrapper, message) {

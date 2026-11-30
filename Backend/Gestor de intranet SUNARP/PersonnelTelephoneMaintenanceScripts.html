@@ -401,20 +401,22 @@
 
   function addTextField(form, labelText, value, options) {
     const settings = options || {};
-    const wrapper = element('label', 'sunarp-form-field');
-    wrapper.appendChild(element('span', '', labelText));
-    const input = element('input', 'sunarp-input');
-    input.type = 'text';
-    input.name = settings.name;
-    input.value = value === undefined || value === null ? '' : String(value);
-    input.required = settings.required !== false;
-    input.maxLength = settings.maxLength || 150;
-    input.autocomplete = 'off';
-    if (settings.readOnly) input.readOnly = true;
-    wrapper.appendChild(input);
-    if (settings.hint) wrapper.appendChild(element('small', 'access-field-hint', settings.hint));
-    form.appendChild(wrapper);
-    return input;
+    const field = SUNARPUI.createField({
+      label: labelText,
+      kind: 'input',
+      inputType: 'text',
+      value: value,
+      name: settings.name || '',
+      required: settings.required !== false,
+      maxLength: settings.maxLength || 150,
+      readOnly: settings.readOnly === true,
+      autocomplete: 'off',
+      hint: settings.hint,
+      wrapperClassName: 'sunarp-form-field',
+      inputClassName: 'sunarp-input'
+    });
+    form.appendChild(field.wrapper);
+    return field.input;
   }
 
   function openForm(route, data, record) {
