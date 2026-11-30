@@ -215,13 +215,25 @@ function _agentsGetAuthorizedSedes_(authorization, references) {
 
 function _agentsGetAllNormalized_(authorization, references, rawRows) {
   const records = [];
-  const seenIds = new Set();
+  const raw = Array.isArray(rawRows) ? rawRows : [];
+  const counts = new Map();
+  raw.forEach(row => {
+    const id = _agentsText_(row && row.id);
+    if (id) counts.set(id, (counts.get(id) || 0) + 1);
+  });
+  const duplicatedIds = new Set(Array.from(counts.entries())
+    .filter(entry => entry[1] > 1)
+    .map(entry => entry[0]));
   let invalidRows = 0;
-  (rawRows || []).forEach(row => {
+
+  raw.forEach(row => {
+    const id = _agentsText_(row && row.id);
+    if (!id || duplicatedIds.has(id)) {
+      invalidRows += 1;
+      return;
+    }
     try {
       const record = _agentsNormalizeStoredRecord_(row, references);
-      if (seenIds.has(record.id)) throw new Error('Identificador duplicado ' + record.id + '.');
-      seenIds.add(record.id);
       if (_agentsRecordAllowed_(authorization, { sede_id: record.sede_id })) {
         records.push(record);
       }
@@ -230,6 +242,9 @@ function _agentsGetAllNormalized_(authorization, references, rawRows) {
       console.warn('[AgentsSunarp] Fila omitida por integridad referencial:', error.message || error);
     }
   });
+  if (duplicatedIds.size) {
+    console.error('[AgentsSunarp] Se omitieron todas las filas con identificadores duplicados:', Array.from(duplicatedIds));
+  }
   return { records, invalidRows };
 }
 
