@@ -219,9 +219,10 @@
     }
     if (state.loadPromise) return state.loadPromise;
     const panel = $('maintenanceSecurityPanel');
-    const finish = force
-      ? beginLoading(panel, 'Actualizando los cuatro catálogos...')
-      : SUNARPUI.beginLoading();
+    const finish = beginLoading(
+      panel,
+      force ? 'Actualizando los cuatro catálogos...' : 'Consultando catálogos de Seguridad...'
+    );
     state.loading = true;
     state.loadPromise = rpc('getSecurityMaintenanceData')
       .then(data => {
@@ -469,6 +470,8 @@
       return;
     }
     state.initialized = true;
+    // El encabezado y las cuatro pestañas aparecen antes de iniciar el RPC.
+    renderTabs();
     loadData(false).catch(() => {});
   }
 
