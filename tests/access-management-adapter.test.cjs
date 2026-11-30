@@ -2766,3 +2766,42 @@ test('AccessManagement enruta únicamente los cinco catálogos maestros a MASTER
   }
 });
 
+
+test('el CRUD de Permisos inserta en MASTER_DATA y conserva la autorización administrativa', () => {
+  const sandbox = createAdapterSandbox(makeSecurityData());
+  let writtenSource = null;
+  let writtenRecord = null;
+  sandbox._accessRequirePermission_ = code => {
+    assert.equal(code, 'PERMISOS_ADMINISTRAR');
+    return { authenticated: true, personaId: 'PER_117' };
+  };
+  sandbox._accessLoadAdministratorContinuityData_ = () => ({
+    modulos: [{ modulo_id: 'MOD_ACCESOS' }],
+    permisos: [],
+    usuarios: [],
+    usuarioRol: [],
+    rolPermiso: [],
+    ambitosAcceso: []
+  });
+  sandbox._accessCopyData_ = data => JSON.parse(JSON.stringify(data));
+  sandbox._accessAssertAdministratorContinuity_ = () => true;
+  sandbox._accessRunAudited_ = (_auth, _event, callback) => callback().value;
+  sandbox.SUNARPCore.insertRecord = (source, record) => {
+    writtenSource = source;
+    writtenRecord = record;
+    return { success: true };
+  };
+
+  const result = sandbox.saveAccessPermission({
+    action: 'create',
+    modulo_id: 'MOD_INFO_PERSONAL',
+    operacion_id: 'VER',
+    descripcion: 'Consultar información de personal'
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(writtenSource.sourceKey, 'MASTER_DATA');
+  assert.equal(writtenSource.sheetName, 'Permisos');
+  assert.equal(writtenRecord.operacion_id, 'VER');
+});
+
