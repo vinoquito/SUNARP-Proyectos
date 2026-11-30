@@ -2786,6 +2786,7 @@ test('el CRUD de Permisos inserta en MASTER_DATA y conserva la autorización adm
   sandbox._accessCopyData_ = data => JSON.parse(JSON.stringify(data));
   sandbox._accessAssertAdministratorContinuity_ = () => true;
   sandbox._accessRunAudited_ = (_auth, _event, callback) => callback().value;
+  sandbox._accessFilterPayload_ = (_sheet, record) => record;
   sandbox.SUNARPCore.insertRecord = (source, record) => {
     writtenSource = source;
     writtenRecord = record;
