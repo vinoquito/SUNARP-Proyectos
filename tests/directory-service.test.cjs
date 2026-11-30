@@ -2044,7 +2044,7 @@ test('getDirectoryAuthorizedData agrega todas las sedes solo bajo un ámbito TOT
   };
   vmContext.SUNARPCore = {
     getOrBuildCachedValue: (key, sources, builder, ttl) => {
-      assert.match(key, /^directory-authorized-snapshot:v1:/);
+      assert.match(key, /^directory-authorized-snapshot:v2:/);
       assert.deepEqual(Array.from(sources), ['authorized-sources']);
       assert.ok(ttl > 0);
       return { value: builder(), cacheHit: false, cacheStored: true };
@@ -2356,7 +2356,7 @@ test('el caché del sitio depende de identidad, permisos y generaciones de las f
   assert.match(serviceSource, /DIRECTORY_CATALOG_CACHE_TTL = 300/);
   assert.match(serviceSource, /DIRECTORY_SITE_SNAPSHOT_CACHE_TTL = 600/);
   assert.match(serviceSource, /DIRECTORY_ASSIGNMENT_QUERY_CACHE_TTL = 300/);
-  assert.match(serviceSource, /directory-site-snapshot:v5:/);
+  assert.match(serviceSource, /directory-site-snapshot:v6:/);
   assert.match(serviceSource, /_directoryAuthorizationCacheFingerprint_/);
   assert.match(serviceSource, /_directoryGetSiteDataCacheSources_/);
   assert.match(serviceSource, /cacheSeconds: DIRECTORY_ASSIGNMENT_QUERY_CACHE_TTL/);
