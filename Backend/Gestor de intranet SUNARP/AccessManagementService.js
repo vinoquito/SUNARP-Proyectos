@@ -2960,7 +2960,7 @@ function _accessLoadCachedCatalogSet_(cacheKey, requests) {
 
 function _accessLoadPermissionCatalogs_() {
   const s = ACCESS_MANAGEMENT_CONFIG.sheets;
-  return _accessLoadCachedCatalogSet_('access-permission-catalogs:v1', [
+  return _accessLoadCachedCatalogSet_('access-permission-catalogs:v2', [
     { key: 'modules', source: _accessSecuritySource_(s.modules), requiredHeaders: ACCESS_MANAGEMENT_FIELDS.modules },
     { key: 'operations', source: _accessSecuritySource_(s.operations), requiredHeaders: ACCESS_MANAGEMENT_FIELDS.operations },
     { key: 'permissions', source: _accessSecuritySource_(s.permissions), requiredHeaders: ACCESS_MANAGEMENT_FIELDS.permissions }
@@ -2969,7 +2969,7 @@ function _accessLoadPermissionCatalogs_() {
 
 function _accessLoadRolePermissionCatalogs_() {
   const s = ACCESS_MANAGEMENT_CONFIG.sheets;
-  return _accessLoadCachedCatalogSet_('access-role-permission-catalogs:v1', [
+  return _accessLoadCachedCatalogSet_('access-role-permission-catalogs:v2', [
     { key: 'roles', source: _accessSecuritySource_(s.roles), requiredHeaders: ACCESS_MANAGEMENT_FIELDS.roles },
     { key: 'rolePermissions', source: _accessSecuritySource_(s.rolePermissions), requiredHeaders: ACCESS_MANAGEMENT_FIELDS.rolePermissions }
   ]);
@@ -3038,7 +3038,7 @@ function getAccessManagementData() {
   const bootstrapSources = bootstrapRequests.map(request => request.source);
   const bootstrapCache = bootstrapRequests.length
     ? SUNARPCore.getOrBuildCachedValue(
-        'access-management-bootstrap:v1',
+        'access-management-bootstrap:v2',
         bootstrapSources,
         () => SUNARPCore.listRecordsFromSourcesCached(bootstrapRequests, ACCESS_MANAGEMENT_CATALOG_CACHE_TTL_SECONDS),
         ACCESS_MANAGEMENT_CATALOG_CACHE_TTL_SECONDS
@@ -3350,7 +3350,7 @@ function _accessBuildUserListingIndex_() {
   ];
   const indexStartedAt = Date.now();
   const cached = SUNARPCore.getOrBuildCachedValue(
-    'access-users-index-v5',
+    'access-users-index-v6',
     sources,
     () => {
       const readStartedAt = Date.now();
