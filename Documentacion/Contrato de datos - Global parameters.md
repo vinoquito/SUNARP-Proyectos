@@ -21,10 +21,11 @@ En el repositorio, la fuente se identifica como:
 
 **No crear otro Spreadsheet, pestañas nuevas, copias maestras, tablas paralelas ni encabezados alternativos.** Los nombres físicos escritos en este documento son los nombres de pestaña que deben utilizar los servicios. Los encabezados son contratos exactos: respetar singular/plural, guiones bajos y nombres como \`nombre\` frente a \`name\`.
 
-Las fuentes \`DIRECTORY\` y \`SECURITY\` que aparecen en el código actual tienen otra responsabilidad:
+Las fuentes DIRECTORY y SECURITY conservan responsabilidades operativas, mientras que los catálogos maestros se resuelven en MASTER_DATA:
 
-- \`DIRECTORY\`: libro operativo del Directorio telefónico. Algunas pestañas consumidoras son réplicas de catálogos maestros y se relacionan con \`MASTER_DATA\` mediante \`INTRANET_SOURCE_DEPENDENCIES\`. Los mantenimientos nuevos deben escribir en \`MASTER_DATA\`, no en esas réplicas.
-- \`SECURITY\`: libro del sistema de seguridad. Contiene usuarios, módulos, roles, permisos, ámbitos y auditoría. No es un catálogo funcional de mantenimiento y no debe trasladarse a \`Global parameters\` por el hecho de que sus tablas se hayan compartido como referencia.
+- DIRECTORY: libro operativo del Directorio telefónico. Algunas pestañas consumidoras son réplicas de catálogos maestros y se relacionan con MASTER_DATA mediante INTRANET_SOURCE_DEPENDENCIES. Los mantenimientos escriben en MASTER_DATA, no en esas réplicas.
+- SECURITY: conserva usuarios, asignaciones persona-rol, relaciones rol-permiso, ámbitos asignados y auditoría. No es la fuente física de los cinco catálogos maestros de autorización.
+- MASTER_DATA: además de los catálogos funcionales, contiene los catálogos de autorización roles, permisos, modulos, tipos_ambitos y operaciones. El código conserva identificadores lógicos históricos y los traduce a estos nombres físicos mediante getIntranetSecurityDataSource() en AppConfig.js.
 
 Las relaciones derivadas o asociativas no se convierten automáticamente en CRUD independientes. Se administran desde el formulario o contexto de la entidad propietaria, conforme al contrato funcional del proyecto.
 
@@ -391,11 +392,22 @@ Reglas obligatorias:
 
 ---
 
-## 4. Tablas de seguridad compartidas como referencia
+## 4. Catálogos maestros de autorización en Global parameters
 
-El usuario también proporcionó extractos de seguridad. El código actual del Gestor declara la fuente \`SECURITY\`, separada de \`MASTER_DATA\`, y usa las pestañas físicas \`Roles\`, \`Modulos\`, \`Operaciones\`, \`TiposAmbito\`, entre otras. No trasladar estas tablas al libro Global parameters ni mezclar su mantenimiento con los catálogos funcionales.
+Los cinco catálogos de autorización indicados a continuación se leen y escriben en MASTER_DATA. Los nombres de la primera columna son identificadores lógicos históricos del código; los de la segunda son los nombres físicos exactos de las pestañas. No crear pestañas con los nombres lógicos ni conservar lecturas/escrituras paralelas en el libro Seguridad.
 
+| Identificador lógico | Pestaña física en Global parameters |
+|---|---|
+| Roles | roles |
+| Permisos | permisos |
+| Modulos | modulos |
+| TiposAmbito | tipos_ambitos |
+| Operaciones | operaciones |
+
+Las tablas operativas Usuarios, UsuarioRol, RolPermiso, AmbitosAcceso y Auditoria permanecen en SECURITY. La separación conserva el modelo de autorización: los catálogos maestros describen roles, permisos, módulos, operaciones y semántica de ámbitos; las tablas de SECURITY mantienen las asignaciones de personas, relaciones y auditoría.
 ### Roles
+
+Pestaña física: roles.
 
 Encabezados lógicos proporcionados:
 
@@ -407,7 +419,17 @@ Encabezados lógicos proporcionados:
 | ROL_EDITOR | Editor | Registro y actualización de información en los módulos y ámbitos autorizados | TRUE |
 | ROL_CONSULTA | Consulta | Consulta de información en los módulos y ámbitos autorizados | TRUE |
 
+### Permisos
+
+Pestaña física: permisos.
+
+Encabezados: permiso_id, codigo, modulo_id, operacion_id, descripcion, active.
+
+Cada permiso pertenece a un módulo y referencia una operación del catálogo operaciones. Las asignaciones de permisos a roles se mantienen en SECURITY.RolPermiso; no deben trasladarse a MASTER_DATA.
+
 ### Módulos
+
+Pestaña física: modulos.
 
 Encabezados lógicos proporcionados:
 
@@ -422,6 +444,8 @@ Encabezados lógicos proporcionados:
 
 ### Tipos de ámbitos
 
+Pestaña física: tipos_ambitos.
+
 Encabezados lógicos proporcionados:
 
 \`tipo_ambito_id, nombre, descripcion, entidad_referencia, requiere_referencia, permite_descendientes, active\`
@@ -434,6 +458,8 @@ Encabezados lógicos proporcionados:
 | LOCAL | Local directamente asignado | LOCAL | SÍ | NO | TRUE |
 
 ### Operaciones
+
+Pestaña física: operaciones.
 
 Encabezados lógicos proporcionados:
 
@@ -451,7 +477,7 @@ Encabezados lógicos proporcionados:
 
 El Gestor mantiene además las hojas de seguridad de usuarios, relaciones persona-rol, permisos, relaciones rol-permiso, ámbitos asignados y auditoría. Usar el esquema existente de Administración de accesos; no crear un segundo mecanismo de seguridad.
 
-El módulo \`MANTENIMIENTOS\` y sus permisos de módulo pertenecen a \`SECURITY\`. La función de provisión incorporada al Gestor solo agrega allí el módulo/permisos/relaciones de rol que falten; no crea pestañas en Global parameters ni asigna usuarios/ámbitos automáticamente. La provisión no debe ejecutarse sin autorización explícita de un administrador.
+El módulo \`MANTENIMIENTOS\` y sus permisos de módulo se registran en \`MASTER_DATA.modulos\` y \`MASTER_DATA.permisos\`; las relaciones de rol correspondientes permanecen en \`SECURITY.RolPermiso\`. La función de provisión incorporada al Gestor utiliza estos resolutores, no crea pestañas y no asigna usuarios/ámbitos automáticamente. La provisión no debe ejecutarse sin autorización explícita de un administrador.
 
 ---
 
