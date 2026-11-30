@@ -1831,7 +1831,7 @@ test('la migración transforma columnas antiguas sin perder referencias y no alt
   assert.doesNotMatch(migrationImplementation, /SpreadsheetApp\.flush\(\)/);
   assert.match(accessSource, /function _accessMigrationWriteColumn_\(plan, markWriteStarted\)/);
   assert.match(accessSource, /function _accessMigrationEnsureScopeTypes_\(spreadsheet, markWriteStarted\)/);
-  assert.match(accessSource, /_accessMigrationEnsureScopeTypes_\(spreadsheet,\s*markWriteStarted\)/);
+  assert.match(accessSource, /_accessMigrationEnsureScopeTypes_\(masterSpreadsheet,\s*markWriteStarted\)/);
   assert.match(accessSource, /ACCESS_SCHEMA_MIGRATION_SCOPE_ROWS/);
   assert.match(accessSource, /operacion_id.*nombre/);
   assert.doesNotMatch(
