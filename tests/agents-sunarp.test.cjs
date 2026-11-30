@@ -1,0 +1,325 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+const serviceSource = read('Backend/Gestor de intranet SUNARP/AgentsSunarpService.js');
+const accessSource = read('Backend/Gestor de intranet SUNARP/AccessManagementService.js');
+const geoSource = read('Backend/Gestor de intranet SUNARP/GeographicMaintenanceService.js');
+const appConfigSource = read('Backend/Gestor de intranet SUNARP/AppConfig.js');
+const navigationSource = read('Backend/Gestor de intranet SUNARP/Código.js');
+const indexSource = read('Backend/Gestor de intranet SUNARP/Index.html');
+const appViewsSource = read('Backend/Gestor de intranet SUNARP/AppViews.html');
+const agentsViewSource = read('Backend/Gestor de intranet SUNARP/ViewAgentesSunarp.html');
+const agentsUiSource = read('Backend/Gestor de intranet SUNARP/AgentsSunarpScripts.html');
+const accessUiSource = read('Backend/Gestor de intranet SUNARP/AccessManagementScripts.html');
+const directoryUiSource = read('Backend/Gestor de intranet SUNARP/DirectoryScripts.html');
+const securityUiSource = read('Backend/Gestor de intranet SUNARP/SecurityMaintenanceScripts.html');
+
+function makeFixture(options = {}) {
+  const records = (options.records || [
+    {
+      id: 'AGENTE_0001', sede_id: 'SEDE_1', sede: 'Zona Registral n.° I',
+      nombre: 'Municipalidad Distrital de Paimas', departamento: 'Piura',
+      provincia: 'Ayabaca', distrito_id: '010101', distrito: 'Paimas',
+      direccion: 'Av. Grau n.° 320', referencia: 'Frente a la municipalidad',
+      url_destination: 'https://maps.app.goo.gl/example', active: true
+    },
+    {
+      id: 'AGENTE_0002', sede_id: 'SEDE_2', sede: 'Zona Registral n.° II',
+      nombre: 'Agente de otra sede', departamento: 'Piura',
+      provincia: 'Ayabaca', distrito_id: '010102', distrito: 'Papayal',
+      direccion: 'Av. Principal', referencia: '',
+      url_destination: '', active: true
+    }
+  ]).map(row => ({ ...row }));
+  const permissions = new Set(options.permissions || [
+    'AGENTES_SUNARP_VER', 'AGENTES_SUNARP_CREAR', 'AGENTES_SUNARP_EDITAR',
+    'AGENTES_SUNARP_CAMBIAR_ESTADO', 'AGENTES_SUNARP_ELIMINAR'
+  ]);
+  const scopes = options.scopes || [
+    { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1', incluir_descendientes: false }
+  ];
+  const auth = {
+    authenticated: true,
+    personaId: 'PER_TEST',
+    email: 'prueba@sunarp.gob.pe',
+    modules: [{ modulo_id: 'MOD_AGENTES_SUNARP', codigo: 'AGENTES_SUNARP', active: true }],
+    moduleAccess: [{ modulo_id: 'MOD_AGENTES_SUNARP', scopes }]
+  };
+  const writes = [];
+  const audit = [];
+  const deniedAudit = [];
+  const source = (sourceKey, sheetName) => ({ sourceKey, sheetName });
+
+  const sandbox = {
+    console: { log() {}, warn() {}, error() {} },
+    getIntranetDataSource(sourceKey, sheetName) { return source(sourceKey, sheetName); },
+    _accessGetAuthContext_() { return auth; },
+    _accessWriteAudit_(_actor, event) { deniedAudit.push({ ...event }); return true; },
+    _accessRunAudited_(_actor, event, callback) {
+      const outcome = callback();
+      audit.push({ ...event, resultado: 'OK' });
+      return outcome && Object.prototype.hasOwnProperty.call(outcome, 'value')
+        ? outcome.value
+        : outcome;
+    },
+    SUNARPCore: {
+      getOrBuildCachedValue(_key, _sources, builder) {
+        return { value: builder(), cacheHit: false, cacheStored: true };
+      },
+      listRecordsFromSourcesCached(requests) {
+        const result = {};
+        requests.forEach(request => {
+          if (request.source.sourceKey === 'AGENTS_SUNARP') {
+            assert.deepEqual(Array.from(request.requiredHeaders), [
+              'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
+              'distrito_id', 'distrito', 'direccion', 'referencia',
+              'url_destination', 'active'
+            ]);
+            result[request.key] = records.map(row => ({ ...row }));
+          } else if (request.source.sourceKey === 'DIRECTORY' && request.source.sheetName === 'sede') {
+            result[request.key] = [
+              { id: 'SEDE_1', name: 'Zona Registral n.° I', active: true },
+              { id: 'SEDE_2', name: 'Zona Registral n.° II', active: true }
+            ];
+          } else {
+            throw new Error('Fuente inesperada: ' + request.source.sourceKey + '/' + request.source.sheetName);
+          }
+        });
+        return result;
+      },
+      authorizationHasPermission(_context, code) { return permissions.has(code); },
+      authorizationIsRecordInScope(context, moduleId, record) {
+        assert.equal(moduleId, 'MOD_AGENTES_SUNARP');
+        const moduleAccess = context.moduleAccess.find(item => item.modulo_id === moduleId);
+        const activeScopes = moduleAccess ? moduleAccess.scopes || [] : [];
+        const total = activeScopes.filter(scope => scope.tipo_ambito_id === 'TOTAL');
+        if (total.length) {
+          return activeScopes.length === 1 && total.length === 1 && !total[0].referencia_id;
+        }
+        const siteId = String(record.sede_id || '');
+        return activeScopes.some(scope =>
+          scope.tipo_ambito_id === 'SEDE' && scope.referencia_id === siteId
+        );
+      },
+      insertRecord(_source, record, config) {
+        assert.deepEqual(config, { idField: 'id', uniqueFields: ['id'] });
+        assert.equal(records.some(item => item.id === record.id), false);
+        records.push({ ...record });
+        writes.push({ method: 'insertRecord', record: { ...record } });
+        return { success: true };
+      },
+      updateRecord(_source, idField, id, updates) {
+        const record = records.find(item => String(item[idField]) === String(id));
+        assert.ok(record);
+        Object.assign(record, updates);
+        writes.push({ method: 'updateRecord', id, updates: { ...updates } });
+        return { success: true };
+      },
+      setRecordStatus(_source, idField, id, field, value) {
+        const record = records.find(item => String(item[idField]) === String(id));
+        assert.ok(record);
+        record[field] = value;
+        writes.push({ method: 'setRecordStatus', id, value });
+        return { success: true };
+      },
+      deleteRecord(_source, idField, id) {
+        const index = records.findIndex(item => String(item[idField]) === String(id));
+        assert.notEqual(index, -1);
+        records.splice(index, 1);
+        writes.push({ method: 'deleteRecord', id });
+        return { success: true, message: 'eliminado' };
+      }
+    }
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(accessSource, sandbox, { filename: 'AccessManagementService.js' });
+  vm.runInContext(geoSource, sandbox, { filename: 'GeographicMaintenanceService.js' });
+  sandbox._geoLoadCatalogs_ = () => ({
+    departments: [{ id: '01', name: 'Piura' }],
+    provinces: [{ id: '0101', name: 'Ayabaca', id_departamento: '01' }],
+    districts: [
+      { id: '010101', name: 'Paimas', id_provincia: '0101' },
+      { id: '010102', name: 'Papayal', id_provincia: '0101' }
+    ]
+  });
+  sandbox._accessRequirePermission_ = (code, moduleCode) => {
+    assert.equal(moduleCode, 'AGENTES_SUNARP');
+    if (!permissions.has(code)) throw new Error('No tienes autorización para realizar esta operación.');
+    return auth;
+  };
+  vm.runInContext(serviceSource, sandbox, { filename: 'AgentsSunarpService.js' });
+  return { sandbox, records, writes, audit, deniedAudit, auth, permissions };
+}
+
+test('la consulta devuelve únicamente agentes de las sedes autorizadas', () => {
+  const fixture = makeFixture();
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].id, 'AGENTE_0001');
+  assert.equal(result.records[0].sede_id, 'SEDE_1');
+  assert.deepEqual(result.sedes.map(item => item.id), ['SEDE_1']);
+  assert.deepEqual(Object.keys(result.records[0]), [
+    'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
+    'distrito_id', 'distrito', 'direccion', 'referencia',
+    'url_destination', 'active'
+  ]);
+});
+
+test('resuelve sede_id y distrito_id vacíos únicamente por coincidencia inequívoca', () => {
+  const fixture = makeFixture({
+    records: [{
+      id: 'AGENTE_0001', sede_id: '', sede: 'Zona Registral n.° I',
+      nombre: 'Municipalidad Distrital de Paimas', departamento: 'Piura',
+      provincia: 'Ayabaca', distrito_id: '', distrito: 'Paimas',
+      direccion: 'Av. Grau n.° 320', referencia: '',
+      url_destination: '', active: true
+    }]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].sede_id, 'SEDE_1');
+  assert.equal(result.records[0].distrito_id, '010101');
+});
+
+test('un ámbito ESTRUCTURA_ORG o LOCAL no se amplía a toda una sede', () => {
+  const fixture = makeFixture({
+    scopes: [{ tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'ORG_1', incluir_descendientes: true }]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 0);
+  assert.equal(result.sedes.length, 0);
+});
+
+test('el ámbito TOTAL exclusivo permite todas las sedes', () => {
+  const fixture = makeFixture({
+    scopes: [{ tipo_ambito_id: 'TOTAL', referencia_id: '' }]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 2);
+  assert.equal(result.sedes.length, 2);
+});
+
+test('el alta genera ID y persiste exclusivamente los doce campos acordados', () => {
+  const fixture = makeFixture();
+  const result = fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create',
+    sede_id: 'SEDE_1',
+    nombre: 'Municipalidad Distrital de Castilla',
+    distrito_id: '010101',
+    direccion: 'Av. Grau 320',
+    referencia: 'Frente a la plaza',
+    url_destination: 'https://maps.app.goo.gl/new'
+  });
+  assert.equal(result.id, 'AGENTE_0003');
+  assert.deepEqual(Object.keys(result.record), [
+    'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
+    'distrito_id', 'distrito', 'direccion', 'referencia',
+    'url_destination', 'active'
+  ]);
+  assert.equal(result.record.active, true);
+  assert.equal(fixture.writes[0].method, 'insertRecord');
+});
+
+test('el alta fuera de la sede autorizada se rechaza y se audita en backend', () => {
+  const fixture = makeFixture();
+  assert.throws(() => fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create', sede_id: 'SEDE_2', nombre: 'Agente no autorizado', distrito_id: '010101'
+  }), /ámbito de acceso/);
+  assert.equal(fixture.writes.length, 0);
+  assert.equal(fixture.deniedAudit.length, 1);
+});
+
+test('edición, cambio de estado y eliminación vuelven a validar el ámbito', () => {
+  const fixture = makeFixture();
+  const edited = fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'edit', id: 'AGENTE_0001', sede_id: 'SEDE_1',
+    nombre: 'Agente actualizado', distrito_id: '010102',
+    direccion: 'Nueva dirección', referencia: '', url_destination: ''
+  });
+  assert.equal(edited.record.distrito, 'Papayal');
+  assert.equal(fixture.writes[fixture.writes.length - 1].method, 'updateRecord');
+
+  const status = fixture.sandbox.setAgentsSunarpStatus('AGENTE_0001', false);
+  assert.equal(status.active, false);
+  assert.equal(fixture.writes[fixture.writes.length - 1].method, 'setRecordStatus');
+
+  const deleted = fixture.sandbox.deleteAgentsSunarpRecord('AGENTE_0001');
+  assert.equal(deleted.success, true);
+  assert.equal(fixture.writes[fixture.writes.length - 1].method, 'deleteRecord');
+});
+
+test('no permite modificar ni eliminar un agente de otra sede', () => {
+  const fixture = makeFixture();
+  assert.throws(() => fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'edit', id: 'AGENTE_0002', sede_id: 'SEDE_1',
+    nombre: 'Intento', distrito_id: '010101'
+  }), /ámbito de acceso/);
+  assert.throws(() => fixture.sandbox.setAgentsSunarpStatus('AGENTE_0002', false), /ámbito de acceso/);
+  assert.throws(() => fixture.sandbox.deleteAgentsSunarpRecord('AGENTE_0002'), /ámbito de acceso/);
+  assert.equal(fixture.writes.length, 0);
+  assert.equal(fixture.deniedAudit.length, 3);
+});
+
+test('requiere permiso de módulo en cada operación de escritura', () => {
+  const fixture = makeFixture({ permissions: ['AGENTES_SUNARP_VER'] });
+  assert.equal(fixture.sandbox.getAgentsSunarpData().records.length, 1);
+  assert.throws(() => fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create', sede_id: 'SEDE_1', nombre: 'Nuevo', distrito_id: '010101'
+  }), /autorización/);
+});
+
+test('active solo acepta booleanos TRUE/FALSE y no interpreta state ni Activo', () => {
+  const fixture = makeFixture({
+    records: [{
+      id: 'AGENTE_0001', sede_id: 'SEDE_1', sede: 'Zona Registral n.° I',
+      nombre: 'Fila antigua', distrito_id: '010101', active: 'ACTIVO'
+    }]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 0);
+  assert.equal(result.diagnostics.invalidRows, 1);
+});
+
+test('navegación, vistas y loaders localizados quedan conectados', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(navigationSource, sandbox, { filename: 'Código.js' });
+  const items = Array.from(sandbox._mergeAgentsSunarpNavigationItems_([
+    { id: 'CONTENIDOS', parentId: '', label: 'Gestión de contenidos', route: '', order: 1 },
+    { id: 'INFO_PERSONAL', parentId: 'CONTENIDOS', label: 'Información de personal', route: 'informacion-personal', order: 2 }
+  ]));
+  const agent = items.find(item => item.route === 'agentes-sunarp');
+  assert.ok(agent);
+  assert.equal(agent.parentId, 'CONTENIDOS');
+  assert.equal(agent.permissionCode, 'AGENTES_SUNARP_VER');
+  assert.match(appConfigSource, /AGENTS_SUNARP:[\s\S]*1bMMjklKWjHAM8GfWPFLYmOxz-B20lbsyzeOuOabRh-0/);
+  assert.match(indexSource, /include\('AgentsSunarpScripts'\)/);
+  assert.match(appViewsSource, /include\('ViewAgentesSunarp'\)/);
+  assert.match(agentsViewSource, /data-app-view="agentes-sunarp"/);
+  assert.match(agentsUiSource, /beginSectionLoading/);
+  const accessLoader = accessUiSource.slice(
+    accessUiSource.indexOf('function beginAccessPanelLoading'),
+    accessUiSource.indexOf('function renderInitialAccessTabs')
+  );
+  assert.match(accessLoader, /beginSectionLoading/);
+  assert.doesNotMatch(accessLoader, /access-local-loader/);
+  const directoryLoad = directoryUiSource.slice(
+    directoryUiSource.indexOf('async function load(force'),
+    directoryUiSource.indexOf('/* =====================================================', directoryUiSource.indexOf('async function load(force'))
+  );
+  assert.match(directoryLoad, /beginDirectorySectionLoading/);
+  assert.doesNotMatch(directoryLoad, /SUNARPUI\.beginLoading/);
+  const securityLoad = securityUiSource.slice(
+    securityUiSource.indexOf('function loadData(force)'),
+    securityUiSource.indexOf('function makeField')
+  );
+  assert.match(securityLoad, /beginLoading\(\s*panel/);
+  assert.doesNotMatch(securityLoad, /SUNARPUI\.beginLoading/);
+});
