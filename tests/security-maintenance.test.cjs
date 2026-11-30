@@ -85,6 +85,7 @@ function makeSandbox(options = {}) {
     AmbitosAcceso: (options.AmbitosAcceso || []).map(item => ({ ...item }))
   };
   const reads = [];
+  const readSourceKeys = [];
   const writes = [];
   const audit = [];
   const deniedAudit = [];
@@ -101,6 +102,7 @@ function makeSandbox(options = {}) {
     },
     listRecordsFromSourcesCached(requests) {
       reads.push(requests.map(item => item.source.sheetName));
+      readSourceKeys.push(requests.map(item => item.source.sourceKey));
       return requests.reduce((result, request) => {
         result[request.key] = clone(tables[request.source.sheetName]);
         return result;
@@ -117,7 +119,7 @@ function makeSandbox(options = {}) {
         }
       }
       rows.push({ ...record });
-      writes.push({ action: 'insert', sheet: target.sheetName, record: { ...record } });
+      writes.push({ action: 'insert', sourceKey: target.sourceKey, sheet: target.sheetName, record: { ...record } });
       return { success: true, message: 'insertado', record: { ...record } };
     },
     updateRecord(target, idField, id, updates, config = {}) {
@@ -131,14 +133,14 @@ function makeSandbox(options = {}) {
         }
       }
       rows[index] = candidate;
-      writes.push({ action: 'update', sheet: target.sheetName, record: { ...candidate } });
+      writes.push({ action: 'update', sourceKey: target.sourceKey, sheet: target.sheetName, record: { ...candidate } });
       return { success: true, record: { ...candidate } };
     },
     setRecordStatus(target, idField, id, statusField, value) {
       const row = tables[target.sheetName].find(item => String(item[idField]) === String(id));
       if (!row) throw new Error('No existe el registro.');
       row[statusField] = value;
-      writes.push({ action: 'status', sheet: target.sheetName, record: { ...row } });
+      writes.push({ action: 'status', sourceKey: target.sourceKey, sheet: target.sheetName, record: { ...row } });
       return { success: true };
     },
     deleteRecord(target, idField, id) {
@@ -146,7 +148,7 @@ function makeSandbox(options = {}) {
       const index = rows.findIndex(item => String(item[idField]) === String(id));
       if (index < 0) throw new Error('No existe el registro.');
       rows.splice(index, 1);
-      writes.push({ action: 'delete', sheet: target.sheetName, id });
+      writes.push({ action: 'delete', sourceKey: target.sourceKey, sheet: target.sheetName, id });
       return { success: true, message: 'eliminado' };
     }
   };
@@ -177,7 +179,7 @@ function makeSandbox(options = {}) {
   };
   vm.runInContext(securitySource, sandbox, { filename: 'SecurityMaintenanceService.js' });
   return {
-    sandbox, tables, reads, writes, audit, deniedAudit, auth,
+    sandbox, tables, reads, readSourceKeys, writes, audit, deniedAudit, auth,
     setAdmin(value) { isAdmin = value; }
   };
 }
@@ -212,6 +214,7 @@ test('carga los cuatro catálogos desde MASTER_DATA en una sola consulta agrupad
   const data = fixture.sandbox.getSecurityMaintenanceData();
   assert.equal(fixture.reads.length, 1);
   assert.equal(fixture.reads[0].join(','), 'Roles,Modulos,TiposAmbito,Operaciones');
+  assert.ok(fixture.readSourceKeys[0].every(sourceKey => sourceKey === 'MASTER_DATA'));
   assert.ok(['Roles', 'Modulos', 'TiposAmbito', 'Operaciones'].every(sheet => sourceKeyForTest(sheet) === 'MASTER_DATA'));
   assert.deepEqual(Object.keys(data), ['roles', 'modules', 'scopeTypes', 'operations', 'capabilities']);
   assert.deepEqual(Object.keys(data.operations[0]), ['operacion_id', 'nombre']);
@@ -279,7 +282,7 @@ test('ejecuta altas, ediciones y eliminaciones CRUD para Roles, Módulos, Tipos 
   api.deleteSecurityCatalogRecord('operations', operation.id);
 
   assert.equal(fixture.writes.length, 12);
-  assert.ok(fixture.writes.every(write => sourceKeyForTest(write.sheet) === 'MASTER_DATA'), 'Todas las escrituras CRUD deben dirigirse a MASTER_DATA.');
+  assert.ok(fixture.writes.every(write => write.sourceKey === 'MASTER_DATA'), 'Todas las escrituras CRUD deben dirigirse a MASTER_DATA.');
   assert.equal(fixture.audit.length, 12);
   assert.equal(fixture.tables.Roles.some(row => row.rol_id === 'ROL_ADMIN'), true);
 });
