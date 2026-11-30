@@ -2794,7 +2794,7 @@ test('el CRUD de Permisos inserta en MASTER_DATA y conserva la autorización adm
 
   const result = sandbox.saveAccessPermission({
     action: 'create',
-    modulo_id: 'MOD_INFO_PERSONAL',
+    modulo_id: 'MOD_ACCESOS',
     operacion_id: 'VER',
     descripcion: 'Consultar información de personal'
   });
