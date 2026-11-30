@@ -109,7 +109,8 @@ function makeFixture(options = {}) {
         );
       },
       insertRecord(_source, record, config) {
-        assert.deepEqual(config, { idField: 'id', uniqueFields: ['id'] });
+        assert.equal(config.idField, 'id');
+        assert.deepEqual(Array.from(config.uniqueFields), ['id']);
         assert.equal(records.some(item => item.id === record.id), false);
         records.push({ ...record });
         writes.push({ method: 'insertRecord', record: { ...record } });
@@ -142,6 +143,10 @@ function makeFixture(options = {}) {
   vm.createContext(sandbox);
   vm.runInContext(accessSource, sandbox, { filename: 'AccessManagementService.js' });
   vm.runInContext(geoSource, sandbox, { filename: 'GeographicMaintenanceService.js' });
+  sandbox._accessWriteAudit_ = (_actor, event) => {
+    deniedAudit.push({ ...event });
+    return true;
+  };
   sandbox._geoLoadCatalogs_ = () => ({
     departments: [{ id: '01', name: 'Piura' }],
     provinces: [{ id: '0101', name: 'Ayabaca', id_departamento: '01' }],
