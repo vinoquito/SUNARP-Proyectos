@@ -2133,6 +2133,12 @@ async function deleteDirectoryEntry(record) {
     }
 
     state.siteLoading = true;
+    const finishSiteLoading = state.loading
+      ? function () {}
+      : beginDirectorySectionLoading(
+          elements.table,
+          { message: 'Consultando información de la sede seleccionada...' }
+        );
     state.activeSedeId = '';
     state.records = [];
     state.hierarchyPath = [];
@@ -2237,6 +2243,7 @@ async function deleteDirectoryEntry(record) {
       notify('error', error.message || 'No se pudo cargar la información de la sede.');
     } finally {
       if (requestId === state.siteRequestId) state.siteLoading = false;
+      finishSiteLoading();
     }
   }
 
@@ -2263,9 +2270,10 @@ async function deleteDirectoryEntry(record) {
     let finishLoading = null;
     let autoLoadedSoleSede = false;
     try {
-      if (window.SUNARPUI && typeof SUNARPUI.beginLoading === 'function') {
-        finishLoading = SUNARPUI.beginLoading();
-      }
+      finishLoading = beginDirectorySectionLoading(
+        elements.table,
+        { message: 'Consultando tus sedes y ámbitos autorizados...' }
+      );
       const requestStartedAt = performance.now();
       const result = await callServer('getDirectoryInitialData');
       const roundTripMs = performance.now() - requestStartedAt;
