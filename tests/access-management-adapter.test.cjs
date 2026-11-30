@@ -1722,18 +1722,30 @@ test('la administración incluye filtro de módulo, catálogo de operaciones y s
   assert.match(accessUiSource, /groupToggle\.checked = checkboxes\.length > 0/);
 });
 
-test('las actualizaciones usan loader local y el acceso inicial loader global blanco', () => {
+test('las actualizaciones y la carga inicial usan loader localizado dentro del panel de accesos', () => {
   assert.match(accessUiSource, /function refreshCurrentTabData\(showNotification\)/);
   assert.doesNotMatch(accessUiSource, /getAccessManagementTabData', 'roles'/);
   assert.match(accessUiSource, /getAccessManagementTabData', 'permissions'/);
   assert.match(accessUiSource, /getAccessManagementTabData', 'assignments'/);
   assert.match(accessUiSource, /state\.table\.refresh\(\)/);
   assert.match(accessUiSource, /function beginAccessPanelLoading\(/);
-  assert.match(accessUiSource, /const finish = SUNARPUI\.beginLoading\(\)/);
+  const loaderStart = accessUiSource.indexOf('function beginAccessPanelLoading(');
+  const loaderEnd = accessUiSource.indexOf('function renderInitialAccessTabs', loaderStart);
+  const localLoader = accessUiSource.slice(loaderStart, loaderEnd);
+  assert.match(localLoader, /beginSectionLoading/);
+  assert.doesNotMatch(localLoader, /SUNARPUI\.beginLoading/);
+  const refreshStart = accessUiSource.indexOf('async function refreshData(');
+  const refreshEnd = accessUiSource.indexOf('function isAccessRoute(', refreshStart);
+  const refresh = accessUiSource.slice(refreshStart, refreshEnd);
+  assert.match(refresh, /beginAccessPanelLoading/);
+  assert.doesNotMatch(refresh, /SUNARPUI\.beginLoading/);
   assert.doesNotMatch(accessUiSource, /backdrop: 'translucent'/);
   assert.doesNotMatch(viewSource, /sunarp-loader\.is-translucent/);
   assert.doesNotMatch(accessUiSource, /accessRefreshButton/);
 });
+
+
+
 
 
 test('TiposAmbito admite IDs adicionales solo con entidades y reglas interpretables por Core', () => {
