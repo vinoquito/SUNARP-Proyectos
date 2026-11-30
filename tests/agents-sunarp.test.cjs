@@ -393,5 +393,5 @@ test('Agentes distingue el ámbito TOTAL de una sede fija en el bootstrap', () =
 });
 
 test('Agentes SUNARP conserva el cierre del script incluido por la vista', () => {
-  assert.match(agentsUiSource, /<script>[\\s\\S]*<\\/script>\\s*$/);
+  assert.ok(agentsUiSource.trimEnd().endsWith('</script>'));
 });
