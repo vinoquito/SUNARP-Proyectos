@@ -100,39 +100,67 @@ identificador no relacionado por un texto inventado. El test actual verifica
 la respuesta backend con un fixture y busca cadenas estáticas; no ejecuta
 el flujo de selección/renderizado del navegador, por lo que debe ampliarse.
 
-## 6. Cambios delimitados para las fases siguientes
+## 6. Implementación ejecutada por fases
 
-### Fase 2 — SUNARP UI/Core
+### Fase 2 — SUNARP UI/Core (implementada)
 
-- SUNARP UI: incorporar las APIs reutilizables `createStatusAction()`,
-  `confirmAction()`, `createField()` y `createButton()`, con pruebas
-  propias. La configuración debe admitir permisos/visibilidad, variantes,
-  estado pendiente, mensajes de confirmación y callback asíncrono.
-- SUNARP Core: no crear duplicados de repositorio, autorización, validación,
-  caché o auditoría: esas APIs ya están en la biblioteca. La capacidad de
-  cambio de estado ya existe como `setRecordStatus()`; se migrarán los
-  servicios que aún escriben `active` mediante `updateRecord()`.
-  No se identifica en esta auditoría una operación CRUD genérica adicional
-  que justifique otra API Core.
+- Se añadieron a SUNARP UI `createStatusAction()`, `confirmAction()`,
+  `createField()` y `createButton()`; la API existente `createSelect()`
+  se conserva y se reutiliza dentro de los constructores comunes.
+- `createStatusAction()` centraliza badge, acción inline, visibilidad por
+  capacidad, confirmación opcional, bloqueo durante la operación y
+  actualización visual. El callback mantiene la llamada de negocio del
+  módulo.
+- `createField()` admite input, textarea, select y envoltura de un control
+  ya creado por el módulo, preservando cascadas y valores preparados.
+- SUNARP Core no recibió otro motor CRUD ni APIs duplicadas. Se reutilizó
+  `setRecordStatus()` desde Site/Organization y Personnel/Telephone, que
+  antes usaban `updateRecord(..., {active})`.
 
-### Fase 3 — consumidores
+### Fase 3 — consumidores (implementada)
 
-Migrar el control inline de estado, confirmaciones y campos/botones simples
-en Directory, Access Management, Agents SUNARP, Geographic Maintenance,
-Site/Organization Maintenance, Personnel/Telephone Maintenance y Security.
-Conservar configuración de filas y reglas de negocio; no dejar copias del
-comportamiento visual transversal.
+- Información de personal / Directory, Administración de accesos, Agentes
+  SUNARP, Ubicación geográfica, Sedes y locales, Organización institucional,
+  Datos del personal, Directorio telefónico y Seguridad mantienen sus vistas
+  y reglas de dominio y consumen las APIs comunes donde corresponde.
+- Los seis consumidores que muestran estado inline usan
+  `SUNARPUI.createStatusAction()`; las confirmaciones de los siete scripts
+  de módulo pasan por `SUNARPUI.confirmAction()`.
+- Los siete scripts delegan los constructores de campos simples en
+  `SUNARPUI.createField()`. Los botones comunes usados por Administración
+  de accesos, Ubicación geográfica, Seguridad y el editor relacional de
+  asignaciones de Directory usan `SUNARPUI.createButton()`.
+- Directory conserva la edición relacional y sus validaciones jerárquicas,
+  pero ya no crea localmente botones ni textarea. Administración de accesos
+  dejó de mantener un overlay propio y usa el loader localizado de UI.
+- Se conservaron las acciones configuradas en DataTable, la tabla específica
+  de asignaciones, los checkboxes de selección de permisos y los controles
+  dinámicos de opciones cuando forman parte de un editor/cascada de dominio.
 
-### Fase 4 — Permisos
+### Fase 4 — Permisos (implementada)
 
-Aplicar el diagnóstico anterior con prueba de integración del contrato de
-respuesta y del valor inicial del filtro/renderizado.
+- El servicio construye una relación indexada por `modulo_id` a partir del
+  catálogo maestro `Global parameters.modulos` y devuelve
+  `modulo_nombre` desde `modulos.nombre`.
+- La respuesta rechaza módulos con identificador/nombre vacío, identificadores
+  duplicados y permisos que apunten a un `modulo_id` inexistente. No se
+  generan nombres de reemplazo.
+- El selector de la vista inicia en `__ALL__` y la tabla muestra el
+  `modulo_nombre` entregado por el servicio; se eliminó la búsqueda
+  alternativa en frontend y el placeholder `—` que ocultaba inconsistencias.
+- Se amplió la prueba de servicio para comprobar nombres, relación huérfana y
+  filtro inicial.
 
-### Fase 5 — regresión
+### Fase 5 — regresión (ejecutada)
 
-Ejecutar `node --test tests/*.test.cjs`, ampliar pruebas de SUNARP UI/Core y
-verificar las ejecuciones de GitHub Actions asociadas a cada commit. La
-validación automatizada no se presentará como prueba visual en Apps Script.
+- GitHub Actions, ejecución `46537742383`, job `142268067357`:
+  **430 pruebas aprobadas, 0 fallidas**.
+- Se incorporaron pruebas para APIs de SUNARP UI, integración de los
+  consumidores, cambio de estado, confirmaciones, campos/botones, loader
+  compartido y relación de nombres en Permisos.
+- La validación realizada es automatizada. No se declara una prueba visual
+  real en Apps Script, porque no se hizo despliegue ni `clasp push`.
+
 
 ## 7. Fuera de alcance
 
@@ -140,3 +168,45 @@ No se incluye optimización general de rendimiento, reconstrucción de
 cachés, cambios de infraestructura, cambios en fuentes/esquemas, corrección
 de datos reales, despliegue, `clasp push`, modificación de `main` ni
 merge del PR.
+
+
+## 8. Matriz final de centralización
+
+| Capacidad compartida | API común final | Consumidores efectivos |
+|---|---|---|
+| Tabla, búsqueda, filtros, ordenamiento, paginación y acciones de fila | `SUNARPUI.createDataTable()` / `SUNARPUIDataTable` | Las nueve secciones funcionales; configuración y callbacks propios de cada entidad |
+| Estado con badge y acción inline | `SUNARPUI.createStatusAction()` | Directory, Administración de accesos, Agentes SUNARP, Sedes/Locales, Organización institucional, Datos del personal/Directorio telefónico y Seguridad (seis scripts, que cubren ambas secciones de mantenimiento) |
+| Confirmación | `SUNARPUI.confirmAction()` | Los siete scripts de módulo, sin `window.confirm()` ni `Swal.fire()` locales |
+| Campos simples y envoltura de controles existentes | `SUNARPUI.createField()` | Los siete scripts de módulo |
+| Selectores | `SUNARPUI.createSelect()` y `createField({kind:'select'})` | Directory, Access Management, Agents, Geographic, Site/Organization, Personnel/Telephone y Security |
+| Botones comunes | `SUNARPUI.createButton()` | Access Management, Geographic Maintenance, Security Maintenance y editor relacional de Directory |
+| Loader localizado | `SUNARPUI.beginSectionLoading()` | Administración de accesos; sus demás módulos conservan loaders comunes o wrappers que solo fijan destino/mensaje |
+| Lectura, CRUD, validación, autorización, caché e invalidación, auditoría | APIs ya existentes de SUNARP Core | Los servicios de los siete dominios; no se creó un motor paralelo |
+| Cambio de estado en fuente | `SUNARPCore.setRecordStatus()` | Directory, Access Management, Agents, Security, Site/Organization y Personnel/Telephone |
+
+La centralización no elimina la configuración de dominio: los textos, visibilidad,
+permisos, callbacks RPC, reglas de cascada, validaciones referenciales y
+presentación de datos siguen siendo responsabilidad del módulo cuando son
+específicos de su entidad.
+
+## 9. Commits de la etapa
+
+| Fase | Commit | Descripción |
+|---|---|---|
+| 1 | `67974f9fad28e09030d7d6b17c7b620009b24939` | Auditoría de arquitectura y contratos |
+| 2 | `90cf363e9955c4ff93073a42a84c1ad1fdfd31e0` | Componentes comunes de SUNARP UI |
+| 3 | `b8fd99b345dabfdc458ef41503d200e5eaa596c0` | Estado/confirmación: Directory, Access, Agents, Geographic y Site/Organization |
+| 3 | `9acbc77538012aaf26a7627b5118e2c510dfb418` | Estado/confirmación: Personnel/Telephone y Security; uso de Core `setRecordStatus()` |
+| 3 | `4671c744ad3a7b769b7ec3aece8e3ef792efdb72` | Constructores de campos comunes |
+| 3 | `882ad3661693a09b0b998c2319fb6f5e0c4a5541` | Botones, campos y loader localizado comunes |
+| 4 | `eaf40614443254b69f2946c14c8dc48e0d1d5d42` | Relación de permisos con catálogo maestro y filtro inicial |
+| 5 | `36079fa338e5133c2c546ab15d69bfe3ec116573` | Alineación de mocks y pruebas al contrato compartido |
+| 3 | `5cbd91a6d4b444ddadb5e7a22245241fc8d92499` | Botones y textarea del editor relacional de Directory centralizados |
+
+## 10. Pendiente de validación fuera de CI
+
+Queda pendiente la comprobación visual y funcional en el entorno de prueba de
+Apps Script, sin despliegue desde esta etapa: revisar la disposición de los
+nuevos botones/campos comunes, el comportamiento en navegador de la acción
+inline y la vista inicial de Permisos con los catálogos reales. El CI valida
+contratos y regresiones automatizadas; no sustituye esa comprobación visual.
