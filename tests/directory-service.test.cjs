@@ -2360,7 +2360,7 @@ test('el caché del sitio depende de identidad, permisos y generaciones de las f
   assert.match(serviceSource, /_directoryAuthorizationCacheFingerprint_/);
   assert.match(serviceSource, /_directoryGetSiteDataCacheSources_/);
   assert.match(serviceSource, /cacheSeconds: DIRECTORY_ASSIGNMENT_QUERY_CACHE_TTL/);
-  assert.match(accessServiceSource, /access-auth-context:v1:[\s\S]*?3600/);
+  assert.match(accessServiceSource, /access-auth-context:v2:[\s\S]*?3600/);
   assert.match(accessServiceSource, /listRecordsFromSourcesCached\(requests, 60\)/);
 });
 
@@ -3292,5 +3292,41 @@ test('Información de personal carga por sede una vez y usa filtros, búsqueda y
   assert.doesNotMatch(frontendSource, /selectableByLocal\.forEach/);
   assert.doesNotMatch(frontendSource, /!siteId \|\| siteId !== state\.activeSedeId \|\| !localId/);
   assert.match(uiDataTableSource, /setData\(nextData\)/);
+});
+
+
+test('el caché de sitio incluye generaciones de los cinco catálogos desde MASTER_DATA', () => {
+  const context = vm.createContext({
+    getIntranetDataSource: (sourceKey, sheetName, headerRow) => ({
+      sourceKey, sheetName, headerRow
+    }),
+    getIntranetSecurityDataSource: (sheetName, headerRow) => {
+      const physical = {
+        Roles: 'roles',
+        Permisos: 'permisos',
+        Modulos: 'modulos',
+        TiposAmbito: 'tipos_ambitos',
+        Operaciones: 'operaciones'
+      }[sheetName];
+      return {
+        sourceKey: physical ? 'MASTER_DATA' : 'SECURITY',
+        sheetName: physical || sheetName,
+        headerRow
+      };
+    }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  const sources = context._directoryGetSiteDataCacheSources_();
+  const expected = ['roles', 'permisos', 'modulos', 'tipos_ambitos', 'operaciones'];
+  for (const sheetName of expected) {
+    assert.ok(sources.some(source =>
+      source.sourceKey === 'MASTER_DATA' && source.sheetName === sheetName
+    ), 'La generación de MASTER_DATA.' + sheetName + ' debe invalidar el caché del sitio.');
+  }
+  for (const sheetName of ['Usuarios', 'UsuarioRol', 'RolPermiso', 'AmbitosAcceso']) {
+    assert.ok(sources.some(source =>
+      source.sourceKey === 'SECURITY' && source.sheetName === sheetName
+    ), 'La tabla operativa ' + sheetName + ' debe conservar SECURITY.');
+  }
 });
 
