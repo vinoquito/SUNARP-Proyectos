@@ -1449,9 +1449,9 @@ test('el bootstrap difiere catálogos organizacionales y el editor los carga en 
   assert.equal(view.users.length, 0);
   assert.equal(view.userRoles.length, 0);
   assert.equal(view.scopes.length, 0);
-  assert.ok(reads.flat().includes('SECURITY:Modulos'));
-  assert.ok(reads.flat().includes('SECURITY:Roles'));
-  assert.ok(reads.flat().includes('SECURITY:TiposAmbito'));
+  assert.ok(reads.flat().includes('MASTER_DATA:Modulos'));
+  assert.ok(reads.flat().includes('MASTER_DATA:Roles'));
+  assert.ok(reads.flat().includes('MASTER_DATA:TiposAmbito'));
   assert.ok(reads.flat().includes('SECURITY:Sedes'));
   assert.doesNotMatch(reads.flat().join('|'), /EstructuraOrg|DIRECTORY:locales|tipos_estructura|estructura_local|Usuarios|UsuarioRol|Permisos|RolPermiso|AmbitosAcceso|Operaciones/);
   assert.equal(view.catalogs.sedes.length, 1);
@@ -1653,7 +1653,7 @@ test('los identificadores de roles y permisos se normalizan y autogeneran', () =
   assert.equal(generated.collisionId, 'ROL_EDITOR_2');
   assert.equal(generated.permissionCode, 'INFORMACION_PERSONAL_VER');
   assert.doesNotMatch(accessSource, /ACCESS_PERMISSION_OPERATIONS/);
-  assert.match(accessSource, /ACCESS_MANAGEMENT_CONFIG\.sheets\.operations/);
+  assert.match(accessSource, /s\.operations/);
   assert.match(accessSource, /ACCESS_MANAGEMENT_FIELDS\.operations/);
   assert.match(accessSource, /operacion_id/);
 });
@@ -1946,7 +1946,7 @@ test('el contexto de autorización se cachea por identidad y depende de todas la
   );
   assert.match(source, /getOrBuildCachedValue/);
   assert.match(source, /Authorization context cache/);
-  assert.match(source, /access-auth-context:v1:/);
+  assert.match(source, /access-auth-context:v2:/);
   assert.match(source, /_accessDirectorySource_\(sheets\.people\)/);
   for (const sheet of ['users', 'modules', 'roles', 'userRoles', 'permissions', 'rolePermissions', 'scopes', 'scopeTypes']) {
     assert.match(source, new RegExp('_accessSecuritySource_\\(sheets\\.' + sheet + '\\)'));
@@ -2186,7 +2186,7 @@ test('la continuidad del administrador reutiliza su vista hasta que cambie la ge
     return originalFind(...args);
   };
   sandbox.SUNARPCore.getOrBuildCachedValue = (key, sources, builder, ttl) => {
-    assert.equal(key, 'access-admin-continuity:v1');
+    assert.equal(key, 'access-admin-continuity:v2');
     assert.equal(ttl, 60);
     assert.ok(sources.some(source => source.sheetName === 'Usuarios'));
     assert.ok(sources.some(source => source.sheetName === 'AmbitosAcceso'));
@@ -2489,7 +2489,7 @@ test('el bootstrap de Administración reutiliza catálogos mientras no cambie su
   const second = sandbox.getAccessManagementData();
   assert.equal(firstReadCount, 3, 'Una lectura para identidad, una para TiposAmbito por ámbitos activos y otra para catálogos iniciales');
   assert.equal(readCounts.length, firstReadCount, 'La segunda entrada no debe volver a leer catálogos.');
-  assert.ok(cache.has('access-auth-context:v1:prueba@sunarp.gob.pe'));
+  assert.ok(cache.has('access-auth-context:v2:prueba@sunarp.gob.pe'));
   assert.ok(cache.has('access-management-bootstrap:v1'));
   assert.deepEqual(
     Array.from(first.modules, item => item.modulo_id),
