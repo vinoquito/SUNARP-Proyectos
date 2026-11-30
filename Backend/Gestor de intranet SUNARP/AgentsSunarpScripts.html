@@ -91,35 +91,33 @@
       variant: active ? 'success' : 'danger',
       icon: active ? 'check_circle' : 'cancel'
     }));
-    if (state.data.capabilities.canChangeStatus === true) {
-      const statusButton = element(
-        'button',
-        'sunarp-datatable-status-link access-status-link ' +
-          (active
-            ? 'sunarp-datatable-status-link--deactivate access-status-link--deactivate'
-            : 'sunarp-datatable-status-link--activate access-status-link--activate'),
-        active ? 'Desactivar' : 'Activar'
-      );
-      statusButton.type = 'button';
-      statusButton.addEventListener('click', async () => {
-        statusButton.disabled = true;
-        try {
-          const result = await rpc('setAgentsSunarpStatus', record.id, !active);
-          record.active = result.active;
-          if (state.table && typeof state.table.setData === 'function') {
-            state.table.setData(filteredRecords());
-          } else {
-            renderTable();
-          }
-          notify('success', result.message || 'Estado actualizado correctamente.');
-        } catch (error) {
-          notify('error', error.message || 'No se pudo cambiar el estado.');
-        } finally {
-          if (statusButton.isConnected) statusButton.disabled = false;
+    const statusButton = element(
+      'button',
+      'sunarp-datatable-status-link access-status-link ' +
+        (active
+          ? 'sunarp-datatable-status-link--deactivate access-status-link--deactivate'
+          : 'sunarp-datatable-status-link--activate access-status-link--activate'),
+      active ? 'Desactivar' : 'Activar'
+    );
+    statusButton.type = 'button';
+    statusButton.addEventListener('click', async () => {
+      statusButton.disabled = true;
+      try {
+        const result = await rpc('setAgentsSunarpStatus', record.id, !active);
+        record.active = result.active;
+        if (state.table && typeof state.table.setData === 'function') {
+          state.table.setData(filteredRecords());
+        } else {
+          renderTable();
         }
-      });
-      wrapper.appendChild(statusButton);
-    }
+        notify('success', result.message || 'Estado actualizado correctamente.');
+      } catch (error) {
+        notify('error', error.message || 'No se pudo cambiar el estado.');
+      } finally {
+        if (statusButton.isConnected) statusButton.disabled = false;
+      }
+    });
+    wrapper.appendChild(statusButton);
     return wrapper;
   }
 
@@ -131,34 +129,30 @@
       container.textContent = 'Selecciona una sede para consultar los agentes SUNARP.';
       return;
     }
-    const capabilities = state.data.capabilities || {};
-    const actions = [];
-    if (capabilities.canEdit === true) {
-      actions.push({
+    const actions = [
+      {
         label: 'Editar', icon: 'edit', variant: 'primary',
         title: 'Editar agente SUNARP',
         onClick: record => openForm(record)
-      });
-    }
-    actions.push({
-      label: 'Historial', icon: 'history', variant: 'primary',
-      title: 'Consultar historial del agente SUNARP',
-      onClick: record => {
-        if (!window.SUNARPAccessHistory ||
-            typeof window.SUNARPAccessHistory.open !== 'function') {
-          notify('error', 'No está disponible el componente de historial.');
-          return;
+      },
+      {
+        label: 'Historial', icon: 'history', variant: 'primary',
+        title: 'Consultar historial del agente SUNARP',
+        onClick: record => {
+          if (!window.SUNARPAccessHistory ||
+              typeof window.SUNARPAccessHistory.open !== 'function') {
+            notify('error', 'No está disponible el componente de historial.');
+            return;
+          }
+          window.SUNARPAccessHistory.open('AGENTE_SUNARP', record.id, record.nombre);
         }
-        window.SUNARPAccessHistory.open('AGENTE_SUNARP', record.id, record.nombre);
-      }
-    });
-    if (capabilities.canDelete === true) {
-      actions.push({
+      },
+      {
         label: 'Eliminar', icon: 'delete', variant: 'danger',
         title: 'Eliminar agente SUNARP',
         onClick: record => deleteRecord(record)
-      });
-    }
+      }
+    ];
     const options = {
       containerId: 'agentsSunarpTable',
       mode: 'client',
@@ -223,13 +217,7 @@
     wrapper.appendChild(element('span', '', labelText));
     let control;
     if (settings.kind === 'select') {
-      control = element('select', 'sunarp-select');
-      (settings.options || []).forEach(item => {
-        const option = element('option', '', item.label);
-        option.value = item.value;
-        control.appendChild(option);
-      });
-      control.value = value || '';
+      control = SUNARPUI.createSelect(settings.options || [], value);
     } else if (settings.kind === 'textarea') {
       control = element('textarea', 'sunarp-textarea');
       control.rows = settings.rows || 3;
@@ -261,6 +249,15 @@
 
   function openForm(record) {
     const editing = Boolean(record);
+    const capabilities = state.data && state.data.capabilities || {};
+    if (editing && capabilities.canEdit !== true) {
+      notify('warning', 'No tienes permiso para editar agentes SUNARP.');
+      return;
+    }
+    if (!editing && capabilities.canCreate !== true) {
+      notify('warning', 'No tienes permiso para registrar agentes SUNARP.');
+      return;
+    }
     const form = element('form', 'sunarp-form-grid');
     form.addEventListener('submit', event => event.preventDefault());
     const fields = {};
@@ -417,17 +414,14 @@
 
   function setPageActions() {
     if (!window.SUNARPUI || typeof SUNARPUI.setPageActions !== 'function') return;
-    const actions = [];
-    if (state.data && state.data.capabilities &&
-        state.data.capabilities.canCreate === true) {
-      actions.push({
+    SUNARPUI.setPageActions([
+      {
         label: 'Nuevo agente',
         icon: 'person_add',
         variant: 'primary',
         onClick: () => openForm(null)
-      });
-    }
-    SUNARPUI.setPageActions(actions);
+      }
+    ]);
     state.pageActionsActive = true;
   }
 

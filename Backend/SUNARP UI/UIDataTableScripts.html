@@ -147,7 +147,7 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         <label class="sunarp-datatable-control">
           <span>${escapeHtml(filter.label)}</span>
 
-          <select data-dt-filter="${escapeHtml(filter.key)}">
+          <select class="sunarp-select" data-dt-filter="${escapeHtml(filter.key)}">
             <option value="">${escapeHtml(filter.allLabel)}</option>
 
             ${filter.options.map(option => `
@@ -218,6 +218,7 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
           <span>Mostrar</span>
 
           <select
+            class="sunarp-select"
             data-dt-page-size
             aria-label="Registros por página">
 

@@ -579,8 +579,8 @@
   }
 
   .sunarp-datatable-control input,
-  .sunarp-datatable-control select,
-  .sunarp-datatable-page-size select {
+  .sunarp-datatable-control select:not(.sunarp-select),
+  .sunarp-datatable-page-size select:not(.sunarp-select) {
     width: 100%;
     min-width: 0;
     min-height: 38px;
@@ -593,8 +593,8 @@
   }
 
   .sunarp-datatable-control input:focus,
-  .sunarp-datatable-control select:focus,
-  .sunarp-datatable-page-size select:focus {
+  .sunarp-datatable-control select:not(.sunarp-select):focus,
+  .sunarp-datatable-page-size select:not(.sunarp-select):focus {
     outline: 2px solid var(--ui-focus);
     outline-offset: 1px;
     border-color: #9ABF67;
@@ -696,7 +696,9 @@
     width: auto;
     min-width: 65px;
     min-height: 32px;
-    padding: 0 7px;
+    padding: 4px 27px 4px 8px;
+    background-position: right 6px center;
+    background-size: 14px;
   }
 
   .sunarp-datatable-page-info {

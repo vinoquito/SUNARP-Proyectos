@@ -989,45 +989,25 @@ const DirectoryPage = (() => {
     label.htmlFor = selectId;
     label.textContent = getHierarchyLabel(nodes, level);
 
-    const select = document.createElement('select');
-
-    select.id = selectId;
-    select.className = 'sunarp-select';
-
-    const placeholder = document.createElement('option');
-
-    placeholder.value = '';
-    placeholder.textContent = level === 0
-      ? 'Todas'
-      : 'Todas las dependencias';
-
-    select.appendChild(placeholder);
-
-    nodes.forEach(node => {
-      const option = document.createElement('option');
-      const id = key(node.id);
-      option.value = id;
-      option.textContent = key(node.name) || id;
-      select.appendChild(option);
-    });
-
-    const previousSelection =
-      state.hierarchyPath[level] || '';
-
+    const previousSelection = state.hierarchyPath[level] || '';
     const exists = nodes.some(node =>
       key(node.id) === key(previousSelection)
     );
-
-    const selectedValue = exists
-      ? key(previousSelection)
-      : '';
-
+    const selectedValue = exists ? key(previousSelection) : '';
     if (!exists && previousSelection) {
-      state.hierarchyPath =
-        state.hierarchyPath.slice(0, level);
+      state.hierarchyPath = state.hierarchyPath.slice(0, level);
     }
-
-    select.value = selectedValue;
+    const select = SUNARPUI.createSelect(
+      [
+        { value: '', label: level === 0 ? 'Todas' : 'Todas las dependencias' },
+        ...nodes.map(node => {
+          const id = key(node.id);
+          return { value: id, label: key(node.name) || id };
+        })
+      ],
+      selectedValue
+    );
+    select.id = selectId;
 
     select.addEventListener('change', () => {
       const value = key(select.value);
@@ -1608,10 +1588,16 @@ const DirectoryPage = (() => {
       box.append(label,control);return box;
     }
     function makeSelect(options,placeholder,value){
-      const el=document.createElement('select');el.className='sunarp-select';
-      const blank=document.createElement('option');blank.value='';blank.textContent=placeholder;el.appendChild(blank);
-      options.forEach(item=>{const option=document.createElement('option');option.value=key(item.value);option.textContent=item.label;el.appendChild(option);});
-      if(value!==undefined&&value!==null)el.value=key(value);return el;
+      return SUNARPUI.createSelect(
+        [
+          { value: '', label: placeholder },
+          ...(options || []).map(item => ({
+            value: key(item.value),
+            label: item.label
+          }))
+        ],
+        value === undefined || value === null ? '' : key(value)
+      );
     }
     function makeInput(type,value){
       const el=document.createElement('input');el.type=type;el.className='sunarp-input';el.value=value===null||value===undefined?'':String(value);return el;

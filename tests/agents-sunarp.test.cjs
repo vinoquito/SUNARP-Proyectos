@@ -21,6 +21,8 @@ const accessUiSource = read('Backend/Gestor de intranet SUNARP/AccessManagementS
 const directoryUiSource = read('Backend/Gestor de intranet SUNARP/DirectoryScripts.html');
 const securityUiSource = read('Backend/Gestor de intranet SUNARP/SecurityMaintenanceScripts.html');
 const uiStylesSource = read('Backend/SUNARP UI/UIStyles.html');
+const uiScriptsSource = read('Backend/SUNARP UI/UIScripts.html');
+const dataTableUiSource = read('Backend/SUNARP UI/UIDataTableScripts.html');
 
 function makeFixture(options = {}) {
   const records = (options.records || [
@@ -364,6 +366,17 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.ok(agentsUiSource.includes('window.SUNARPAccessHistory.open('));
   assert.ok(agentsUiSource.includes('SUNARPUI.setPageActions('));
   assert.ok(agentsUiSource.includes('Swal.fire('));
+  assert.ok(agentsUiSource.includes('if (editing && capabilities.canEdit !== true)'));
+  assert.ok(agentsUiSource.includes('if (!editing && capabilities.canCreate !== true)'));
+  assert.ok(!agentsUiSource.includes('if (capabilities.canEdit === true)'));
+  assert.ok(!agentsUiSource.includes('if (capabilities.canDelete === true)'));
+  assert.ok(!agentsUiSource.includes('if (state.data.capabilities.canChangeStatus === true)'));
+  assert.ok(uiScriptsSource.includes("createSelect(options = [], selectedValue = '', placeholder = '')"));
+  assert.ok(agentsUiSource.includes('SUNARPUI.createSelect(settings.options || [], value)'));
+  assert.ok(accessUiSource.includes("return SUNARPUI.createSelect(options || [], selectedValue, placeholder || '')"));
+  assert.ok(securityUiSource.includes("SUNARPUI.createSelect(settings.options || [], value)"));
+  assert.ok(directoryUiSource.includes("const select = SUNARPUI.createSelect("));
+  assert.ok(dataTableUiSource.includes('<select class="sunarp-select" data-dt-filter='));
   assert.ok(accessSource.includes("AGENTE_SUNARP: ['AGENTE_SUNARP']"));
   assert.ok(accessSource.includes("entityType === 'AGENTE_SUNARP' && eventModule !== 'AGENTES_SUNARP'"));
   assert.ok(uiStylesSource.includes('.sunarp-form-field select:not(.sunarp-select)'));

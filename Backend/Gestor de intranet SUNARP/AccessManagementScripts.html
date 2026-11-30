@@ -231,48 +231,7 @@
 
 
   function createSelect(options, selectedValue, placeholder) {
-    const select = document.createElement('select');
-
-    select.className = 'sunarp-select';
-
-    if (placeholder) {
-      const first = document.createElement('option');
-
-      first.value = '';
-      first.textContent = placeholder;
-      first.selected = true;
-
-      select.appendChild(first);
-    }
-
-    (options || []).forEach(item => {
-      const option = document.createElement('option');
-
-      option.value = String(
-        item.value ??
-        item.id ??
-        ''
-      );
-
-      option.textContent = String(
-        item.label ??
-        item.name ??
-        item.value ??
-        item.id ??
-        ''
-      );
-
-      option.selected =
-        option.value === String(selectedValue ?? '');
-
-      select.appendChild(option);
-    });
-
-    if (selectedValue === null || selectedValue === undefined || String(selectedValue) === '') {
-      select.selectedIndex = 0;
-    }
-
-    return select;
+    return SUNARPUI.createSelect(options || [], selectedValue, placeholder || '');
   }
 
 

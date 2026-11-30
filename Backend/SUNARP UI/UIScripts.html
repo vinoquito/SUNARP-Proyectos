@@ -1298,6 +1298,42 @@
     createCard,
     createTabs,
 
+    createSelect(options = [], selectedValue = '', placeholder = '') {
+      if (!Array.isArray(options)) {
+        throw new TypeError('Las opciones de un selector deben ser un arreglo.');
+      }
+      const select = document.createElement('select');
+      select.className = 'sunarp-select';
+      if (placeholder) {
+        const blank = document.createElement('option');
+        blank.value = '';
+        blank.textContent = String(placeholder);
+        select.appendChild(blank);
+      }
+      const selected = selectedValue === null || selectedValue === undefined
+        ? ''
+        : String(selectedValue);
+      options.forEach(item => {
+        const optionData = item && typeof item === 'object'
+          ? item
+          : { value: item, label: item };
+        const option = document.createElement('option');
+        option.value = String(optionData.value ?? optionData.id ?? '');
+        option.textContent = String(
+          optionData.label ??
+          optionData.name ??
+          optionData.value ??
+          optionData.id ??
+          ''
+        );
+        option.disabled = optionData.disabled === true;
+        option.selected = option.value === selected;
+        select.appendChild(option);
+      });
+      if (!selected) select.selectedIndex = 0;
+      return select;
+    },
+
     createDataTable(options) {
       if (typeof window.SUNARPUIDataTable !== 'function') {
         throw new Error('El componente DataTable no está cargado.');

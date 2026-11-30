@@ -261,13 +261,7 @@
       control.rows = settings.rows || 3;
       control.value = value || '';
     } else if (settings.kind === 'select') {
-      control = element('select', 'sunarp-select');
-      (settings.options || []).forEach(optionData => {
-        const option = element('option', '', optionData.label);
-        option.value = optionData.value;
-        control.appendChild(option);
-      });
-      control.value = value || '';
+      control = SUNARPUI.createSelect(settings.options || [], value);
     } else {
       control = element('input', 'sunarp-input');
       control.type = settings.type || 'text';
