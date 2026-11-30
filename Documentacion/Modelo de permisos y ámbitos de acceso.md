@@ -110,6 +110,7 @@ Encabezados: `modulo_id, codigo, nombre, descripcion, active`.
 | `MOD_DOC_NORMATIVOS` | `DOCUMENTOS_NORMATIVOS` | Documentos normativos | TRUE |
 | `MOD_ACCESOS` | `ACCESOS` | Administración de accesos | TRUE |
 | `MOD_AUDITORIA` | `AUDITORIA` | Auditoría | TRUE |
+| `MOD_AGENTES_SUNARP` | `AGENTES_SUNARP` | Agentes SUNARP | TRUE (al provisionar) |
 
 La existencia de un módulo activo no concede acceso por sí sola. Se requiere una asignación activa en `UsuarioRol` y un rol activo.
 
@@ -374,3 +375,20 @@ Antes de preguntar por la construcción de permisos, ámbitos o fuentes de datos
 ### Prompt de continuidad
 
 > Continúa el proyecto SUNARP-Proyectos desde la rama `feat/directorio-personas-datos-asignaciones`. Antes de analizar o preguntar, lee `Documentacion/Modelo de permisos y ámbitos de acceso.md` y `Documentacion/Modelo de datos y filtros jerarquicos de Informacion de personal.md`, y revisa el código vigente citado en esos documentos. Ya está documentada la construcción de permisos, roles, módulos, ámbitos, la relación con `personas), y la procedencia desde Global parameters de `Sedes` y `EstructuraOrg`. Para Directorios telefónicos, las pestañas requeridas son exactamente `personas`, `sede`, `locales`, `estructura_org`, `estructura_local` y `cargos`. No repitas esas preguntas ni reinicies el análisis. Continúa desde el estado real de Git y distingue los datos existentes de las reglas del código y de cualquier propuesta nueva.
+
+
+### 2.8. Módulo Agentes SUNARP
+
+El Gestor incorpora el módulo `AGENTES_SUNARP`. Su catálogo se provisiona de forma idempotente mediante `initializeAgentsSunarpAccessCatalog()` y sus permisos pertenecen exclusivamente a `MOD_AGENTES_SUNARP`:
+
+| Código | Operación | Uso |
+|---|---|---|
+| `AGENTES_SUNARP_VER` | VER | Consultar agentes dentro de los ámbitos efectivos |
+| `AGENTES_SUNARP_CREAR` | CREAR | Registrar un agente |
+| `AGENTES_SUNARP_EDITAR` | EDITAR | Actualizar un agente |
+| `AGENTES_SUNARP_CAMBIAR_ESTADO` | CAMBIAR_ESTADO | Activar o desactivar un agente |
+| `AGENTES_SUNARP_ELIMINAR` | ELIMINAR | Eliminar físicamente un agente |
+
+La provisión asigna estas operaciones a `ROL_ADMIN`; `ROL_EDITOR` recibe VER, CREAR, EDITAR y CAMBIAR_ESTADO; `ROL_CONSULTA` recibe VER. La provisión no asigna personas ni ámbitos. La asignación individual se realiza desde Administración de accesos.
+
+La autorización de cada consulta y de cada escritura se comprueba otra vez en el backend. El CRUD no confía en filtros o botones del navegador.
