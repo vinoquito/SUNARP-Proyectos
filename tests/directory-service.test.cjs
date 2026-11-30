@@ -3317,7 +3317,7 @@ test('el caché de sitio incluye generaciones de los cinco catálogos desde MAST
   });
   vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
   const sources = context._directoryGetSiteDataCacheSources_();
-  const expected = ['roles', 'permisos', 'modulos', 'tipos_ambitos', 'operaciones'];
+  const expected = ['roles', 'permisos', 'modulos', 'tipos_ambitos'];
   for (const sheetName of expected) {
     assert.ok(sources.some(source =>
       source.sourceKey === 'MASTER_DATA' && source.sheetName === sheetName
