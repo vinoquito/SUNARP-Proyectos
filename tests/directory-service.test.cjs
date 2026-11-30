@@ -929,7 +929,8 @@ test('la interfaz limita la cascada a hijos directos reales y no presenta contex
   assert.equal(frontendScript.includes('contextualIds'), false);
   assert.equal(frontendScript.includes('(contexto)'), false);
   assert.equal(frontendScript.includes('option.disabled'), false);
-  assert.ok(frontendScript.includes('option.textContent = key(node.name)'));
+  assert.ok(frontendScript.includes('SUNARPUI.createSelect('));
+  assert.ok(frontendScript.includes('label: key(node.name) || id'));
   assert.ok(frontendScript.includes('hierarchyIndex.childrenByParent.get(parentKey)'));
   assert.ok(frontendScript.includes('Array.from(hierarchyIndex.structureById.values())'));
   assert.ok(frontendScript.includes('scope.includeDescendants === true'));

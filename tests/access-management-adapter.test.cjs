@@ -2552,7 +2552,8 @@ test('la jerarquía del Directorio muestra los hijos directos con sus nombres re
   const end = directoryUiSource.indexOf('function renderHierarchyFilters()', start);
   assert.ok(start >= 0 && end > start);
   const implementation = directoryUiSource.slice(start, end);
-  assert.ok(implementation.includes('option.textContent = key(node.name)'));
+  assert.ok(implementation.includes('SUNARPUI.createSelect('));
+  assert.ok(implementation.includes('label: key(node.name) || id'));
   assert.ok(directoryUiSource.includes('hierarchyIndex.childrenByParent.get(parentKey)'));
   assert.ok(directoryUiSource.includes('Array.from(hierarchyIndex.structureById.values())'));
   assert.ok(directoryUiSource.includes('scope.includeDescendants === true'));
@@ -2815,5 +2816,5 @@ test('la pestaña Permisos entrega y representa el nombre del módulo', () => {
   assert.equal(permission.modulo_nombre, 'Información de personal');
   assert.ok(accessUiSource.includes("modulo_nombre: String("));
   assert.ok(accessUiSource.includes("module && module.nombre"));
-  assert.ok(accessUiSource.includes("select.className = 'sunarp-select'"));
+  assert.ok(accessUiSource.includes("return SUNARPUI.createSelect(options || [], selectedValue, placeholder || '')"));
 });
