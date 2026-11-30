@@ -162,19 +162,26 @@ test('el bootstrap de formulario verifica capacidades y mantiene la autorizació
   assert.match(frontendSource, /personServerStages/);
 });
 
-test('las operaciones internas del formulario usan loader localizado, no el loader global', () => {
-  assert.match(frontendSource, /SUNARPUI\.beginLoading\(\)/);
+test('Información de personal presenta el encabezado y carga el contenido con loader localizado', () => {
   assert.match(frontendSource, /function beginDirectorySectionLoading\(target, options = \{\}\)/);
   assert.match(frontendSource, /ui && typeof ui\.beginSectionLoading === 'function'/);
   assert.match(frontendSource, /beginDirectorySectionLoading\(documentAlert/);
   assert.match(frontendSource, /beginDirectorySectionLoading\(location/);
   assert.match(frontendSource, /beginDirectorySectionLoading\(form/);
   assert.doesNotMatch(frontendSource, /SUNARPUI\.beginSectionLoading\(/);
+  const loadStart = frontendSource.indexOf('async function load(force');
+  const loadEnd = frontendSource.indexOf('/* =====================================================', loadStart);
+  const pageLoad = frontendSource.slice(loadStart, loadEnd);
+  assert.match(pageLoad, /beginDirectorySectionLoading\(\s*elements\.table/);
+  assert.doesNotMatch(pageLoad, /SUNARPUI\.beginLoading/);
   assert.match(frontendSource, /showDocumentAlert\('info','Consultando documento'/);
   assert.match(frontendSource, /finishSearchLoading\(\)/);
   assert.match(frontendSource, /finishLocationLoading\(\)/);
   assert.match(frontendSource, /finishSaveLoading\(\)/);
 });
+
+
+
 
 
 test('el formulario consulta el catálogo activo de condiciones del cargo y expone su capacidad de retiro', () => {
