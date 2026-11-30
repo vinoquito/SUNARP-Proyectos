@@ -14,25 +14,19 @@ Este documento registra los datos de ejemplo proporcionados por el responsable d
 
 ### 1.1. Libro Seguridad
 
-Las tablas de autorización compartidas corresponden a estas pestañas:
+Las tablas operativas de autorización que permanecen en este libro son:
 
 - `Usuarios`
-- `Roles`
 - `UsuarioRol`
-- `Permisos`
 - `RolPermiso`
-- `AmbitoAcceso` (nombre usado en la tabla compartida)
-- `Modulos`
-- `TipoAmbito` (nombre usado en la tabla compartida)
-- `Operaciones`
-- `Sedes`
-- `EstructuraOrg`
+- `AmbitosAcceso`
+- `Auditoria`
 
 `Sedes` y `EstructuraOrg` contienen los mismos datos de referencia que `sede` y `estructura_org` del libro Directorios telefónicos. Son utilizadas por distintas hojas para resolver relaciones. Su fuente maestra es el libro **Global parameters**; no son catálogos independientes que deban reconstruirse manualmente.
 
 El código actual también declara la pestaña `Auditoria` para los registros de auditoría. No se recibió una tabla de ejemplo de esa pestaña en los datos compartidos; no forma parte de las relaciones necesarias para explicar la concesión de permisos.
 
-**Diferencia de nombres que debe verificarse antes de modificar código:** las tablas recibidas se titularon `AmbitoAcceso` y `TipoAmbito`, pero `AccessManagementService.js` tiene configurados actualmente los nombres literales `AmbitosAcceso` y `TiposAmbito` (en plural). No se debe renombrar ninguna pestaña ni cambiar la configuración por inferencia. Para la ejecución real, debe respetarse el nombre literal que exista en el libro conectado y mantenerlo sincronizado con `ACCESS_MANAGEMENT_CONFIG.sheets`.
+La pestaña operativa de ámbitos asignados se conserva como `AmbitosAcceso`, según el nombre literal configurado en el código. Los tipos de ámbito ya no se leen desde este libro: su catálogo maestro se encuentra en `Global parameters.tipos_ambitos`.
 
 ### 1.2. Libro Directorios telefónicos
 
@@ -49,10 +43,20 @@ No volver a solicitar otras pestañas de este libro para este análisis, salvo q
 
 ### 1.3. Libro Global parameters
 
-Es la fuente maestra de catálogos compartidos. En particular:
+Es la fuente maestra de catálogos compartidos. Además de los catálogos funcionales, contiene las cinco tablas maestras de autorización:
+
+- `roles`
+- `permisos`
+- `modulos`
+- `tipos_ambitos`
+- `operaciones`
+
+También conserva las fuentes maestras de referencia:
 
 - `sede` es la fuente de `Directorios telefónicos.sede` y de `Seguridad.Sedes`.
 - `estructura_org` es la fuente de `Directorios telefónicos.estructura_org` y de `Seguridad.EstructuraOrg`.
+
+`AppConfig.js` conserva los identificadores lógicos históricos (`Roles`, `Permisos`, `Modulos`, `TiposAmbito`, `Operaciones`) y los resuelve a las pestañas físicas anteriores mediante `getIntranetSecurityDataSource()`. No deben usarse los nombres lógicos como nombres físicos.
 
 La configuración de dependencias está declarada en `Backend/Gestor de intranet SUNARP/AppConfig.js`, bajo `MASTER_DATA`, `DIRECTORY`, `SECURITY` e `INTRANET_SOURCE_DEPENDENCIES`. Las pestañas consumidoras se conservan; la dependencia documenta la relación con la fuente maestra.
 
@@ -74,6 +78,8 @@ Ejemplos activos: `PER_117`, `PER_105` y `PER_350`.
 La tabla `Usuarios` no contiene el correo institucional ni los nombres. La identidad se resuelve desde `personas`; `Usuarios` almacena `persona_id` y `active`.
 
 ### 2.2. Roles
+
+Fuente física: `Global parameters.roles`.
 
 Encabezados: `rol_id, nombre, descripcion, active`.
 
@@ -102,6 +108,8 @@ Asignaciones de ejemplo:
 
 ### 2.4. Modulos
 
+Fuente física: `Global parameters.modulos`.
+
 Encabezados: `modulo_id, codigo, nombre, descripcion, active`.
 
 | modulo_id | codigo | nombre | active |
@@ -115,6 +123,8 @@ Encabezados: `modulo_id, codigo, nombre, descripcion, active`.
 La existencia de un módulo activo no concede acceso por sí sola. Se requiere una asignación activa en `UsuarioRol` y un rol activo.
 
 ### 2.5. Permisos
+
+Fuente física: `Global parameters.permisos`.
 
 Encabezados: `permiso_id, codigo, modulo_id, operacion_id, descripcion, active`.
 
@@ -162,6 +172,8 @@ Un rol no concede por sí solo acceso a todos los módulos: `UsuarioRol` determi
 
 ### 2.7. Operaciones
 
+Fuente física: `Global parameters.operaciones`.
+
 Encabezados: `operacion_id, nombre`.
 
 | operacion_id | nombre |
@@ -181,6 +193,8 @@ Encabezados: `operacion_id, nombre`.
 ## 3. Construcción de los ámbitos de acceso
 
 ### 3.1. Tipos de ámbito
+
+Fuente física: `Global parameters.tipos_ambitos`.
 
 Encabezados: `tipo_ambito_id, nombre, descripcion, entidad_referencia, requiere_referencia, permite_descendientes, active`.
 
@@ -303,23 +317,23 @@ Para resolver la estructura y ubicación de una asignación de Información de p
 
 La construcción del contexto en `_accessGetAuthContext_()` utiliza una clave por correo institucional normalizado:
 
-`access-auth-context:v1:<correo-institucional>`
+`access-auth-context:v2:<correo-institucional>`
 
-El tiempo de vida configurado es de **3600 segundos**. Las ocho fuentes declaradas como dependencias de este contexto son:
+El tiempo de vida configurado es de **3600 segundos**. Las fuentes declaradas como dependencias de este contexto son:
 
 1. `DIRECTORY.personas`
 2. `SECURITY.Usuarios`
-3. `SECURITY.Modulos`
-4. `SECURITY.Roles`
+3. `MASTER_DATA.modulos`
+4. `MASTER_DATA.roles`
 5. `SECURITY.UsuarioRol`
-6. `SECURITY.Permisos`
+6. `MASTER_DATA.permisos`
 7. `SECURITY.RolPermiso`
-8. `SECURITY.AmbitosAcceso` (nombre literal configurado actualmente en código)
-9. `SECURITY.TiposAmbito` (dependencia de la semántica de ámbitos cacheada en el contexto)
+8. `SECURITY.AmbitosAcceso`
+9. `MASTER_DATA.tipos_ambitos` (dependencia de la semántica de ámbitos cacheada en el contexto)
 
 Por tanto, un cambio en cualquiera de esas fuentes debe afectar la validez del contexto cacheado según el mecanismo de dependencias de SUNARP Core.
 
-El constructor normal no carga `Operaciones`. Carga `TiposAmbito` solo cuando la persona tiene ámbitos activos, para añadir a cada ámbito la entidad de referencia que el Core debe interpretar. La generación de `TiposAmbito` forma parte de las dependencias del contexto: cambiar su semántica invalida el contexto cacheado. No se cargan las nueve tablas de seguridad completas en cada autenticación.
+El constructor normal no carga `MASTER_DATA.operaciones`. Carga `MASTER_DATA.tipos_ambitos` solo cuando la persona tiene ámbitos activos, para añadir a cada ámbito la entidad de referencia que el Core debe interpretar. La generación de `TiposAmbito` forma parte de las dependencias del contexto: cambiar su semántica invalida el contexto cacheado. No se cargan las nueve tablas de seguridad completas en cada autenticación.
 
 En un análisis de tiempos, `cacheLookupMs` puede incluir el constructor completo cuando hay un miss; no debe interpretarse como tiempo puro de consulta de caché. El log `Authorization data stages` desglosa las lecturas de usuarios, asignaciones, ámbitos, roles, relaciones rol-permiso, permisos y módulos.
 
