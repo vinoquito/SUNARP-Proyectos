@@ -1961,7 +1961,7 @@ function _directoryGetSiteDataCacheSources_() {
   );
   [
     'Sedes', 'EstructuraOrg', 'Usuarios', 'Modulos', 'Roles',
-    'UsuarioRol', 'Permisos', 'RolPermiso', 'AmbitosAcceso'
+    'UsuarioRol', 'Permisos', 'RolPermiso', 'AmbitosAcceso', 'TiposAmbito'
   ].forEach(sheetName => {
     sources.push(getIntranetSecurityDataSource(sheetName, 1));
   });
