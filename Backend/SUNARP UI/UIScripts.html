@@ -771,6 +771,356 @@
 
   }
 
+  function createSelect(options = [], selectedValue = '', placeholder = '') {
+    if (!Array.isArray(options)) {
+      throw new TypeError('Las opciones de un selector deben ser un arreglo.');
+    }
+    const select = document.createElement('select');
+    select.className = 'sunarp-select';
+    if (placeholder) {
+      const blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = String(placeholder);
+      select.appendChild(blank);
+    }
+    const selected = selectedValue === null || selectedValue === undefined
+      ? ''
+      : String(selectedValue);
+    options.forEach(item => {
+      const optionData = item && typeof item === 'object'
+        ? item
+        : { value: item, label: item };
+      const option = document.createElement('option');
+      option.value = String(optionData.value ?? optionData.id ?? '');
+      option.textContent = String(
+        optionData.label ??
+        optionData.name ??
+        optionData.value ??
+        optionData.id ??
+        ''
+      );
+      option.disabled = optionData.disabled === true;
+      option.selected = option.value === selected;
+      select.appendChild(option);
+    });
+    if (!selected) {
+      const blankIndex = Array.from(select.options).findIndex(option => option.value === '');
+      select.selectedIndex = blankIndex;
+    }
+    return select;
+  }
+
+
+
+  /**
+   * Confirma una operación usando SweetAlert2, con confirmación nativa
+   * como alternativa cuando la biblioteca visual no está disponible.
+   * Devuelve true únicamente cuando el usuario confirma.
+   */
+  async function confirmAction(options = {}) {
+    const config = Object.assign({
+      title: '¿Confirmar operación?',
+      text: '',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Confirmar',
+      cancelButtonText: 'Cancelar',
+      reverseButtons: true,
+      focusCancel: true
+    }, options || {});
+
+    config.customClass = Object.assign(
+      { popup: 'sunarp-swal-popup' },
+      options.customClass || {}
+    );
+
+    if (window.Swal && typeof window.Swal.fire === 'function') {
+      const result = await window.Swal.fire(config);
+      return Boolean(result && result.isConfirmed === true);
+    }
+
+    if (typeof window.confirm !== 'function') return false;
+
+    const message = [config.title, config.text]
+      .filter(Boolean)
+      .join('\n\n');
+
+    return window.confirm(message);
+  }
+
+
+  /**
+   * Construye un botón de formulario con variantes y manejo uniforme
+   * de callbacks síncronos o asíncronos.
+   */
+  function createButton(options = {}) {
+    const variants = ['primary', 'outline', 'danger', 'success', 'warning', 'info'];
+    const variant = variants.includes(options.variant)
+      ? options.variant
+      : 'primary';
+    const button = document.createElement('button');
+    const classes = [
+      'sunarp-btn',
+      'sunarp-btn--' + variant
+    ];
+
+    if (options.size === 'sm') classes.push('sunarp-btn--sm');
+    if (options.size === 'lg') classes.push('sunarp-btn--lg');
+    if (options.className) classes.push(String(options.className));
+
+    button.type = options.type || 'button';
+    button.className = classes.join(' ');
+    button.disabled = options.disabled === true;
+
+    if (options.title) button.title = String(options.title);
+    if (options.name) button.name = String(options.name);
+    if (options.value !== undefined) button.value = String(options.value);
+
+    if (options.icon) {
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-outlined';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = String(options.icon);
+      button.appendChild(icon);
+    }
+
+    const label = document.createElement('span');
+    label.textContent = String(options.label || '');
+    button.appendChild(label);
+
+    if (typeof options.onClick === 'function') {
+      button.addEventListener('click', event => {
+        try {
+          const result = options.onClick(event);
+          if (result && typeof result.then === 'function') {
+            result.catch(error => {
+              if (typeof options.onError === 'function') {
+                options.onError(error);
+              } else {
+                notify('error', error && error.message || 'No se pudo completar la operación.');
+              }
+            });
+          }
+        } catch (error) {
+          if (typeof options.onError === 'function') {
+            options.onError(error);
+          } else {
+            notify('error', error && error.message || 'No se pudo completar la operación.');
+          }
+        }
+      });
+    }
+
+    return button;
+  }
+
+
+  /**
+   * Constructor común para campos simples. Los módulos conservan la
+   * composición de formularios y las reglas/cascadas propias de su dominio.
+   *
+   * Opciones: label, kind (input|textarea|select), inputType, value,
+   * options, placeholder, required, readOnly, disabled, maxLength,
+   * rows, hint, name, wrapperClassName e inputClassName.
+   */
+  function createField(options = {}) {
+    const kind = ['input', 'textarea', 'select'].includes(options.kind)
+      ? options.kind
+      : 'input';
+    const wrapper = document.createElement('label');
+    wrapper.className = options.wrapperClassName || 'sunarp-form-field';
+
+    if (options.label !== undefined && options.label !== null && options.label !== '') {
+      const label = document.createElement('span');
+      label.textContent = String(options.label);
+      wrapper.appendChild(label);
+    }
+
+    let control;
+    if (kind === 'select') {
+      control = createSelect(
+        Array.isArray(options.options) ? options.options : [],
+        options.value,
+        options.placeholder || ''
+      );
+    } else if (kind === 'textarea') {
+      control = document.createElement('textarea');
+      control.className = options.inputClassName || 'sunarp-textarea';
+      control.rows = Math.max(1, Number(options.rows) || 3);
+      control.value = options.value === undefined || options.value === null
+        ? ''
+        : String(options.value);
+      if (options.placeholder) control.placeholder = String(options.placeholder);
+    } else {
+      control = document.createElement('input');
+      control.className = options.inputClassName || 'sunarp-input';
+      control.type = options.inputType || 'text';
+      control.value = options.value === undefined || options.value === null
+        ? ''
+        : String(options.value);
+      if (options.placeholder) control.placeholder = String(options.placeholder);
+    }
+
+    if (options.name) control.name = String(options.name);
+    control.required = options.required === true;
+    control.readOnly = options.readOnly === true;
+    control.disabled = options.disabled === true;
+
+    if (options.maxLength !== undefined && options.maxLength !== null) {
+      control.maxLength = Number(options.maxLength);
+    }
+    if (options.minLength !== undefined && options.minLength !== null) {
+      control.minLength = Number(options.minLength);
+    }
+    if (options.min !== undefined && options.min !== null) control.min = String(options.min);
+    if (options.max !== undefined && options.max !== null) control.max = String(options.max);
+    if (options.step !== undefined && options.step !== null) control.step = String(options.step);
+    if (options.autocomplete) control.autocomplete = String(options.autocomplete);
+
+    wrapper.appendChild(control);
+    if (options.hint) {
+      const hint = document.createElement('small');
+      hint.className = options.hintClassName || 'access-field-hint';
+      hint.textContent = String(options.hint);
+      wrapper.appendChild(hint);
+    }
+
+    return { wrapper, input: control, control };
+  }
+
+
+  /**
+   * Renderiza el badge y la acción inline de estado. La biblioteca controla
+   * confirmación, bloqueo durante la operación y actualización visual;
+   * onChange conserva la llamada de negocio y la autorización del servidor.
+   *
+   * active debe ser booleano. onChange(nextActive, context) puede devolver
+   * { active } o { record: { active } }; si no devuelve estado, se usa
+   * el valor solicitado después de completar correctamente la operación.
+   */
+  function createStatusAction(options = {}) {
+    const state = {
+      active: options.active === true,
+      pending: false
+    };
+    const wrapper = document.createElement('div');
+    wrapper.className = [
+      'sunarp-datatable-status',
+      'sunarp-status-action',
+      options.className || ''
+    ].filter(Boolean).join(' ');
+
+    function render() {
+      wrapper.replaceChildren(createBadge({
+        label: state.active
+          ? options.activeLabel || 'Activo'
+          : options.inactiveLabel || 'Inactivo',
+        variant: state.active
+          ? options.activeVariant || 'success'
+          : options.inactiveVariant || 'danger',
+        icon: state.active
+          ? options.activeIcon || 'check_circle'
+          : options.inactiveIcon || 'cancel'
+      }));
+
+      const canChange = typeof options.canChange === 'function'
+        ? options.canChange(state.active, state.pending)
+        : options.canChange !== false;
+      if (options.showAction === false || !canChange ||
+          typeof options.onChange !== 'function') {
+        return;
+      }
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = [
+        'sunarp-datatable-status-link',
+        state.active
+          ? 'sunarp-datatable-status-link--deactivate'
+          : 'sunarp-datatable-status-link--activate',
+        options.buttonClassName || ''
+      ].filter(Boolean).join(' ');
+      button.textContent = state.active
+        ? options.deactivateLabel || 'Desactivar'
+        : options.activateLabel || 'Activar';
+      button.disabled = state.pending || options.disabled === true;
+      button.setAttribute(
+        'aria-label',
+        state.active
+          ? options.deactivateAriaLabel || 'Desactivar registro'
+          : options.activateAriaLabel || 'Activar registro'
+      );
+      button.addEventListener('click', handleChange);
+      wrapper.appendChild(button);
+    }
+
+    async function handleChange(event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (state.pending || options.disabled === true) return;
+
+      const previousActive = state.active;
+      const nextActive = !previousActive;
+      state.pending = true;
+      render();
+
+      try {
+        let confirmation = options.confirm;
+        if (typeof confirmation === 'function') {
+          confirmation = confirmation(nextActive, previousActive, options.record);
+        }
+        if (confirmation) {
+          const confirmed = await confirmAction(
+            confirmation === true ? {} : confirmation
+          );
+          if (!confirmed) return;
+        }
+
+        const result = await options.onChange(nextActive, {
+          active: previousActive,
+          record: options.record
+        });
+        if (result && result.success === false) {
+          throw new Error(result.message || 'No se pudo actualizar el estado.');
+        }
+
+        const returnedActive = result && typeof result.active === 'boolean'
+          ? result.active
+          : result && result.record && typeof result.record.active === 'boolean'
+            ? result.record.active
+            : nextActive;
+        state.active = returnedActive;
+
+        if (typeof options.onSuccess === 'function') {
+          await options.onSuccess(result, state.active);
+        }
+      } catch (error) {
+        if (typeof options.onError === 'function') {
+          options.onError(error);
+        } else {
+          notify('error', error && error.message || 'No se pudo cambiar el estado.');
+        }
+      } finally {
+        state.pending = false;
+        render();
+      }
+    }
+
+    wrapper.getState = function () {
+      return { active: state.active, pending: state.pending };
+    };
+    wrapper.setActive = function (active) {
+      if (typeof active !== 'boolean') {
+        throw new TypeError('El estado del componente debe ser booleano.');
+      }
+      state.active = active;
+      render();
+    };
+
+    render();
+    return wrapper;
+  }
+
+
   function clearPageActions() {
     const container = $('#sunarpPageActions');
 
@@ -1288,6 +1638,10 @@
     notify,
     showAlert,
     createBadge,
+    createButton,
+    createField,
+    confirmAction,
+    createStatusAction,
     openModal,
     closeModal,
     beginLoading,
@@ -1298,44 +1652,7 @@
     createCard,
     createTabs,
 
-    createSelect(options = [], selectedValue = '', placeholder = '') {
-      if (!Array.isArray(options)) {
-        throw new TypeError('Las opciones de un selector deben ser un arreglo.');
-      }
-      const select = document.createElement('select');
-      select.className = 'sunarp-select';
-      if (placeholder) {
-        const blank = document.createElement('option');
-        blank.value = '';
-        blank.textContent = String(placeholder);
-        select.appendChild(blank);
-      }
-      const selected = selectedValue === null || selectedValue === undefined
-        ? ''
-        : String(selectedValue);
-      options.forEach(item => {
-        const optionData = item && typeof item === 'object'
-          ? item
-          : { value: item, label: item };
-        const option = document.createElement('option');
-        option.value = String(optionData.value ?? optionData.id ?? '');
-        option.textContent = String(
-          optionData.label ??
-          optionData.name ??
-          optionData.value ??
-          optionData.id ??
-          ''
-        );
-        option.disabled = optionData.disabled === true;
-        option.selected = option.value === selected;
-        select.appendChild(option);
-      });
-      if (!selected) {
-        const blankIndex = Array.from(select.options).findIndex(option => option.value === '');
-        select.selectedIndex = blankIndex;
-      }
-      return select;
-    },
+    createSelect,
 
     createDataTable(options) {
       if (typeof window.SUNARPUIDataTable !== 'function') {
