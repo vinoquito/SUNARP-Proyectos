@@ -169,9 +169,27 @@ function _agentsNormalizeStoredRecord_(record, references) {
   if (!id) throw new Error('Existe un agente sin identificador.');
   const sede = _agentsResolveSede_(record, references);
   if (!sede) throw new Error('El agente ' + id + ' no tiene una sede_id válida o su sede no existe.');
-  const districtId = _geoNormalizeCode_(record.distrito_id, 6);
-  const district = references.districts.find(item => item.id === districtId);
-  if (!district) throw new Error('El agente ' + id + ' referencia un distrito_id inexistente.');
+  let districtId = _geoNormalizeCode_(record.distrito_id, 6);
+  let district = districtId
+    ? references.districts.find(item => item.id === districtId)
+    : null;
+  // Las filas originales pueden carecer de distrito_id. Solo se deriva
+  // cuando distrito + provincia (+ departamento) identifican un UBIGEO único.
+  if (!district && !districtId && _agentsText_(record.distrito)) {
+    const districtName = _agentsNameKey_(record.distrito);
+    const provinceName = _agentsNameKey_(record.provincia);
+    const departmentName = _agentsNameKey_(record.departamento);
+    const matches = references.districts.filter(item =>
+      _agentsNameKey_(item.name) === districtName &&
+      (!provinceName || _agentsNameKey_(item.provincia) === provinceName) &&
+      (!departmentName || _agentsNameKey_(item.departamento) === departmentName)
+    );
+    if (matches.length === 1) {
+      district = matches[0];
+      districtId = district.id;
+    }
+  }
+  if (!district) throw new Error('El agente ' + id + ' no puede resolverse a un distrito_id único y válido.');
 
   return {
     id,
