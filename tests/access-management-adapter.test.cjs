@@ -435,7 +435,7 @@ test('getAccessUsers reutiliza un índice compartido entre páginas, sedes y rol
   let materializationCount = 0;
   let indexSources = null;
   sandbox.SUNARPCore.getOrBuildCachedValue = (key, sources, builder, ttl) => {
-    assert.equal(key, 'access-users-index-v5');
+    assert.equal(key, 'access-users-index-v6');
     assert.equal(ttl, 60);
     indexSources = sources.map(source => source.sheetName);
     if (materialized.has(key)) return { value: materialized.get(key), cacheHit: true, cacheStored: true };
@@ -594,7 +594,7 @@ test('getAccessUsers filtra por sede de adscripción y no por ámbitos de acceso
   const cache = new Map();
   let buildCount = 0;
   sandbox.SUNARPCore.getOrBuildCachedValue = (key, sources, builder, ttl) => {
-    assert.equal(key, 'access-users-index-v5');
+    assert.equal(key, 'access-users-index-v6');
     assert.equal(sources.length, 9);
     assert.equal(ttl, 60);
     if (cache.has(key)) return { value: cache.get(key), cacheHit: true, cacheStored: true };
@@ -985,7 +985,7 @@ test('la consulta de usuarios reutiliza la vista materializada, pagina en servid
   const end = accessSource.indexOf('function _accessAuditTimestamp_(', start);
   const implementation = accessSource.slice(start, end);
   assert.ok(helper.includes('getOrBuildCachedValue'));
-  assert.ok(helper.includes('access-users-index-v5'));
+  assert.ok(helper.includes('access-users-index-v6'));
   assert.ok(helper.includes("_accessDirectorySource_('asignaciones')"));
   assert.ok(helper.includes("_accessDirectorySource_('estructura_local')"));
   assert.ok(helper.includes("_accessDirectorySource_('estructura_org')"));
@@ -1663,7 +1663,7 @@ test('el listado de usuarios se consulta al seleccionar un filtro y admite Todas
   assert.match(accessSource, /function getAccessUsers\(filters\)/);
   assert.match(accessSource, /const allSitesSelected = filters\.all_sedes === true/);
   assert.match(accessSource, /if \(!sedeId && !roleId && !allSitesSelected\) return \{ items: \[\], total: 0 \}/);
-  assert.match(accessSource, /access-users-index-v5/);
+  assert.match(accessSource, /access-users-index-v6/);
   assert.match(accessSource, /matchingRows = indexed\.value\.rows\.filter/);
   assert.match(accessSource, /SUNARPCore\.queryRecords/);
   assert.doesNotMatch(accessSource, /access-users-index-v1/);
@@ -2401,7 +2401,7 @@ test('Información de personal registra por separado el selector de sedes y la c
   assert.match(directorySource, /\[DirectoryService\] Initial site selector ms:/);
   assert.match(directorySource, /scopeSummary:\s*\{/);
   assert.match(directorySource, /function getDirectoryAuthorizedData\(\)/);
-  assert.match(directorySource, /directory-authorized-snapshot:v1/);
+  assert.match(directorySource, /directory-authorized-snapshot:v2/);
   assert.match(directorySource, /\[DirectoryService\] Site data ms:/);
   assert.match(directoryUiSource, /Selector inicial de sedes:/);
   assert.match(directoryUiSource, /Sede cargada:/);
@@ -2490,7 +2490,7 @@ test('el bootstrap de Administración reutiliza catálogos mientras no cambie su
   assert.equal(firstReadCount, 3, 'Una lectura para identidad, una para TiposAmbito por ámbitos activos y otra para catálogos iniciales');
   assert.equal(readCounts.length, firstReadCount, 'La segunda entrada no debe volver a leer catálogos.');
   assert.ok(cache.has('access-auth-context:v2:prueba@sunarp.gob.pe'));
-  assert.ok(cache.has('access-management-bootstrap:v1'));
+  assert.ok(cache.has('access-management-bootstrap:v2'));
   assert.deepEqual(
     Array.from(first.modules, item => item.modulo_id),
     Array.from(second.modules, item => item.modulo_id)
@@ -2529,8 +2529,8 @@ test('Permisos y Asignaciones comparten catálogos en caché y no releen hojas e
     ['Modulos', 'Operaciones', 'Permisos'],
     ['Roles', 'RolPermiso']
   ], 'La segunda pestaña debe reutilizar los tres catálogos compartidos.');
-  assert.ok(cache.has('access-permission-catalogs:v1'));
-  assert.ok(cache.has('access-role-permission-catalogs:v1'));
+  assert.ok(cache.has('access-permission-catalogs:v2'));
+  assert.ok(cache.has('access-role-permission-catalogs:v2'));
 });
 
 test('el bootstrap de accesos agrupa catálogos del libro de Seguridad en una lectura', () => {
@@ -2540,7 +2540,7 @@ test('el bootstrap de accesos agrupa catálogos del libro de Seguridad en una le
   );
   assert.match(bootstrap, /bootstrapRequests/);
   assert.match(bootstrap, /getOrBuildCachedValue/);
-  assert.match(bootstrap, /access-management-bootstrap:v1/);
+  assert.match(bootstrap, /access-management-bootstrap:v2/);
   assert.match(bootstrap, /listRecordsFromSourcesCached\(bootstrapRequests, ACCESS_MANAGEMENT_CATALOG_CACHE_TTL_SECONDS\)/);
   assert.doesNotMatch(bootstrap, /_accessLoadSecurityRecords_\(/);
 });
