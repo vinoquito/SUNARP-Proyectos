@@ -269,11 +269,7 @@ function hasPermission_(auth, permissionCode) {
 
 
 function _accessSecuritySource_(sheetName) {
-  return getIntranetDataSource(
-    ACCESS_MANAGEMENT_CONFIG.sourceKey,
-    sheetName,
-    1
-  );
+  return getIntranetSecurityDataSource(sheetName, 1);
 }
 
 
@@ -391,7 +387,7 @@ function _accessLoadAdministratorContinuityData_() {
   ];
   const cacheStartedAt = Date.now();
   const cached = SUNARPCore.getOrBuildCachedValue(
-    'access-admin-continuity:v1',
+    'access-admin-continuity:v2',
     sources,
     () => _accessBuildAdministratorContinuityData_(),
     60
@@ -896,7 +892,7 @@ function _accessGetAuthContext_() {
     if (identityKey.length <= 150) {
       const cacheStartedAt = Date.now();
       const cached = SUNARPCore.getOrBuildCachedValue(
-        'access-auth-context:v1:' + identityKey,
+        'access-auth-context:v2:' + identityKey,
         sources,
         () => _accessBuildAuthContext_(email),
         3600
@@ -4398,90 +4394,16 @@ function _accessMigrationIsActive_(value) {
   return !['FALSE', '0', 'NO', 'INACTIVO', 'INACTIVE'].includes(normalized);
 }
 
-function _accessMigrationAssertAdministrator_(securitySpreadsheet) {
-  const email = SUNARPCore.getCurrentUserEmail();
-  if (!email) throw new Error('No se pudo identificar tu correo institucional para ejecutar la migración.');
-
-  const directorySource = getIntranetDataSource('DIRECTORY', 'personas', 1);
-  const directorySpreadsheet = SpreadsheetApp.openById(directorySource.spreadsheetId);
-  const people = _accessMigrationReadSheet_(directorySpreadsheet, 'personas', [
-    'persona_id', 'correo_institucional'
-  ]);
-  const matchingPeople = people.records.filter(row => row.get('correo_institucional').toLowerCase() === email);
-  if (matchingPeople.length !== 1) throw new Error('La migración requiere una única persona asociada a tu correo institucional.');
-  const personaId = matchingPeople[0].get('persona_id');
-
-  const users = _accessMigrationReadSheet_(securitySpreadsheet, 'Usuarios', ['persona_id', 'active']);
-  const accounts = users.records.filter(row => row.get('persona_id') === personaId && _accessMigrationIsActive_(row.get('active')));
-  if (accounts.length !== 1) throw new Error('La migración requiere una cuenta activa en Usuarios.');
-
-  const modules = _accessMigrationReadSheet_(securitySpreadsheet, 'Modulos', ['modulo_id', 'codigo', 'active']);
-  const accessModules = modules.records.filter(row =>
-    _accessUpper_(row.get('codigo')) === ACCESS_MANAGEMENT_CONFIG.moduleCodes.accesses &&
-    _accessMigrationIsActive_(row.get('active'))
-  );
-  if (accessModules.length !== 1) throw new Error('No se pudo resolver un único módulo ACCESOS activo.');
-  const moduleId = accessModules[0].get('modulo_id');
-
-  const roles = _accessMigrationReadSheet_(securitySpreadsheet, 'Roles', ['rol_id', 'active']);
-  const adminRoles = roles.records.filter(row =>
-    _accessUpper_(row.get('rol_id')) === ACCESS_MANAGEMENT_CONFIG.adminRoleId &&
-    _accessMigrationIsActive_(row.get('active'))
-  );
-  if (adminRoles.length !== 1) throw new Error('No se encontró el rol ROL_ADMIN activo.');
-
-  const userRoles = _accessMigrationReadSheet_(securitySpreadsheet, 'UsuarioRol', [
-    'persona_id', 'modulo_id', 'rol_id', 'active'
-  ]);
-  const hasAdminRole = userRoles.records.some(row =>
-    row.get('persona_id') === personaId &&
-    row.get('modulo_id') === moduleId &&
-    _accessUpper_(row.get('rol_id')) === ACCESS_MANAGEMENT_CONFIG.adminRoleId &&
-    _accessMigrationIsActive_(row.get('active'))
-  );
-  if (!hasAdminRole) throw new Error('Solo un administrador global ROL_ADMIN puede ejecutar esta migración.');
-
-  const permissions = _accessMigrationReadSheet_(securitySpreadsheet, 'Permisos', [
-    'permiso_id', 'codigo', 'modulo_id', 'active'
-  ]);
-  const rolePermissions = _accessMigrationReadSheet_(securitySpreadsheet, 'RolPermiso', [
-    'rol_id', 'permiso_id', 'active'
-  ]);
-  const adminPermissionIds = new Set(rolePermissions.records.filter(row =>
-    _accessUpper_(row.get('rol_id')) === ACCESS_MANAGEMENT_CONFIG.adminRoleId &&
-    _accessMigrationIsActive_(row.get('active'))
-  ).map(row => row.get('permiso_id')));
-  const grantedCodes = new Set(permissions.records.filter(row =>
-    row.get('modulo_id') === moduleId &&
-    _accessMigrationIsActive_(row.get('active')) &&
-    adminPermissionIds.has(row.get('permiso_id'))
-  ).map(row => _accessUpper_(row.get('codigo'))));
-
-  const missingPermissions = ACCESS_MANAGEMENT_CONFIG.adminPermissionCodes.filter(code => !grantedCodes.has(code));
-  if (missingPermissions.length) {
-    throw new Error('La migración requiere ROL_ADMIN con todos los permisos administrativos. Faltan: ' + missingPermissions.join(', ') + '.');
+function _accessMigrationAssertAdministrator_() {
+  const auth = _accessGetAuthContext_();
+  if (!_accessIsGlobalAdministrator_(auth)) {
+    throw new Error('La migración requiere ROL_ADMIN, todos los permisos administrativos y ámbito TOTAL exclusivo en ACCESOS.');
   }
-
-  const scopes = _accessMigrationReadSheet_(securitySpreadsheet, 'AmbitosAcceso', [
-    'persona_id', 'modulo_id', 'active'
-  ]);
-  const scopeTypeField = scopes.headers.includes('tipo_ambito_id')
-    ? 'tipo_ambito_id'
-    : scopes.headers.includes('tipo_ambito')
-      ? 'tipo_ambito'
-      : '';
-  if (!scopeTypeField) throw new Error('AmbitosAcceso no contiene tipo_ambito ni tipo_ambito_id para validar al administrador.');
-  const hasGlobalScope = scopes.records.some(row =>
-    row.get('persona_id') === personaId &&
-    row.get('modulo_id') === moduleId &&
-    _accessUpper_(row.get(scopeTypeField)) === 'TOTAL' &&
-    _accessMigrationIsActive_(row.get('active'))
-  );
-  if (!hasGlobalScope) throw new Error('La migración requiere que tu cuenta conserve un ámbito TOTAL activo en ACCESOS.');
-
-  return { email, personaId };
+  return {
+    email: _accessText_(auth.email),
+    personaId: _accessText_(auth.personaId)
+  };
 }
-
 function _accessMigrationPrepareColumn_(table, targetField, legacyField, resolveValue) {
   const targetIndex = table.headers.indexOf(targetField);
   const legacyIndex = table.headers.indexOf(legacyField);
@@ -4528,7 +4450,10 @@ function _accessMigrationEnsureScopeTypes_(spreadsheet, markWriteStarted) {
   if (typeof markWriteStarted !== 'function') {
     throw new Error('La normalización de TiposAmbito requiere el marcador de inicio de Core.');
   }
-  const sheetName = ACCESS_MANAGEMENT_CONFIG.sheets.scopeTypes;
+  const sheetName = getIntranetSecurityDataSource(
+    ACCESS_MANAGEMENT_CONFIG.sheets.scopeTypes,
+    1
+  ).sheetName;
   let sheet = spreadsheet.getSheetByName(sheetName);
   const created = !sheet;
   if (!sheet) {
@@ -4638,18 +4563,20 @@ function migrateAccessManagementSchema() {
     throw new Error('La migración requiere SUNARP Core v10. No se ha iniciado ninguna escritura.');
   }
 
-  const affectedSources = [
-    getIntranetDataSource('SECURITY', ACCESS_MANAGEMENT_CONFIG.sheets.permissions, 1),
-    getIntranetDataSource('SECURITY', ACCESS_MANAGEMENT_CONFIG.sheets.scopes, 1),
-    getIntranetDataSource('SECURITY', ACCESS_MANAGEMENT_CONFIG.sheets.scopeTypes, 1)
-  ];
+  const s = ACCESS_MANAGEMENT_CONFIG.sheets;
+  const permissionsSource = _accessSecuritySource_(s.permissions);
+  const scopesSource = _accessSecuritySource_(s.scopes);
+  const scopeTypesSource = _accessSecuritySource_(s.scopeTypes);
+  const operationsSource = _accessSecuritySource_(s.operations);
+  const affectedSources = [permissionsSource, scopesSource, scopeTypesSource];
 
   return SUNARPCore.runSourceWriteBatch(affectedSources, markWriteStarted => {
-    const usersSource = getIntranetDataSource('SECURITY', ACCESS_MANAGEMENT_CONFIG.sheets.users, 1);
-    const spreadsheet = SpreadsheetApp.openById(usersSource.spreadsheetId);
-    const actor = _accessMigrationAssertAdministrator_(spreadsheet);
+    const usersSource = _accessSecuritySource_(s.users);
+    const securitySpreadsheet = SpreadsheetApp.openById(usersSource.spreadsheetId);
+    const masterSpreadsheet = SpreadsheetApp.openById(operationsSource.spreadsheetId);
+    const actor = _accessMigrationAssertAdministrator_();
 
-    const operations = _accessMigrationReadSheet_(spreadsheet, ACCESS_MANAGEMENT_CONFIG.sheets.operations, [
+    const operations = _accessMigrationReadSheet_(masterSpreadsheet, operationsSource.sheetName, [
       'operacion_id', 'nombre'
     ]);
     const operationById = new Map();
@@ -4665,7 +4592,7 @@ function migrateAccessManagementSchema() {
       operationIdsByName.get(nameKey).push(id);
     });
 
-    const permissions = _accessMigrationReadSheet_(spreadsheet, ACCESS_MANAGEMENT_CONFIG.sheets.permissions, [
+    const permissions = _accessMigrationReadSheet_(masterSpreadsheet, permissionsSource.sheetName, [
       'permiso_id', 'codigo', 'modulo_id', 'active'
     ]);
     const permissionIds = new Set();
@@ -4694,14 +4621,14 @@ function migrateAccessManagementSchema() {
       }
     );
 
-    const scopes = _accessMigrationReadSheet_(spreadsheet, ACCESS_MANAGEMENT_CONFIG.sheets.scopes, [
+    const scopes = _accessMigrationReadSheet_(securitySpreadsheet, s.scopes, [
       'persona_id', 'modulo_id', 'referencia_id', 'incluir_descendientes', 'active'
     ]);
     const scopeTypeCatalogById = new Map();
     const scopeTypeIdsByName = new Map();
-    const scopeTypesSheet = spreadsheet.getSheetByName(ACCESS_MANAGEMENT_CONFIG.sheets.scopeTypes);
+    const scopeTypesSheet = masterSpreadsheet.getSheetByName(scopeTypesSource.sheetName);
     if (scopeTypesSheet && scopeTypesSheet.getLastColumn() && scopeTypesSheet.getLastRow()) {
-      const scopeTypes = _accessMigrationReadSheet_(spreadsheet, ACCESS_MANAGEMENT_CONFIG.sheets.scopeTypes, ACCESS_MANAGEMENT_FIELDS.scopeTypes);
+      const scopeTypes = _accessMigrationReadSheet_(masterSpreadsheet, scopeTypesSource.sheetName, ACCESS_MANAGEMENT_FIELDS.scopeTypes);
       scopeTypes.records.forEach(scopeTypeRow => {
         const record = {
           tipo_ambito_id: _accessUpper_(scopeTypeRow.get('tipo_ambito_id')),
@@ -4782,7 +4709,7 @@ function migrateAccessManagementSchema() {
 
     // La hoja de tipos se crea/normaliza después de validar las relaciones
     // existentes, evitando cambios parciales por valores huérfanos.
-    const scopeCatalogResult = _accessMigrationEnsureScopeTypes_(spreadsheet, markWriteStarted);
+    const scopeCatalogResult = _accessMigrationEnsureScopeTypes_(masterSpreadsheet, markWriteStarted);
     _accessMigrationWriteColumn_(permissionPlan, markWriteStarted);
     _accessMigrationWriteColumn_(scopePlan, markWriteStarted);
 
