@@ -7,7 +7,6 @@
  * la política global existente de Administración de accesos.
  */
 const SECURITY_MAINTENANCE_CONFIG = Object.freeze({
-  sourceKey: 'MASTER_DATA',
   moduleCode: 'ACCESOS',
   cacheKey: 'security-maintenance-catalogs:v2',
   sheets: Object.freeze({
