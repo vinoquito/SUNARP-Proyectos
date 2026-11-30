@@ -71,6 +71,11 @@ function createUi(overrides = {}) {
     addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); }
   };
   const window = Object.assign({
+    listeners: {},
+    addEventListener(type, callback) { (this.listeners[type] ||= []).push(callback); },
+    removeEventListener(type, callback) {
+      this.listeners[type] = (this.listeners[type] || []).filter(item => item !== callback);
+    },
     confirm: () => false,
     setTimeout: () => 0,
     clearTimeout: () => {},

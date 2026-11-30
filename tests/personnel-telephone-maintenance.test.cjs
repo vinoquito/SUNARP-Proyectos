@@ -158,6 +158,9 @@ function makeMaintenanceSandbox(options) {
       cache.clear();
       return { success: true, message: 'Registro actualizado correctamente.' };
     },
+    setRecordStatus(source, idField, id, statusField, statusValue, options) {
+      return this.updateRecord(source, idField, id, { [statusField]: statusValue }, options);
+    },
     deleteRecord(source, idField, id) {
       const name = source.sheetName;
       const index = rows[name].findIndex(item => String(item[idField]) === String(id));
@@ -494,7 +497,7 @@ test('la navegación del Gestor carga los scripts de mantenimiento sin incorpora
   assert.match(uiSource, /SUNARPUI\.createTabs/);
   assert.match(uiSource, /SUNARPUI\.openModal/);
   assert.match(uiSource, /beginSectionLoading/);
-  assert.match(uiSource, /SUNARPUI\.createBadge/);
+  assert.match(uiSource, /SUNARPUI\.createStatusAction/);
   assert.match(geographicServiceSource, /const operationIds = \['VER', 'CREAR', 'EDITAR', 'CAMBIAR_ESTADO', 'ELIMINAR'\]/);
   assert.match(geographicServiceSource, /ROL_EDITOR: \['VER', 'CREAR', 'EDITAR', 'CAMBIAR_ESTADO'\]/);
 });

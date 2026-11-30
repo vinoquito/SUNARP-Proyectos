@@ -1687,11 +1687,12 @@ test('las pestañas de permisos y asignaciones cargan sus datos al abrirse y con
   assert.match(accessUiSource, /state\.selectedAssignmentRoleId/);
 });
 
-test('la búsqueda de persona muestra un loader transparente dentro del formulario modal', () => {
+test('la búsqueda de persona muestra el loader localizado compartido dentro del formulario modal', () => {
   assert.match(accessUiSource, /function beginElementLoading\(target, message\)/);
   assert.match(accessUiSource, /beginElementLoading\(\s*form,/);
-  assert.match(accessUiSource, /access-element-loader/);
-  assert.match(viewSource, /\.access-element-loader\s*\{/);
+  assert.match(accessUiSource, /return SUNARPUI\.beginSectionLoading\(target,\s*\{/);
+  assert.doesNotMatch(accessUiSource, /access-element-loader|access-local-loader-spinner/);
+  assert.doesNotMatch(viewSource, /\.access-element-loader\s*\{/);
 });
 
 test('Administración de accesos consume Roles como referencia y ya no incluye su formulario administrativo', () => {
@@ -2577,15 +2578,14 @@ test('los ámbitos recorren Sede -> Local -> Unidad orgánica filtrando cada niv
   assert.ok(accessUiSource.includes("levelSelect.required = referenceEntity === 'ESTRUCTURA_ORG'"));
 });
 
-test('los botones de Administración de accesos notifican errores sincrónicos y asíncronos', () => {
+test('los botones de Administración de accesos delegan ejecución y errores en SUNARP UI', () => {
   const start = accessUiSource.indexOf('function createButton(');
   const end = accessUiSource.indexOf('function createSelect(', start);
   assert.ok(start >= 0 && end > start);
   const implementation = accessUiSource.slice(start, end);
-  assert.ok(implementation.includes("button.addEventListener('click', event =>"));
-  assert.ok(implementation.includes('const result = onClick(event)'));
-  assert.ok(implementation.includes('Promise.resolve(result).catch(reportError)'));
-  assert.ok(implementation.includes("window.SUNARPUI.notify('error'"));
+  assert.match(implementation, /return SUNARPUI\.createButton\(/);
+  assert.match(implementation, /onError:\s*error\s*=>/);
+  assert.match(implementation, /SUNARPUI\.notify\('error'/);
   const usersStart = accessUiSource.indexOf('function renderUsers(host)');
   const usersEnd = accessUiSource.indexOf('async function openUserModal(row)', usersStart);
   const users = accessUiSource.slice(usersStart, usersEnd);

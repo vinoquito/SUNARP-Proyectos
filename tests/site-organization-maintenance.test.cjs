@@ -164,6 +164,9 @@ function makeFixture(options) {
       cache.clear();
       return { success: true, message: 'Registro actualizado correctamente.' };
     },
+    setRecordStatus(source, idField, id, statusField, statusValue, options) {
+      return this.updateRecord(source, idField, id, { [statusField]: statusValue }, options);
+    },
     deleteRecord(source, idField, id) {
       const sheet = source.sheetName;
       assert.equal(source.spreadsheetId, 'MASTER_DATA_TEST');
@@ -581,7 +584,7 @@ test('la interfaz incluye acciones de fila, estado inline, historial y formulari
   assert.match(uiSource, /label: 'Eliminar'/);
   assert.match(uiSource, /label: 'Historial'/);
   assert.match(uiSource, /window\.SUNARPAccessHistory\.open\(\s*'MANTENIMIENTO'/);
-  assert.match(uiSource, /SUNARPUI\.createBadge/);
+  assert.match(uiSource, /SUNARPUI\.createStatusAction/);
   assert.match(uiSource, /setSiteOrganizationMaintenanceStatus/);
   assert.match(uiSource, /Código generado automáticamente/);
   assert.match(uiSource, /Orden \(opcional\)/);
