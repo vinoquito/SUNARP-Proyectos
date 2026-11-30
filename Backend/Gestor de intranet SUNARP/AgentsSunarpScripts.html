@@ -382,6 +382,11 @@
         }
         state.data = data;
         state.loaded = true;
+        const scopeNotice = $('agentsSunarpScopeNotice');
+        if (scopeNotice) {
+          scopeNotice.textContent = data.scopeNotice || '';
+          scopeNotice.hidden = !data.scopeNotice;
+        }
         renderSedes();
         $('agentsSunarpCreate').hidden = data.capabilities.canCreate !== true;
         renderTable();
