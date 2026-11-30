@@ -194,6 +194,26 @@ test('resuelve sede_id y distrito_id vacíos únicamente por coincidencia inequ�
   assert.equal(result.records[0].distrito_id, '010101');
 });
 
+test('excluye todas las filas cuando un identificador de agente está duplicado', () => {
+  const fixture = makeFixture({
+    records: [
+      {
+        id: 'AGENTE_DUP', sede_id: 'SEDE_1', sede: 'Zona Registral n.° I',
+        nombre: 'Primera fila', departamento: 'Piura', provincia: 'Ayabaca',
+        distrito_id: '010101', distrito: 'Paimas', active: true
+      },
+      {
+        id: 'AGENTE_DUP', sede_id: 'SEDE_1', sede: 'Zona Registral n.° I',
+        nombre: 'Segunda fila', departamento: 'Piura', provincia: 'Ayabaca',
+        distrito_id: '010102', distrito: 'Papayal', active: true
+      }
+    ]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 0);
+  assert.equal(result.diagnostics.invalidRows, 2);
+});
+
 test('un ámbito ESTRUCTURA_ORG o LOCAL no se amplía a toda una sede', () => {
   const fixture = makeFixture({
     scopes: [{ tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'ORG_1', incluir_descendientes: true }]
@@ -201,6 +221,7 @@ test('un ámbito ESTRUCTURA_ORG o LOCAL no se amplía a toda una sede', () => {
   const result = fixture.sandbox.getAgentsSunarpData();
   assert.equal(result.records.length, 0);
   assert.equal(result.sedes.length, 0);
+  assert.match(result.scopeNotice, /TOTAL o SEDE/);
 });
 
 test('el ámbito TOTAL exclusivo permite todas las sedes', () => {
