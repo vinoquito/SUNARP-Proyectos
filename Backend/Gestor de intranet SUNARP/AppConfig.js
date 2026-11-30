@@ -67,6 +67,40 @@ const INTRANET_SOURCE_DEPENDENCIES = Object.freeze({
 
 
 /**
+ * Catálogos de autorización que ahora tienen como fuente maestra
+ * Global parameters. Se conserva el nombre lógico que consumen los
+ * servicios; el nombre físico se resuelve aquí, en un único punto.
+ */
+const INTRANET_SECURITY_CATALOG_SHEETS = Object.freeze({
+  Roles: 'roles',
+  Permisos: 'permisos',
+  Modulos: 'modulos',
+  TiposAmbito: 'tipos_ambitos',
+  Operaciones: 'operaciones'
+});
+
+/**
+ * Resuelve una tabla del modelo de seguridad según su responsabilidad:
+ * los cinco catálogos maestros viven en MASTER_DATA; usuarios, relaciones,
+ * ámbitos asignados y auditoría permanecen en SECURITY.
+ *
+ * @param {string} sheetName Nombre lógico consumido por los servicios.
+ * @param {number} headerRow Fila de encabezados.
+ * @return {Object} Fuente física resuelta.
+ */
+function getIntranetSecurityDataSource(sheetName, headerRow) {
+  const logicalName = String(sheetName || '').trim();
+  if (!logicalName) {
+    throw new Error('Debes proporcionar el nombre lógico de la tabla de seguridad.');
+  }
+  const masterSheetName = INTRANET_SECURITY_CATALOG_SHEETS[logicalName];
+  return masterSheetName
+    ? getIntranetDataSource('MASTER_DATA', masterSheetName, headerRow)
+    : getIntranetDataSource('SECURITY', logicalName, headerRow);
+}
+
+
+/**
  * Construye la configuración de una fuente de datos
  * compatible con SUNARP Core.
  *
