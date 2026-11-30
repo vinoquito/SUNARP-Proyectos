@@ -2189,30 +2189,17 @@ function createAccessStatusCell(row, method, id, entityLabel) {
           .filter(item => item.active)
           .map(item => ({ value: item.modulo_id, label: item.nombre }))
       ],
-      '',
-      'Selecciona un módulo'
+      '__ALL__',
+      ''
     );
     host.appendChild(createField('Módulo', moduleSelect));
 
     const renderPermissionTable = () => {
       const selectedModule = moduleSelect.value;
-      const modulesById = new Map((state.data.modules || []).map(module => [
-        String(module.modulo_id || '').trim(),
-        module
-      ]));
-      const permissions = (state.data.permissions || [])
-        .filter(item =>
-          selectedModule === '__ALL__' ||
-          (selectedModule && String(item.modulo_id || '').trim() === selectedModule)
-        )
-        .map(item => {
-          const module = modulesById.get(String(item.modulo_id || '').trim());
-          return Object.assign({}, item, {
-            modulo_nombre: String(
-              item.modulo_nombre || (module && module.nombre) || '—'
-            ).trim()
-          });
-        });
+      const permissions = (state.data.permissions || []).filter(item =>
+        selectedModule === '__ALL__' ||
+        (selectedModule && String(item.modulo_id || '').trim() === selectedModule)
+      );
       renderTable(host, {
       data: permissions,
       columns: [
@@ -2241,9 +2228,9 @@ function createAccessStatusCell(row, method, id, entityLabel) {
         }] : [])
       ],
       searchPlaceholder: 'Buscar permiso...',
-      emptyMessage: selectedModule
-        ? 'No hay permisos registrados para el módulo seleccionado.'
-        : 'Selecciona un módulo o Todos los módulos para consultar permisos.'
+      emptyMessage: selectedModule === '__ALL__'
+        ? 'No hay permisos registrados.'
+        : 'No hay permisos registrados para el módulo seleccionado.'
       });
     };
     moduleSelect.addEventListener('change', renderPermissionTable);

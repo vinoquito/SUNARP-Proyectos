@@ -3161,6 +3161,25 @@ function _getAccessManagementTabData_(tabId) {
     const modules = catalogs.modules || [];
     const operations = catalogs.operations || [];
     const permissions = catalogs.permissions || [];
+    const modulesById = new Map();
+
+    modules.forEach(module => {
+      const moduleId = _accessText_(module.modulo_id);
+      const moduleName = _accessText_(module.nombre);
+      if (!moduleId || !moduleName) {
+        throw new Error(
+          'El catálogo maestro modulos de Global parameters contiene un registro sin modulo_id o nombre.'
+        );
+      }
+      if (modulesById.has(moduleId)) {
+        throw new Error(
+          'El catálogo maestro modulos de Global parameters contiene el modulo_id duplicado "' +
+          moduleId + '".'
+        );
+      }
+      modulesById.set(moduleId, module);
+    });
+
     return {
       modules: modules.map(item => ({
         modulo_id: _accessText_(item.modulo_id), codigo: _accessUpper_(item.codigo),
@@ -3168,11 +3187,25 @@ function _getAccessManagementTabData_(tabId) {
       })),
       operations: _accessGetOperationCatalog_(operations),
       permissions: permissions.map(item => {
-        const module = modules.find(candidate => _accessText_(candidate.modulo_id) === _accessText_(item.modulo_id)) || {};
+        const permissionId = _accessText_(item.permiso_id);
+        const moduleId = _accessText_(item.modulo_id);
+        const module = modulesById.get(moduleId);
+        if (!module) {
+          throw new Error(
+            'El permiso "' + permissionId + '" referencia el modulo_id "' + moduleId +
+            '" que no existe en el catálogo maestro modulos de Global parameters.'
+          );
+        }
+        const moduleName = _accessText_(module.nombre);
+        if (!moduleName) {
+          throw new Error(
+            'El módulo "' + moduleId + '" del catálogo maestro modulos de Global parameters no tiene nombre.'
+          );
+        }
         return {
-          permiso_id: _accessText_(item.permiso_id), codigo: _accessUpper_(item.codigo),
-          modulo_id: _accessText_(item.modulo_id), modulo_codigo: _accessUpper_(module.codigo),
-          modulo_nombre: _accessText_(module.nombre), operacion_id: _accessUpper_(item.operacion_id),
+          permiso_id: permissionId, codigo: _accessUpper_(item.codigo),
+          modulo_id: moduleId, modulo_codigo: _accessUpper_(module.codigo),
+          modulo_nombre: moduleName, operacion_id: _accessUpper_(item.operacion_id),
           operacion_nombre: _accessText_((operations.find(op => _accessUpper_(op.operacion_id) === _accessUpper_(item.operacion_id)) || {}).nombre),
           descripcion: _accessText_(item.descripcion), active: _accessIsActive_(item.active)
         };

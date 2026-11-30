@@ -2809,12 +2809,39 @@ test('el CRUD de Permisos inserta en MASTER_DATA y conserva la autorización adm
 
 
 
-test('la pestaña Permisos entrega y representa el nombre del módulo', () => {
+test('la pestaña Permisos resuelve todos los nombres desde Global parameters.modulos', () => {
   const sandbox = createAdapterSandbox(makeSecurityData());
   const result = sandbox.getAccessManagementTabData('permissions');
-  const permission = result.permissions.find(item => item.permiso_id === 'PERM_INFO_001');
-  assert.equal(permission.modulo_nombre, 'Información de personal');
-  assert.ok(accessUiSource.includes("modulo_nombre: String("));
-  assert.ok(accessUiSource.includes("module && module.nombre"));
-  assert.ok(accessUiSource.includes("return SUNARPUI.createSelect(options || [], selectedValue, placeholder || '')"));
+  const moduleNames = new Map(result.modules.map(item => [item.modulo_id, item.nombre]));
+
+  assert.equal(result.permissions.length, 5);
+  for (const permission of result.permissions) {
+    assert.equal(permission.modulo_nombre, moduleNames.get(permission.modulo_id));
+    assert.ok(permission.modulo_nombre);
+  }
+  const directoryPermission = result.permissions.find(item => item.permiso_id === 'PERM_INFO_001');
+  assert.equal(directoryPermission.modulo_nombre, 'Información de personal');
+});
+
+test('la pestaña Permisos rechaza un permiso cuyo modulo_id no existe en el catálogo maestro', () => {
+  const data = makeSecurityData();
+  data.permisos = data.permisos.map(item => item.permiso_id === 'PERM_INFO_001'
+    ? Object.assign({}, item, { modulo_id: 'MODULO_INEXISTENTE' })
+    : item
+  );
+  const sandbox = createAdapterSandbox(data);
+  assert.throws(
+    () => sandbox.getAccessManagementTabData('permissions'),
+    /permiso "PERM_INFO_001" referencia el modulo_id "MODULO_INEXISTENTE".*catálogo maestro modulos/
+  );
+});
+
+test('el filtro de Permisos inicia en Todos los módulos y no sustituye nombres en el frontend', () => {
+  const start = accessUiSource.indexOf('function renderPermissions(host)');
+  const end = accessUiSource.indexOf('function openPermissionModal(row)', start);
+  assert.ok(start >= 0 && end > start);
+  const renderer = accessUiSource.slice(start, end);
+  assert.match(renderer, /\],\s*'__ALL__',\s*''\s*\)/);
+  assert.match(renderer, /key: 'modulo_nombre', label: 'Módulo'/);
+  assert.doesNotMatch(renderer, /modulesById|module && module\.nombre|modulo_nombre:\s*String/);
 });
