@@ -27,7 +27,7 @@ const INTRANET_DATA_SOURCES = Object.freeze({
     label: 'Directorios telefónicos'
   }),
 
-  // Usuarios, roles, permisos, ámbitos y auditoría.
+  // Usuarios, relaciones de acceso, ámbitos asignados y auditoría. Los cinco catálogos maestros de autorización se resuelven desde MASTER_DATA.
   SECURITY: Object.freeze({
     spreadsheetId: '1RbY21JK7d2kEyV9t0trTquRU-BWB5Sb4Tz_iq6xOczI',
     label: 'Seguridad - Gestor de contenidos Intranet SUNARP'
