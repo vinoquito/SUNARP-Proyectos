@@ -1,0 +1,30 @@
+<section data-app-view="agentes-sunarp" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div class="maintenance-section-heading">
+      <div>
+        <h2>Agentes SUNARP</h2>
+        <p>Administra los agentes SUNARP, sus sedes y su ubicación geográfica. Solo se muestran registros dentro de tus ámbitos autorizados.</p>
+      </div>
+      <div class="agents-sunarp-page-actions">
+        <button id="agentsSunarpRefresh" type="button" class="sunarp-btn sunarp-btn--outline">Actualizar</button>
+        <button id="agentsSunarpCreate" type="button" class="sunarp-btn sunarp-btn--primary" hidden>Nuevo agente</button>
+      </div>
+    </div>
+    <div class="agents-sunarp-filters">
+      <label class="sunarp-form-field">
+        <span>Sede autorizada</span>
+        <select id="agentsSunarpSedeFilter" class="sunarp-select">
+          <option value="">Todas mis sedes autorizadas</option>
+        </select>
+      </label>
+    </div>
+    <div id="agentsSunarpTable" class="maintenance-table-host" aria-live="polite"></div>
+  </div>
+</section>
+
+<style>
+  .agents-sunarp-page-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+  .agents-sunarp-filters{display:flex;align-items:flex-end;gap:12px;margin:8px 0 16px}
+  .agents-sunarp-filters .sunarp-form-field{width:min(360px,100%)}
+  @media(max-width:720px){.agents-sunarp-filters{display:grid}.agents-sunarp-page-actions{justify-content:flex-start}}
+</style>
