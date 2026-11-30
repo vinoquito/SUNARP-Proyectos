@@ -498,11 +498,12 @@ function setPersonnelTelephoneMaintenanceStatus(entity, id, active) {
     authorization.auth,
     _ptmBuildAuditEvent_('CAMBIAR_ESTADO', config, record),
     function () {
-      const result = SUNARPCore.updateRecord(
+      const result = SUNARPCore.setRecordStatus(
         _ptmSource_(PERSONNEL_TELEPHONE_MAINTENANCE_CONFIG.sourceKey, config.sheetName),
         'id',
         identifier,
-        { active: active }
+        'active',
+        active
       );
       return {
         value: Object.assign({}, result, {

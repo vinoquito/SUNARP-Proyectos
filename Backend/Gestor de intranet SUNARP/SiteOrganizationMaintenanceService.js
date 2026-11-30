@@ -564,11 +564,12 @@ function setSiteOrganizationMaintenanceStatus(entity, id, active) {
     authorization.auth,
     _somAuditEvent_('CAMBIAR_ESTADO', definition.key, record),
     function () {
-      const result = SUNARPCore.updateRecord(
+      const result = SUNARPCore.setRecordStatus(
         _somSource_(config.sheetName),
         'id',
         identifier,
-        { active: active }
+        'active',
+        active
       );
       return {
         value: Object.assign({}, result, {

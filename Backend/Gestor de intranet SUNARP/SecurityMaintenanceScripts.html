@@ -93,18 +93,35 @@
 
   function createStatusCell(entity, record) {
     const locked = recordIsProtected(entity, record);
-    const wrapper = element('div', 'maintenance-status-actions');
-    const status = element('span', 'maintenance-status', record.active ? 'Activo' : 'Inactivo');
-    wrapper.appendChild(status);
-    if (!locked) {
-      wrapper.appendChild(button(
-        record.active ? 'Desactivar' : 'Activar',
-        'sunarp-btn sunarp-btn--outline sunarp-btn--sm',
-        () => changeStatus(entity, record),
-        false
-      ));
-    }
-    return wrapper;
+    return SUNARPUI.createStatusAction({
+      active: record.active === true,
+      className: 'maintenance-status-actions',
+      canChange: !locked,
+      confirm: nextActive => ({
+        title: nextActive
+          ? '¿Deseas activar este registro?'
+          : '¿Deseas desactivar este registro?',
+        text: nextActive ? '' : 'La operación se rechazará si hay referencias activas.',
+        confirmButtonText: nextActive ? 'Sí, activar' : 'Sí, desactivar',
+        cancelButtonText: 'Cancelar'
+      }),
+      onChange: async nextActive => {
+        const finish = beginLoading($('maintenanceSecurityPanel'), 'Actualizando estado...');
+        try {
+          const result = await rpc('setSecurityCatalogStatus', entity, record[idField(entity)], nextActive);
+          record.active = result.active === true;
+          document.dispatchEvent(new CustomEvent('sunarp:security-catalogs-changed', {
+            detail: { entity }
+          }));
+          renderTab();
+          notify('success', result.message || 'Estado actualizado.');
+          return Object.assign({}, result, { active: record.active });
+        } finally {
+          finish();
+        }
+      },
+      onError: error => notify('error', error && error.message || 'No se pudo cambiar el estado.')
+    });
   }
 
   function createTable(host, entity) {
@@ -415,32 +432,17 @@
       .replace(/^_+|_+$/g, '');
   }
 
-  async function changeStatus(entity, record) {
-    const id = record[idField(entity)];
-    const nextActive = !record.active;
-    const question = nextActive
-      ? '¿Deseas activar este registro?'
-      : '¿Deseas desactivar este registro? La operación se rechazará si hay referencias activas.';
-    if (!window.confirm(question)) return;
-    const finish = beginLoading($('maintenanceSecurityPanel'), 'Actualizando estado...');
-    try {
-      const result = await rpc('setSecurityCatalogStatus', entity, id, nextActive);
-      record.active = result.active;
-      document.dispatchEvent(new CustomEvent('sunarp:security-catalogs-changed', {
-        detail: { entity }
-      }));
-      renderTab();
-      notify('success', result.message || 'Estado actualizado.');
-    } catch (error) {
-      notify('error', error && error.message || 'No se pudo cambiar el estado.');
-    } finally {
-      finish();
-    }
-  }
+  // El cambio de estado se ejecuta desde SUNARP UI createStatusAction.
 
   async function deleteRecord(entity, record) {
     const id = record[idField(entity)];
-    if (!window.confirm('¿Deseas eliminar "' + record.nombre + '" (' + id + ')? Se comprobarán todas las referencias antes de borrar.')) return;
+    const confirmed = await SUNARPUI.confirmAction({
+      title: '¿Deseas eliminar este registro?',
+      text: '"' + record.nombre + '" (' + id + '). Se comprobarán todas las referencias antes de borrar.',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    });
+    if (!confirmed) return;
     const finish = beginLoading($('maintenanceSecurityPanel'), 'Comprobando referencias y eliminando...');
     try {
       await rpc('deleteSecurityCatalogRecord', entity, id);
