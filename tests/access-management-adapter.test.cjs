@@ -2806,3 +2806,14 @@ test('el CRUD de Permisos inserta en MASTER_DATA y conserva la autorización adm
   assert.equal(writtenRecord.operacion_id, 'VER');
 });
 
+
+
+test('la pestaña Permisos entrega y representa el nombre del módulo', () => {
+  const sandbox = createAdapterSandbox(makeSecurityData());
+  const result = sandbox.getAccessManagementTabData('permissions');
+  const permission = result.permissions.find(item => item.permiso_id === 'PERM_INFO_001');
+  assert.equal(permission.modulo_nombre, 'Información de personal');
+  assert.ok(accessUiSource.includes("modulo_nombre: String("));
+  assert.ok(accessUiSource.includes("module && module.nombre"));
+  assert.ok(accessUiSource.includes("select.className = 'sunarp-select'"));
+});

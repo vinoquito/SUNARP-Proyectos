@@ -233,7 +233,7 @@
   function createSelect(options, selectedValue, placeholder) {
     const select = document.createElement('select');
 
-    select.className = 'access-control';
+    select.className = 'sunarp-select';
 
     if (placeholder) {
       const first = document.createElement('option');
@@ -2327,9 +2327,23 @@ function createAccessStatusCell(row, method, id, entityLabel) {
 
     const renderPermissionTable = () => {
       const selectedModule = moduleSelect.value;
-      const permissions = (state.data.permissions || []).filter(item =>
-        selectedModule === '__ALL__' || (selectedModule && item.modulo_id === selectedModule)
-      );
+      const modulesById = new Map((state.data.modules || []).map(module => [
+        String(module.modulo_id || '').trim(),
+        module
+      ]));
+      const permissions = (state.data.permissions || [])
+        .filter(item =>
+          selectedModule === '__ALL__' ||
+          (selectedModule && String(item.modulo_id || '').trim() === selectedModule)
+        )
+        .map(item => {
+          const module = modulesById.get(String(item.modulo_id || '').trim());
+          return Object.assign({}, item, {
+            modulo_nombre: String(
+              item.modulo_nombre || (module && module.nombre) || '—'
+            ).trim()
+          });
+        });
       renderTable(host, {
       data: permissions,
       columns: [

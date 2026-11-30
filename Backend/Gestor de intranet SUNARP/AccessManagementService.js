@@ -4001,6 +4001,7 @@ function _accessBuildEntityHistoryIndex_(source, entityType, recordId, relatedTy
         entityType === 'SERVIDOR' &&
         !['DIRECTORIOS', 'INFORMACION_PERSONAL'].includes(eventModule)
       ) return;
+      if (entityType === 'AGENTE_SUNARP' && eventModule !== 'AGENTES_SUNARP') return;
       if (
         ['MANTENIMIENTO', 'GEOGRAFICO'].includes(entityType) &&
         eventModule !== 'MANTENIMIENTOS'
@@ -4091,6 +4092,7 @@ function getAccessEntityHistory(payload) {
     ROL: ['ROL', 'ROL_PERMISO'],
     PERMISO: ['PERMISO', 'ROL_PERMISO'],
     SERVIDOR: ['SERVIDOR'],
+    AGENTE_SUNARP: ['AGENTE_SUNARP'],
     MANTENIMIENTO: [
       'CATALOGO_MANTENIMIENTO',
       'CARGOS',

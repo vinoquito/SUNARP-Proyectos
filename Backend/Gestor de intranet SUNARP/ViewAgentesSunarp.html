@@ -1,31 +1,41 @@
 <section data-app-view="agentes-sunarp" hidden>
-  <div class="sunarp-card maintenance-card">
-    <div class="maintenance-section-heading">
-      <div>
-        <h2>Agentes SUNARP</h2>
-        <p>Administra los agentes SUNARP, sus sedes y su ubicación geográfica. Solo se muestran registros dentro de tus ámbitos autorizados.</p>
-      </div>
-      <div class="agents-sunarp-page-actions">
-        <button id="agentsSunarpRefresh" type="button" class="sunarp-btn sunarp-btn--outline">Actualizar</button>
-        <button id="agentsSunarpCreate" type="button" class="sunarp-btn sunarp-btn--primary" hidden>Nuevo agente</button>
-      </div>
-    </div>
-    <div class="agents-sunarp-filters">
-      <label class="sunarp-form-field">
-        <span>Sede autorizada</span>
+  <div class="directory-page">
+    <header class="directory-page-heading">
+      <h2>Agentes SUNARP</h2>
+      <p>Consulta y administra los agentes SUNARP dentro de las sedes y ámbitos que tienes autorizados.</p>
+    </header>
+    <div class="sunarp-filter-bar">
+      <div class="sunarp-filter" id="agentsSunarpSedeFilterField">
+        <label for="agentsSunarpSedeFilter">Sede</label>
         <select id="agentsSunarpSedeFilter" class="sunarp-select">
-          <option value="">Todas mis sedes autorizadas</option>
+          <option value="">Selecciona una sede</option>
         </select>
-      </label>
+      </div>
     </div>
     <p id="agentsSunarpScopeNotice" class="access-field-hint" role="status" hidden></p>
-    <div id="agentsSunarpTable" class="maintenance-table-host" aria-live="polite"></div>
+    <article class="sunarp-card">
+      <div id="agentsSunarpTable" aria-live="polite"></div>
+    </article>
   </div>
 </section>
 
 <style>
-  .agents-sunarp-page-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-  .agents-sunarp-filters{display:flex;align-items:flex-end;gap:12px;margin:8px 0 16px}
-  .agents-sunarp-filters .sunarp-form-field{width:min(360px,100%)}
-  @media(max-width:720px){.agents-sunarp-filters{display:grid}.agents-sunarp-page-actions{justify-content:flex-start}}
+  .agents-sunarp-ubigeo {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 150px;
+    color: var(--ui-ink);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .agents-sunarp-ubigeo-line {
+    display: grid;
+    grid-template-columns: 94px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .agents-sunarp-ubigeo-line strong {
+    color: var(--ui-muted);
+    font-weight: 600;
+  }
 </style>

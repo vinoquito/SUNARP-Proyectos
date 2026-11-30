@@ -20,6 +20,7 @@ const agentsUiSource = read('Backend/Gestor de intranet SUNARP/AgentsSunarpScrip
 const accessUiSource = read('Backend/Gestor de intranet SUNARP/AccessManagementScripts.html');
 const directoryUiSource = read('Backend/Gestor de intranet SUNARP/DirectoryScripts.html');
 const securityUiSource = read('Backend/Gestor de intranet SUNARP/SecurityMaintenanceScripts.html');
+const uiStylesSource = read('Backend/SUNARP UI/UIStyles.html');
 
 function makeFixture(options = {}) {
   const records = (options.records || [
@@ -348,4 +349,32 @@ test('navegación, vistas y loaders localizados quedan conectados', () => {
   );
   assert.match(securityLoad, /beginLoading\(\s*panel/);
   assert.doesNotMatch(securityLoad, /SUNARPUI\.beginLoading/);
+});
+
+
+test('Agentes SUNARP replica la estructura, estado y acciones de Información de personal', () => {
+  assert.doesNotMatch(agentsViewSource, /agentsSunarpRefresh|agentsSunarpCreate|Sede autorizada|Actualizar/);
+  assert.ok(agentsViewSource.includes('<label for="agentsSunarpSedeFilter">Sede</label>'));
+  assert.ok(agentsViewSource.includes('class="sunarp-filter-bar"'));
+  assert.ok(agentsUiSource.includes("label: 'Ubigeo'"));
+  assert.doesNotMatch(agentsUiSource, /label: 'Código'|label: 'Referencia'|label: 'Ubicación'/);
+  assert.ok(agentsUiSource.includes('sunarp-datatable-status access-status-cell'));
+  assert.ok(agentsUiSource.includes('sunarp-datatable-status-link access-status-link'));
+  assert.ok(agentsUiSource.includes("label: 'Historial'"));
+  assert.ok(agentsUiSource.includes('window.SUNARPAccessHistory.open('));
+  assert.ok(agentsUiSource.includes('SUNARPUI.setPageActions('));
+  assert.ok(agentsUiSource.includes('Swal.fire('));
+  assert.ok(accessSource.includes("AGENTE_SUNARP: ['AGENTE_SUNARP']"));
+  assert.ok(accessSource.includes("entityType === 'AGENTE_SUNARP' && eventModule !== 'AGENTES_SUNARP'"));
+  assert.ok(uiStylesSource.includes('.sunarp-form-field select:not(.sunarp-select)'));
+  assert.ok(uiStylesSource.includes('.sunarp-select {'));
+});
+
+test('Agentes distingue el ámbito TOTAL de una sede fija en el bootstrap', () => {
+  const total = makeFixture({
+    scopes: [{ tipo_ambito_id: 'TOTAL', referencia_id: '' }]
+  }).sandbox.getAgentsSunarpData();
+  const site = makeFixture().sandbox.getAgentsSunarpData();
+  assert.deepEqual(total.scopeSummary, { total: true });
+  assert.deepEqual(site.scopeSummary, { total: false });
 });

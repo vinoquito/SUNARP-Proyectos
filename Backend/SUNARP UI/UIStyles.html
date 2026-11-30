@@ -1392,7 +1392,7 @@
   }
 
   .sunarp-form-field input,
-  .sunarp-form-field select {
+  .sunarp-form-field select:not(.sunarp-select) {
     width: 100%;
     min-width: 0;
     min-height: 40px;
@@ -1404,7 +1404,7 @@
   }
 
   .sunarp-form-field input:focus,
-  .sunarp-form-field select:focus {
+  .sunarp-form-field select:not(.sunarp-select):focus {
     outline: 2px solid var(--ui-focus);
     outline-offset: 1px;
     border-color: #9ABF67;
@@ -1857,7 +1857,8 @@
     font-weight: 700;
   }
 
-  .access-control {
+  input.access-control,
+  textarea.access-control {
     width: 100%;
     min-height: 40px;
     padding: 9px 11px;
@@ -1868,7 +1869,8 @@
     outline: none;
   }
 
-  .access-control:focus {
+  input.access-control:focus,
+  textarea.access-control:focus {
     border-color: var(--sunarp-turquoise);
     box-shadow: 0 0 0 3px rgb(0 165 165 / 12%);
   }

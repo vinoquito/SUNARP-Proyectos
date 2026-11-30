@@ -290,6 +290,7 @@ function getAgentsSunarpData() {
       canChangeStatus: has('CAMBIAR_ESTADO')
     },
     scopeNotice,
+    scopeSummary: { total: hasExclusiveTotal },
     diagnostics: { invalidRows: result.invalidRows }
   };
 }
