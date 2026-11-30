@@ -1,14 +1,15 @@
 /**
  * Mantenimiento centralizado de catálogos de autorización.
  *
- * SECURITY es la fuente física y SUNARP Core administra lectura cacheada,
- * escrituras e invalidación por generaciones. Todas las operaciones exigen
+ * Los cinco catálogos se resuelven desde MASTER_DATA mediante el contrato
+ * central de AppConfig; SUNARP Core administra caché, escrituras e invalidación.
+ * Todas las operaciones exigen
  * la política global existente de Administración de accesos.
  */
 const SECURITY_MAINTENANCE_CONFIG = Object.freeze({
-  sourceKey: 'SECURITY',
+  sourceKey: 'MASTER_DATA',
   moduleCode: 'ACCESOS',
-  cacheKey: 'security-maintenance-catalogs:v1',
+  cacheKey: 'security-maintenance-catalogs:v2',
   sheets: Object.freeze({
     roles: 'Roles',
     modules: 'Modulos',
@@ -56,7 +57,7 @@ function _securityMaintenanceText_(value) {
 }
 
 function _securityMaintenanceSource_(sheetName) {
-  return getIntranetDataSource(SECURITY_MAINTENANCE_CONFIG.sourceKey, sheetName, 1);
+  return getIntranetSecurityDataSource(sheetName, 1);
 }
 
 function _securityMaintenanceEntity_(entity) {
