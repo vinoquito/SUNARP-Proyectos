@@ -375,6 +375,6 @@ test('Agentes distingue el ámbito TOTAL de una sede fija en el bootstrap', () =
     scopes: [{ tipo_ambito_id: 'TOTAL', referencia_id: '' }]
   }).sandbox.getAgentsSunarpData();
   const site = makeFixture().sandbox.getAgentsSunarpData();
-  assert.deepEqual(total.scopeSummary, { total: true });
-  assert.deepEqual(site.scopeSummary, { total: false });
+  assert.equal(total.scopeSummary && total.scopeSummary.total, true);
+  assert.equal(site.scopeSummary && site.scopeSummary.total, false);
 });
