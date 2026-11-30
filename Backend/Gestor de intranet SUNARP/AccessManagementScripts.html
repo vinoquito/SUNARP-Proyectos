@@ -57,39 +57,50 @@
   }
 
 
-  function beginAccessPanelLoading(message) {
-    const card = $('.access-card');
-    if (!card) return () => {};
-    state.localLoadingCount += 1;
-    if (!state.localLoadingElement) {
-      const overlay = document.createElement('div');
-      overlay.className = 'access-local-loader';
-      overlay.setAttribute('role', 'status');
-      overlay.setAttribute('aria-live', 'polite');
-      const spinner = document.createElement('span');
-      spinner.className = 'access-local-loader-spinner';
-      spinner.setAttribute('aria-hidden', 'true');
-      const label = document.createElement('span');
-      label.className = 'access-local-loader-message';
-      label.textContent = message || 'Actualizando información...';
-      overlay.append(spinner, label);
-      card.appendChild(overlay);
-      card.setAttribute('aria-busy', 'true');
-      state.localLoadingElement = overlay;
+  function beginAccessPanelLoading(message, target) {
+    const panel = target || $('#accessTabPanel') || $('.access-card');
+    if (!panel) return () => {};
+    if (window.SUNARPUI && typeof SUNARPUI.beginSectionLoading === 'function') {
+      return SUNARPUI.beginSectionLoading(panel, {
+        message: message || 'Consultando información...'
+      });
     }
+    const previousBusy = panel.getAttribute('aria-busy');
+    panel.setAttribute('aria-busy', 'true');
     let finished = false;
-    return function finishAccessPanelLoading() {
+    return function finishAccessPanelLoadingFallback() {
       if (finished) return;
       finished = true;
-      state.localLoadingCount = Math.max(0, state.localLoadingCount - 1);
-      if (!state.localLoadingCount && state.localLoadingElement) {
-        state.localLoadingElement.remove();
-        state.localLoadingElement = null;
-        card.removeAttribute('aria-busy');
-      }
+      if (previousBusy === null) panel.removeAttribute('aria-busy');
+      else panel.setAttribute('aria-busy', previousBusy);
     };
   }
 
+
+  function renderInitialAccessTabs() {
+    const tabs = [
+      { id: 'users', label: 'Usuarios' },
+      { id: 'permissions', label: 'Permisos' },
+      { id: 'assignments', label: 'Asignaciones' },
+      { id: 'audit', label: 'Auditoría' }
+    ];
+    const panel = $('#accessTabPanel');
+    setMessage('');
+    if (panel) panel.replaceChildren();
+    if (state.tabs) state.tabs.destroy();
+    state.activeTab = state.activeTab || 'users';
+    state.tabs = SUNARPUI.createTabs({
+      containerId: 'accessTabs',
+      panelId: 'accessTabPanel',
+      label: 'Administración de accesos',
+      tabs,
+      activeId: state.activeTab,
+      onChange: tab => {
+        state.activeTab = tab;
+        if (state.data) renderActiveTab(tab);
+      }
+    });
+  }
 
   function beginElementLoading(target, message) {
     if (!target) return () => {};
@@ -3356,9 +3367,13 @@ window.SUNARPAccessHistory = Object.freeze({
 
     state.loading = true;
 
-    const finish = SUNARPUI.beginLoading();
+    if (!state.tabs) renderInitialAccessTabs();
+    const finish = beginAccessPanelLoading(
+      'Consultando información de seguridad...',
+      $('#accessTabPanel')
+    );
 
-    setMessage('Consultando información de seguridad...');
+    setMessage('');
 
     try {
       state.data = await rpc('getAccessManagementData');
@@ -3414,6 +3429,7 @@ window.SUNARPAccessHistory = Object.freeze({
       )
     ) {
       if (!state.loaded) {
+        renderInitialAccessTabs();
         refreshData(false);
       } else {
         renderPage();
