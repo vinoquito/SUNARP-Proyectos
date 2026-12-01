@@ -1034,7 +1034,8 @@
       const canChange = typeof options.canChange === 'function'
         ? options.canChange(state.active, state.pending)
         : options.canChange !== false;
-      if (options.showAction === false || !canChange ||
+      const showUnavailableAction = options.showUnavailableAction === true && !canChange;
+      if (options.showAction === false || (!canChange && !showUnavailableAction) ||
           typeof options.onChange !== 'function') {
         return;
       }
@@ -1051,7 +1052,10 @@
       button.textContent = state.active
         ? options.deactivateLabel || 'Desactivar'
         : options.activateLabel || 'Activar';
-      button.disabled = state.pending || options.disabled === true;
+      button.disabled = state.pending || options.disabled === true || !canChange;
+      if (!canChange && options.unavailableActionTitle) {
+        button.title = String(options.unavailableActionTitle);
+      }
       button.setAttribute(
         'aria-label',
         state.active

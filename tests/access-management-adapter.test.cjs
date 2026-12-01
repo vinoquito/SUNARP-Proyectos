@@ -2836,12 +2836,14 @@ test('la pestaña Permisos rechaza un permiso cuyo modulo_id no existe en el cat
   );
 });
 
-test('el filtro de Permisos inicia en Todos los módulos y no sustituye nombres en el frontend', () => {
+test('la tabla de Permisos prioriza modulo_nombre y lo resuelve desde el catálogo del selector si falta', () => {
   const start = accessUiSource.indexOf('function renderPermissions(host)');
   const end = accessUiSource.indexOf('function openPermissionModal(row)', start);
   assert.ok(start >= 0 && end > start);
   const renderer = accessUiSource.slice(start, end);
   assert.match(renderer, /\],\s*'__ALL__',\s*''\s*\)/);
   assert.match(renderer, /key: 'modulo_nombre', label: 'Módulo'/);
-  assert.doesNotMatch(renderer, /modulesById|module && module\.nombre|modulo_nombre:\s*String/);
+  assert.match(renderer, /const moduleNamesById = new Map/);
+  assert.match(renderer, /item\.modulo_nombre/);
+  assert.match(renderer, /moduleNamesById\.get\(moduleId\)/);
 });

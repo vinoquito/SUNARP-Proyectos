@@ -362,10 +362,12 @@
     heading.appendChild(titleBlock);
 
     if (data.capabilities && data.capabilities.canCreate) {
-      const create = element('button', 'sunarp-btn sunarp-btn--primary', 'Nuevo registro');
-      create.type = 'button';
-      create.addEventListener('click', function () {
-        openForm(route, data, null);
+      const create = SUNARPUI.createButton({
+        label: 'Nuevo registro',
+        variant: 'primary',
+        onClick: function () {
+          openForm(route, data, null);
+        }
       });
       heading.appendChild(create);
     }

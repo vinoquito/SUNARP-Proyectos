@@ -49,10 +49,14 @@
   }
 
   function geoCreateButton(label, className, onClick) {
+    const additionalClasses = String(className || '')
+      .split(/\s+/)
+      .filter(token => token && token !== 'sunarp-btn' && !/^sunarp-btn--/.test(token))
+      .join(' ');
     return SUNARPUI.createButton({
       label: label,
-      variant: 'outline',
-      className: className || '',
+      variant: 'primary',
+      className: additionalClasses,
       onClick: onClick
     });
   }

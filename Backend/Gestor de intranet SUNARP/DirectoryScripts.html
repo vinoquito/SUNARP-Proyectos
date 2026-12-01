@@ -450,9 +450,14 @@ const DirectoryPage = (() => {
    */
   function beginDirectorySectionLoading(target, options = {}) {
     const ui = window.SUNARPUI;
-    const host = typeof target === 'string'
+    const requestedHost = typeof target === 'string'
       ? document.getElementById(target)
       : target;
+    // La tabla reemplaza sus propios hijos al renderizarse. El loader debe
+    // permanecer en la tarjeta contenedora durante toda la petición.
+    const host = requestedHost && typeof requestedHost.closest === 'function'
+      ? requestedHost.closest('.sunarp-card') || requestedHost
+      : requestedHost;
     if (ui && typeof ui.beginSectionLoading === 'function') {
       try {
         return ui.beginSectionLoading(host || target, options || {});

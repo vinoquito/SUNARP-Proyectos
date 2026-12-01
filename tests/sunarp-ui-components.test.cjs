@@ -234,3 +234,22 @@ test('createStatusAction respeta visibilidad y permisos de cambio', () => {
   });
   assert.equal(findByClass(disabled, 'sunarp-datatable-status-link').disabled, true);
 });
+
+
+test('createStatusAction muestra la acción protegida deshabilitada cuando se solicita', () => {
+  const { ui } = createUi();
+  let calls = 0;
+  const status = ui.createStatusAction({
+    active: true,
+    canChange: false,
+    showUnavailableAction: true,
+    unavailableActionTitle: 'No se puede desactivar.',
+    onChange: async () => { calls += 1; return { active: false }; }
+  });
+  const button = findByClass(status, 'sunarp-datatable-status-link');
+  assert.ok(button);
+  assert.equal(button.textContent, 'Desactivar');
+  assert.equal(button.disabled, true);
+  assert.equal(button.title, 'No se puede desactivar.');
+  assert.equal(calls, 0);
+});

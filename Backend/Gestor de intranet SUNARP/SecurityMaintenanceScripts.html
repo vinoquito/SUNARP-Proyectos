@@ -58,11 +58,19 @@
   }
 
   function button(label, className, action, disabled) {
+    const classes = String(className || '').split(/\s+/).filter(Boolean);
+    const variantClass = classes.find(token =>
+      /^sunarp-btn--(primary|outline|danger|success|warning|info)$/.test(token)
+    );
+    const variant = variantClass ? variantClass.slice('sunarp-btn--'.length) : 'outline';
+    const additionalClasses = classes.filter(token =>
+      token !== 'sunarp-btn' && !/^sunarp-btn--/.test(token)
+    ).join(' ');
     return SUNARPUI.createButton({
       label: label,
-      variant: 'outline',
+      variant: variant,
       size: 'sm',
-      className: className || '',
+      className: additionalClasses,
       disabled: disabled === true,
       onClick: action
     });
@@ -99,7 +107,11 @@
     return SUNARPUI.createStatusAction({
       active: record.active === true,
       className: 'maintenance-status-actions',
-      canChange: !locked,
+      canChange: active => !locked || active === false,
+      showUnavailableAction: true,
+      unavailableActionTitle: locked
+        ? 'Elemento esencial de autorización: no se puede desactivar.'
+        : '',
       confirm: nextActive => ({
         title: nextActive
           ? '¿Deseas activar este registro?'

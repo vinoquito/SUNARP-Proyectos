@@ -2196,10 +2196,21 @@ function createAccessStatusCell(row, method, id, entityLabel) {
 
     const renderPermissionTable = () => {
       const selectedModule = moduleSelect.value;
-      const permissions = (state.data.permissions || []).filter(item =>
-        selectedModule === '__ALL__' ||
-        (selectedModule && String(item.modulo_id || '').trim() === selectedModule)
-      );
+      const moduleNamesById = new Map((state.data.modules || []).map(item => [
+        String(item.modulo_id || '').trim(),
+        String(item.nombre || '').trim()
+      ]));
+      const permissions = (state.data.permissions || [])
+        .filter(item =>
+          selectedModule === '__ALL__' ||
+          (selectedModule && String(item.modulo_id || '').trim() === selectedModule)
+        )
+        .map(item => {
+          const moduleId = String(item.modulo_id || '').trim();
+          const moduleName = String(item.modulo_nombre || '').trim() ||
+            moduleNamesById.get(moduleId) || '';
+          return Object.assign({}, item, { modulo_nombre: moduleName });
+        });
       renderTable(host, {
       data: permissions,
       columns: [

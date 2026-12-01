@@ -44,7 +44,12 @@
   }
 
   function beginLoading(message) {
-    const target = $('agentsSunarpTable');
+    const table = $('agentsSunarpTable');
+    // La tabla se reconstruye al terminar la consulta; el overlay vive en
+    // la tarjeta estable para no desaparecer durante el renderizado.
+    const target = table && typeof table.closest === 'function'
+      ? table.closest('.sunarp-card') || table
+      : table;
     if (window.SUNARPUI && typeof SUNARPUI.beginSectionLoading === 'function') {
       return SUNARPUI.beginSectionLoading(target, { message: message || 'Consultando agentes SUNARP...' });
     }
@@ -69,18 +74,12 @@
   }
 
   function renderUbigeoCell(record) {
-    const wrapper = element('div', 'agents-sunarp-ubigeo');
-    [
-      ['Departamento', record.departamento],
-      ['Provincia', record.provincia],
-      ['Distrito', record.distrito]
-    ].forEach(([label, value]) => {
-      const line = element('div', 'agents-sunarp-ubigeo-line');
-      line.appendChild(element('strong', '', label));
-      line.appendChild(element('span', '', value || '—'));
-      wrapper.appendChild(line);
-    });
-    return wrapper;
+    const location = [
+      record.departamento,
+      record.provincia,
+      record.distrito
+    ].map(value => String(value || '').trim()).filter(Boolean).join(' / ');
+    return element('div', 'agents-sunarp-ubigeo', location || '—');
   }
 
   function statusCell(record) {
@@ -146,11 +145,11 @@
         { key: 'sede', label: 'Sede', searchable: true },
         {
           key: 'departamento',
-          label: 'Ubigeo',
+          label: 'Ubicación',
           searchable: true,
           format: (_value, record) => [
             record.departamento, record.provincia, record.distrito
-          ].filter(Boolean).join(' '),
+          ].filter(Boolean).join(' / '),
           render: (_value, record) => renderUbigeoCell(record)
         },
         { key: 'direccion', label: 'Dirección', searchable: true },

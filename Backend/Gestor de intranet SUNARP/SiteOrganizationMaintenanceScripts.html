@@ -468,10 +468,12 @@
     block.appendChild(el('p', '', 'Administra el catálogo maestro y conserva sus relaciones institucionales.'));
     heading.appendChild(block);
     if (metadata.capabilities && metadata.capabilities.canCreate) {
-      const button = el('button', 'sunarp-btn sunarp-btn--primary', 'Nuevo registro');
-      button.type = 'button';
-      button.addEventListener('click', function () {
-        openForm(route, entity, metadata, null);
+      const button = SUNARPUI.createButton({
+        label: 'Nuevo registro',
+        variant: 'primary',
+        onClick: function () {
+          openForm(route, entity, metadata, null);
+        }
       });
       heading.appendChild(button);
     }
