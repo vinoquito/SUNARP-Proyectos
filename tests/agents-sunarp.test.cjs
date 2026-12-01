@@ -358,8 +358,9 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.doesNotMatch(agentsViewSource, /agentsSunarpRefresh|agentsSunarpCreate|Sede autorizada|Actualizar/);
   assert.ok(agentsViewSource.includes('<label for="agentsSunarpSedeFilter">Sede</label>'));
   assert.ok(agentsViewSource.includes('class="sunarp-filter-bar"'));
-  assert.ok(agentsUiSource.includes("label: 'Ubigeo'"));
-  assert.doesNotMatch(agentsUiSource, /label: 'Código'|label: 'Referencia'|label: 'Ubicación'/);
+  assert.ok(agentsUiSource.includes("label: 'Ubicación'"));
+  assert.match(agentsUiSource, /\.filter\(Boolean\)\.join\(' \/ '\)/);
+  assert.doesNotMatch(agentsUiSource, /label: 'Ubigeo'|label: 'Código'|label: 'Referencia'/);
   assert.match(agentsUiSource, /SUNARPUI\.createStatusAction\(/);
   assert.ok(agentsUiSource.includes("className: 'access-status-cell'"));
   assert.ok(agentsUiSource.includes("label: 'Historial'"));
