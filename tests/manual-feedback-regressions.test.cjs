@@ -154,3 +154,18 @@ test('la tabla de Agentes SUNARP no muestra ni busca la columna Dirección', () 
   assert.doesNotMatch(render, /key: 'direccion'|label: 'Dirección'/);
   assert.match(render, /searchPlaceholder: 'Buscar por agente, sede, departamento, provincia o distrito/);
 });
+
+test('Administración de accesos no repite el encabezado dentro de la tarjeta', () => {
+  const accessView = read(gestor, 'ViewAccesos.html');
+  const cardStart = accessView.indexOf('<div class="sunarp-card access-card">');
+  const cardEnd = accessView.indexOf('</div>', accessView.indexOf('<div id="accessTabPanel"', cardStart));
+  assert.ok(cardStart >= 0, 'Debe existir la tarjeta de Administración de accesos');
+  assert.ok(cardEnd > cardStart, 'Debe conservarse el panel de pestañas dentro de la tarjeta');
+
+  const card = accessView.slice(cardStart);
+  assert.doesNotMatch(card, /access-page-heading|<h2>\s*Administración de accesos/);
+  assert.doesNotMatch(card, /Gestiona usuarios, roles, permisos, ámbitos de acceso/);
+  assert.match(card, /id="accessPageMessage"/);
+  assert.match(card, /id="accessTabs"/);
+  assert.match(card, /id="accessTabPanel"/);
+});
