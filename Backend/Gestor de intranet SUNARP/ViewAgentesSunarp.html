@@ -1,19 +1,15 @@
 <section data-app-view="agentes-sunarp" hidden>
   <div class="directory-page">
-    <header class="directory-page-heading">
-      <h2>Agentes SUNARP</h2>
-      <p>Consulta y administra los agentes SUNARP dentro de las sedes y ámbitos que tienes autorizados.</p>
-    </header>
-    <div class="sunarp-filter-bar">
-      <div class="sunarp-filter" id="agentsSunarpSedeFilterField">
-        <label for="agentsSunarpSedeFilter">Sede</label>
-        <select id="agentsSunarpSedeFilter" class="sunarp-select">
-          <option value="">Selecciona una sede</option>
-        </select>
-      </div>
-    </div>
-    <p id="agentsSunarpScopeNotice" class="access-field-hint" role="status" hidden></p>
     <article class="sunarp-card">
+      <div class="sunarp-filter-bar">
+        <div class="sunarp-filter" id="agentsSunarpSedeFilterField">
+          <label for="agentsSunarpSedeFilter">Sede</label>
+          <select id="agentsSunarpSedeFilter" class="sunarp-select">
+            <option value="">Selecciona una sede</option>
+          </select>
+        </div>
+      </div>
+      <p id="agentsSunarpScopeNotice" class="access-field-hint" role="status" hidden></p>
       <div id="agentsSunarpTable" aria-live="polite"></div>
     </article>
   </div>

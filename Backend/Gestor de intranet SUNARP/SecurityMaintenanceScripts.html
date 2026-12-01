@@ -69,6 +69,7 @@
     return SUNARPUI.createButton({
       label: label,
       variant: variant,
+      icon: /^(Nuevo|Nueva)\b/.test(String(label || '')) ? 'add' : undefined,
       size: 'sm',
       className: additionalClasses,
       disabled: disabled === true,

@@ -56,6 +56,7 @@
     return SUNARPUI.createButton({
       label: label,
       variant: 'primary',
+      icon: 'add',
       className: additionalClasses,
       onClick: onClick
     });
@@ -213,8 +214,10 @@
     panel.replaceChildren();
 
     const heading = geoElement('div', 'maintenance-section-heading');
-    heading.appendChild(geoElement('h2', '', geoTabs.find(item => item.id === geoState.activeTab).label));
-    heading.appendChild(geoElement('p', '', 'Administra el catálogo compartido y conserva sus relaciones jerárquicas.'));
+    const headingCopy = geoElement('div', 'maintenance-section-copy');
+    headingCopy.appendChild(geoElement('h2', '', geoTabs.find(item => item.id === geoState.activeTab).label));
+    headingCopy.appendChild(geoElement('p', '', 'Administra el catálogo compartido y conserva sus relaciones jerárquicas.'));
+    heading.appendChild(headingCopy);
 
     const capabilities = geoState.data.capabilities || {};
     if (capabilities.canCreate) {

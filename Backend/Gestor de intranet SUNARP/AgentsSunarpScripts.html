@@ -152,7 +152,6 @@
           ].filter(Boolean).join(' / '),
           render: (_value, record) => renderUbigeoCell(record)
         },
-        { key: 'direccion', label: 'Dirección', searchable: true },
         {
           key: 'active', label: 'Estado', searchable: false, align: 'center',
           render: (_value, record) => statusCell(record)
@@ -160,7 +159,7 @@
       ],
       rowActions: actions,
       search: true,
-      searchPlaceholder: 'Buscar por agente, sede, departamento, provincia, distrito o dirección...',
+      searchPlaceholder: 'Buscar por agente, sede, departamento, provincia o distrito...',
       pageSize: 10,
       pageSizeOptions: [10, 25, 50]
     };
@@ -386,7 +385,7 @@
     SUNARPUI.setPageActions([
       {
         label: 'Nuevo agente',
-        icon: 'person_add',
+        icon: 'add',
         variant: 'primary',
         onClick: () => openForm(null)
       }

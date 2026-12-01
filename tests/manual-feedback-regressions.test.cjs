@@ -78,3 +78,79 @@ test('Ubicación de Agentes presenta departamento, provincia y distrito sin tít
   assert.doesNotMatch(agents, /\['Distrito',\s*record\.distrito\]/);
   assert.doesNotMatch(view, /agents-sunarp-ubigeo-line/);
 });
+
+
+test('las vistas usan exclusivamente la cabecera del shell y no repiten título o descripción', () => {
+  const maintenanceView = read(gestor, 'ViewMantenimientos.html');
+  const directoryView = read(gestor, 'ViewDirectorios.html');
+  const agentsView = read(gestor, 'ViewAgentesSunarp.html');
+
+  const securityStart = maintenanceView.indexOf('<section data-app-view="seguridad"');
+  const securityView = maintenanceView.slice(securityStart);
+  assert.doesNotMatch(securityView, /maintenance-section-heading|<h2>|<p>/);
+
+  assert.doesNotMatch(directoryView, /directory-page-heading|<h2>|<header/);
+  assert.doesNotMatch(agentsView, /directory-page-heading|<h2>|<header/);
+});
+
+test('los filtros y el aviso de ámbito están dentro de la misma tarjeta que la tabla', () => {
+  const directoryView = read(gestor, 'ViewDirectorios.html');
+  const agentsView = read(gestor, 'ViewAgentesSunarp.html');
+
+  const directoryCardStart = directoryView.indexOf('<article class="sunarp-card">');
+  const directoryCardEnd = directoryView.indexOf('</article>', directoryCardStart);
+  const directoryCard = directoryView.slice(directoryCardStart, directoryCardEnd);
+  assert.ok(directoryCard.indexOf('sunarp-filter-bar') >= 0);
+  assert.ok(directoryCard.indexOf('directorySedeFilter') >= 0);
+  assert.ok(directoryCard.indexOf('directoryHierarchyFilters') >= 0);
+  assert.ok(directoryCard.indexOf('directoryCargoFilter') >= 0);
+  assert.ok(directoryCard.indexOf('directoryTableContainer') >= 0);
+
+  const agentsCardStart = agentsView.indexOf('<article class="sunarp-card">');
+  const agentsCardEnd = agentsView.indexOf('</article>', agentsCardStart);
+  const agentsCard = agentsView.slice(agentsCardStart, agentsCardEnd);
+  assert.ok(agentsCard.indexOf('sunarp-filter-bar') >= 0);
+  assert.ok(agentsCard.indexOf('agentsSunarpSedeFilter') >= 0);
+  assert.ok(agentsCard.indexOf('agentsSunarpScopeNotice') >= 0);
+  assert.ok(agentsCard.indexOf('agentsSunarpTable') >= 0);
+});
+
+test('el encabezado geográfico agrupa el título y la descripción en bloque vertical', () => {
+  const geographic = read(gestor, 'GeographicMaintenanceScripts.html');
+  const start = geographic.indexOf('function geoRenderTab()');
+  const end = geographic.indexOf('function geoField(', start);
+  const render = geographic.slice(start, end);
+  assert.match(render, /const headingCopy = geoElement\('div', 'maintenance-section-copy'\)/);
+  assert.match(render, /headingCopy\.appendChild\(geoElement\('h2'/);
+  assert.match(render, /headingCopy\.appendChild\(geoElement\('p'/);
+  assert.match(render, /heading\.appendChild\(headingCopy\)/);
+});
+
+test('todos los botones Nuevo/Nueva usan el icono semántico add de forma consistente', () => {
+  const geographic = read(gestor, 'GeographicMaintenanceScripts.html');
+  const security = read(gestor, 'SecurityMaintenanceScripts.html');
+  const organization = read(gestor, 'SiteOrganizationMaintenanceScripts.html');
+  const personnel = read(gestor, 'PersonnelTelephoneMaintenanceScripts.html');
+  const directory = read(gestor, 'DirectoryScripts.html');
+  const agents = read(gestor, 'AgentsSunarpScripts.html');
+  const access = read(gestor, 'AccessManagementScripts.html');
+
+  assert.match(geographic, /variant: 'primary',[\s\S]*?icon: 'add'/);
+  assert.match(security, /icon: \/\^\(Nuevo\|Nueva\)\\b\/.test\(String\(label \|\| ''\)\) \? 'add'/);
+  assert.match(organization, /label: 'Nuevo registro',[\s\S]*?icon: 'add'/);
+  assert.match(personnel, /label: 'Nuevo registro',[\s\S]*?icon: 'add'/);
+  assert.match(directory, /label: 'Nuevo servidor',[\s\S]*?icon: 'add'/);
+  assert.match(agents, /label: 'Nuevo agente',[\s\S]*?icon: 'add'/);
+  assert.match(access, /actions\.appendChild\(createButton\(actionLabel, 'primary', action, 'add'\)\)/);
+  assert.doesNotMatch(directory, /icon: 'person_add'/);
+  assert.doesNotMatch(agents, /icon: 'person_add'/);
+});
+
+test('la tabla de Agentes SUNARP no muestra ni busca la columna Dirección', () => {
+  const agents = read(gestor, 'AgentsSunarpScripts.html');
+  const tableStart = agents.indexOf('function renderTable()');
+  const tableEnd = agents.indexOf('function renderSedes()', tableStart);
+  const render = agents.slice(tableStart, tableEnd);
+  assert.doesNotMatch(render, /key: 'direccion'|label: 'Dirección'/);
+  assert.match(render, /searchPlaceholder: 'Buscar por agente, sede, departamento, provincia o distrito/);
+});
