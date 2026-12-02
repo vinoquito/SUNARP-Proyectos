@@ -281,7 +281,7 @@ function _leerFuentesEventosPersonal_(ss) {
       'fecha_nacimiento',
       'fecha_inicio_servicios',
       'fecha_cese',
-      'foto_url'
+      'image_id'
     ]
   );
 
@@ -484,7 +484,7 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
       obtenerCampoDataServidores_(persona, 'apellidos')
     );
     const imageId = textoDataServidores_(
-      obtenerCampoDataServidores_(datos, 'foto_url')
+      obtenerCampoDataServidores_(datos, 'image_id')
     );
 
     if (!nombres || !apellidos) {
@@ -685,7 +685,7 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
   const muestra = [];
   let fichasConFechaNacimiento = 0;
   let fichasConFechaInicioServicios = 0;
-  let fichasConFotoUrl = 0;
+  let fichasConImageId = 0;
 
   fuentes.asignacionesPorPersona.forEach(personaId => {
     const persona = fuentes.personasPorId.get(personaId);
@@ -704,12 +704,12 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
       personaId
     );
     const fotoUrl = textoDataServidores_(
-      obtenerCampoDataServidores_(datos, 'foto_url')
+      obtenerCampoDataServidores_(datos, 'image_id')
     );
 
     if (fechaNacimiento) fichasConFechaNacimiento++;
     if (fechaInicio) fichasConFechaInicioServicios++;
-    if (fotoUrl) fichasConFotoUrl++;
+    if (fotoUrl) fichasConImageId++;
 
     if (muestra.length < 20) {
       muestra.push({
@@ -730,7 +730,7 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
               .map((valor, indice) => indice < 2 ? String(valor).padStart(2, '0') : String(valor))
               .join('/')
           : '',
-        foto_url: fotoUrl
+        image_id: fotoUrl
       });
     }
   });
@@ -747,7 +747,7 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
     fichasDatosPersonalesRelacionadas: fuentes.datosPersonalesPorId.size,
     personasConFechaNacimiento: fichasConFechaNacimiento,
     personasConFechaInicioServicios: fichasConFechaInicioServicios,
-    personasConFotoUrl: fichasConFotoUrl,
+    personasConImageId: fichasConImageId,
     registrosQueSePublicarianEnCumpleanios: resultados.cumpleanios.length,
     registrosQueSePublicarianEnAniosServicio: resultados.aniosServicio.length,
     muestra
