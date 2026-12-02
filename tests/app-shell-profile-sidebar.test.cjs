@@ -18,6 +18,7 @@ const stylesSource = read(uiRoot, 'UIStyles.html');
 
 function resolveShellConfig(auth, navigation, permissionCodes = []) {
   const sandbox = vm.createContext({
+    INTRANET_CONFIG: { APP_NAME: 'Pruebas del shell' },
     getAuthContext_: () => auth,
     getNavigationItems_: () => navigation,
     _mergeMaintenanceNavigationItems_: items => items,
@@ -28,7 +29,13 @@ function resolveShellConfig(auth, navigation, permissionCodes = []) {
       String(access && access.role && access.role.nombre || '').toUpperCase() === 'ADMINISTRADOR'
     )
   });
-  vm.runInContext(appSource, sandbox, { filename: 'Código.js' });
+  const start = appSource.indexOf('function getAppShellConfig()');
+  const end = appSource.indexOf('function _mergeMaintenanceNavigationItems_', start);
+  if (start < 0 || end <= start) {
+    throw new Error('No se pudo aislar el contrato de configuración del shell.');
+  }
+  const shellFunctionsSource = appSource.slice(start, end);
+  vm.runInContext(shellFunctionsSource, sandbox, { filename: 'Código.js shell contract' });
   return sandbox.getAppShellConfig();
 }
 
