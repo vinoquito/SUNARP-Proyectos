@@ -131,7 +131,7 @@ Cada elemento utiliza estos campos:
 | \`activo\` | Determina si el servicio se muestra. |
 | \`orden\` | Posición del servicio en la presentación. |
 
-El archivo contiene 28 registros de servicios. También se encarga de:
+El archivo contiene 23 registros de servicios. También se encarga de:
 
 - Crear las tarjetas de servicios.
 - Ordenar los servicios por el campo \`orden\`.
