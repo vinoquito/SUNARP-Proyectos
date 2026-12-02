@@ -226,9 +226,52 @@
     min-width: 0;
   }
 
+  .sunarp-topbar-brand {
+    flex: 0 1 auto;
+  }
+
   .sunarp-topbar-brand strong {
+    min-width: 0;
     overflow: hidden;
     font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sunarp-sidebar-toggle-button {
+    display: inline-grid;
+  }
+
+  .sunarp-user-profile {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    max-width: min(42vw, 420px);
+    margin-left: auto;
+    line-height: 1.25;
+    text-align: right;
+  }
+
+  .sunarp-user-name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-ink);
+    font-size: 13px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sunarp-user-role {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-muted);
+    font-size: 11px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -719,6 +762,30 @@
   }
 
   /* ============================================================
+   CONTRACCIÓN DEL MENÚ LATERAL EN ESCRITORIO
+============================================================ */
+
+  @media (min-width: 768px) {
+    .sunarp-sidebar {
+      transition: transform .2s ease, visibility 0s linear;
+    }
+
+    .sunarp-shell.is-sidebar-collapsed .sunarp-sidebar {
+      visibility: hidden;
+      transform: translateX(-100%);
+      transition: transform .2s ease, visibility 0s linear .2s;
+    }
+
+    .sunarp-main {
+      transition: margin-left .2s ease;
+    }
+
+    .sunarp-shell.is-sidebar-collapsed .sunarp-main {
+      margin-left: 0;
+    }
+  }
+
+  /* ============================================================
    TABLET
 ============================================================ */
 
@@ -778,15 +845,45 @@
 
     .sunarp-topbar {
       left: 0;
-      padding: 0 14px;
+      gap: 8px;
+      padding: 0 10px;
     }
 
     .sunarp-mobile-menu-button {
       display: inline-grid !important;
+      flex: 0 0 36px;
+    }
+
+    .sunarp-sidebar-toggle-button {
+      display: none !important;
+    }
+
+    .sunarp-topbar-brand {
+      flex: 1 1 auto;
+      gap: 6px;
     }
 
     .sunarp-topbar-brand strong {
       font-size: 13px;
+    }
+
+    .sunarp-brand-mark {
+      flex-basis: 28px;
+      width: 28px;
+      height: 28px;
+    }
+
+    .sunarp-user-profile {
+      flex: 0 1 38%;
+      max-width: 38%;
+    }
+
+    .sunarp-user-name {
+      font-size: 11px;
+    }
+
+    .sunarp-user-role {
+      font-size: 10px;
     }
 
     .sunarp-main {

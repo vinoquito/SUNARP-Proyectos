@@ -79,15 +79,82 @@ function getAppShellConfig() {
     allowedItems.map(item => String(item.id).toUpperCase())
   );
 
-  const navigation = allowedItems.filter(item =>
+  const visibleItems = allowedItems.filter(item =>
     !item.parentId ||
     allowedIds.has(String(item.parentId).toUpperCase())
   );
+  const user = {
+    name: String(auth && auth.name || '').trim(),
+    roleName: _getShellDefaultRoleName_(auth)
+  };
+  const navigation = visibleItems.map(item => Object.assign({}, item, {
+    roleName: _getShellRoleNameForNavigationItem_(auth, item, user.roleName)
+  }));
 
   return {
     appName: INTRANET_CONFIG.APP_NAME,
+    user,
     navigation
   };
+}
+
+/**
+ * El rol visible es el que Core ya resolvió para el módulo de la ruta.
+ * No convierte permisos ni ámbitos en roles ni elige arbitrariamente entre módulos.
+ */
+function _getShellDefaultRoleName_(auth) {
+  const accesses = auth && Array.isArray(auth.moduleAccess)
+    ? auth.moduleAccess
+    : [];
+  const names = Array.from(new Set(accesses
+    .map(access => String(access && access.role && access.role.nombre || '').trim())
+    .filter(Boolean)));
+
+  if (names.length === 1) return names[0];
+  if (names.length > 1) return 'Varios roles';
+  return 'Sin rol asignado';
+}
+
+function _getShellRoleNameForNavigationItem_(auth, item, fallbackRoleName) {
+  const accesses = auth && Array.isArray(auth.moduleAccess)
+    ? auth.moduleAccess
+    : [];
+  const route = String(item && item.route || '').trim().toLowerCase();
+  const permissionCode = String(item && item.permissionCode || '')
+    .trim()
+    .toUpperCase();
+  let matches = [];
+
+  if (route === 'accesos' || route === 'seguridad') {
+    matches = accesses.filter(access =>
+      String(access && access.module && access.module.codigo || '')
+        .trim().toUpperCase() === 'ACCESOS'
+    );
+
+    // El acceso de solo auditoría puede mostrar el rol de AUDITORIA,
+    // nunca un rol tomado de otro módulo sin relación con la ruta.
+    if (!matches.length && route === 'accesos') {
+      matches = accesses.filter(access =>
+        (access.permissionCodes || []).some(code =>
+          String(code || '').trim().toUpperCase() === 'AUDITORIA_VER'
+        )
+      );
+    }
+  } else if (permissionCode) {
+    matches = accesses.filter(access =>
+      (access.permissionCodes || []).some(code =>
+        String(code || '').trim().toUpperCase() === permissionCode
+      )
+    );
+  }
+
+  const roleNames = Array.from(new Set(matches
+    .map(access => String(access && access.role && access.role.nombre || '').trim())
+    .filter(Boolean)));
+
+  return roleNames.length === 1
+    ? roleNames[0]
+    : String(fallbackRoleName || 'Sin rol asignado');
 }
 
 /**

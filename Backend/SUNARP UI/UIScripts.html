@@ -5,7 +5,11 @@
   const state = {
     navigation: [],
     currentRoute: null,
-    previousFocus: null
+    previousFocus: null,
+    user: {
+      name: '',
+      roleName: 'Sin rol asignado'
+    }
   };
 
   const $ = (selector, root = document) =>
@@ -13,6 +17,99 @@
 
   const $$ = (selector, root = document) =>
     Array.from(root.querySelectorAll(selector));
+
+  // ============================================================
+  // PERFIL DE SESIÓN Y VISIBILIDAD DEL SIDEBAR
+  // ============================================================
+
+  const SIDEBAR_PREFERENCE_KEY = 'sunarp.ui.sidebar.collapsed.v1';
+
+  function renderUserProfile(user) {
+    state.user = {
+      name: String(user && user.name || '').trim(),
+      roleName: String(user && user.roleName || 'Sin rol asignado').trim()
+        || 'Sin rol asignado'
+    };
+
+    const profile = $('#sunarpUserProfile');
+    const name = $('#sunarpUserName');
+    const role = $('#sunarpUserRole');
+
+    if (name) {
+      name.textContent = state.user.name;
+      name.title = state.user.name;
+    }
+    if (role) role.textContent = state.user.roleName;
+    if (profile) profile.hidden = !state.user.name;
+  }
+
+  function isDesktopSidebarViewport() {
+    if (typeof window.matchMedia === 'function') {
+      return window.matchMedia('(min-width: 768px)').matches;
+    }
+
+    return Number(window.innerWidth || 1024) >= 768;
+  }
+
+  function readSidebarCollapsedPreference() {
+    try {
+      return Boolean(
+        window.localStorage &&
+        window.localStorage.getItem(SIDEBAR_PREFERENCE_KEY) === 'true'
+      );
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function syncSidebarAccessibility() {
+    const shell = $('#sunarpShell');
+    const sidebar = $('#sunarpSidebar');
+    if (!shell || !sidebar) return;
+
+    const collapsedOnDesktop =
+      isDesktopSidebarViewport() &&
+      shell.classList.contains('is-sidebar-collapsed');
+
+    sidebar.setAttribute('aria-hidden', String(collapsedOnDesktop));
+    sidebar.inert = collapsedOnDesktop;
+  }
+
+  function setSidebarCollapsed(collapsed, persist = true) {
+    const shell = $('#sunarpShell');
+    const button = $('#sunarpSidebarToggleButton');
+    if (!shell || !button) return;
+
+    const isCollapsed = collapsed === true;
+    shell.classList.toggle('is-sidebar-collapsed', isCollapsed);
+
+    const label = isCollapsed
+      ? 'Mostrar menú lateral'
+      : 'Ocultar menú lateral';
+    button.setAttribute('aria-expanded', String(!isCollapsed));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+
+    const icon = $('#sunarpSidebarToggleIcon');
+    if (icon) icon.textContent = isCollapsed ? 'menu' : 'menu_open';
+
+    syncSidebarAccessibility();
+
+    if (persist) {
+      try {
+        if (window.localStorage) {
+          window.localStorage.setItem(
+            SIDEBAR_PREFERENCE_KEY,
+            String(isCollapsed)
+          );
+        }
+      } catch (error) {
+        // El control sigue funcionando durante la sesión aunque el navegador
+        // no permita persistir preferencias locales.
+      }
+    }
+  }
+
 
   // ============================================================
   // CONTROL DEL LOADER GLOBAL
@@ -486,6 +583,13 @@
     if (!item) return;
 
     state.currentRoute = item.route;
+
+    const role = $('#sunarpUserRole');
+    if (role) {
+      role.textContent = String(
+        item.roleName || state.user.roleName || 'Sin rol asignado'
+      );
+    }
 
     clearPageActions();
 
@@ -1538,9 +1642,23 @@
 
   function initialize() {
     const menuButton = $('#sunarpMobileMenuButton');
+    const sidebarToggleButton = $('#sunarpSidebarToggleButton');
     const overlay = $('#sunarpSidebarOverlay');
     const navigation = $('#sunarpNavigation');
     const modalLayer = $('#sunarpModalLayer');
+
+    setSidebarCollapsed(readSidebarCollapsedPreference(), false);
+    window.addEventListener('resize', syncSidebarAccessibility);
+
+    if (sidebarToggleButton) {
+      sidebarToggleButton.addEventListener('click', () => {
+        const shell = $('#sunarpShell');
+        const collapsed = Boolean(
+          shell && shell.classList.contains('is-sidebar-collapsed')
+        );
+        setSidebarCollapsed(!collapsed);
+      });
+    }
 
     if (menuButton) {
       menuButton.addEventListener('click', () => {
@@ -1601,6 +1719,8 @@
           state.navigation = Array.isArray(config.navigation)
             ? config.navigation
             : [];
+
+          renderUserProfile(config && config.user);
 
           $('#sunarpBrandName').textContent =
             config.appName || 'SUNARP';
