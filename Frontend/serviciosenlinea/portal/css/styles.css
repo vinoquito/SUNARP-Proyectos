@@ -2765,3 +2765,159 @@ body.modal-identidad-abierta {
     }
 }
 
+/* =========================================================
+   REGLAS COMPLEMENTARIAS DEL CSS DE REFERENCIA
+   Se agregan solo selectores y propiedades que faltaban.
+   Los valores existentes en esta hoja se conservan.
+   ========================================================= */
+@media (max-width: 767.98px) {
+
+    .simplifica-card span {
+        height: auto;
+        min-height: 64px;
+        padding: 9px 12px;
+        font-size: 18px;
+        line-height: 1.3;
+    }
+
+    .id-peru-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: flex-start;
+    }
+
+    .id-peru-card-logo {
+        display: block;
+        width: 100%;
+        max-width: 300px;
+        margin: 0 auto 10px;
+        object-fit: contain;
+    }
+
+    .servicio-gratuito {
+        min-height: 220px;
+        padding: 12px 8px;
+    }
+
+    .servicio-gratuito img {
+        width: 150px;
+        max-width: 100%;
+        height: 130px;
+        object-fit: contain;
+    }
+
+    .servicio-gratuito span {
+        width: 100%;
+        height: auto;
+        min-height: 52px;
+        padding: 8px 5px;
+        font-size: 16px;
+        line-height: 1.3;
+    }
+
+    .modal-identidad__bloque--descarga {
+        min-height: auto;
+    }
+
+    .modal-identidad__bloque--descarga .modal-identidad__bloque-titulo {
+        line-height: 1.3;
+    }
+
+    .modal-identidad__bloque--descarga .modal-identidad__bloque-texto {
+        line-height: 1.35;
+    }
+
+    .modal-identidad__tiendas {
+        display: flex;
+        flex: 0 1 auto;
+        justify-content: center;
+        align-items: center;
+        width: 100%;
+        max-width: 340px;
+    }
+
+    .modal-identidad__tienda {
+        display: flex;
+        flex: 1 1 0;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        height: 46px;
+        border-radius: 7px;
+    }
+
+    .modal-identidad__tienda img {
+        display: block;
+        width: 100%;
+        object-fit: contain;
+    }
+
+    .id-peru-titulo {
+        margin-bottom: 24px;
+        font-size: 2rem;
+        line-height: 1.2;
+        text-align: left;
+    }
+
+    .id-peru-card-descripcion {
+        width: 100%;
+        flex: 1;
+        margin: 0 0 14px;
+        padding: 0 5px;
+        text-align: center;
+        font-size: 18px;
+        line-height: 1.4;
+    }
+
+    .id-peru-card-acceso {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        margin-top: auto;
+        font-size: 17px;
+        line-height: 1.35;
+        font-weight: 700;
+    }
+
+    .id-peru-card-flecha {
+        flex: 0 0 29px;
+        width: 29px;
+        height: 29px;
+        font-size: 19px;
+    }
+
+    .modal-identidad__bloque--descarga .modal-identidad__bloque-contenido {
+        flex: 0 1 auto;
+        width: 100%;
+    }
+
+    .modal-identidad__pie {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 13px;
+        min-height: auto;
+    }
+
+    .modal-identidad__tutorial a {
+        gap: 10px;
+    }
+
+    .modal-identidad__tutorial p {
+        line-height: 1.25;
+    }
+
+    .modal-identidad__continuar {
+        height: 54px;
+        margin-top: 17px;
+        padding: 8px 12px;
+        gap: 12px;
+        font-size: 23px;
+    }
+
+    .modal-identidad__continuar-flecha {
+        font-size: 32px;
+    }
+}
+
