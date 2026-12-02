@@ -5,14 +5,14 @@
 
 (function () {
     const URL_FORMULARIO =
-        "https://servicios2-desa.sunarp.gob.pe/formulario-unico-ui/register";
+        "https://accesodirecto.sunarp.gob.pe/formulario-unico/register";
 
     const destinos = {
-        conoce: "https://servicios2-desa.sunarp.gob.pe/conoce-aqui",
-        bgr: "https://servicios2-desa.sunarp.gob.pe/visor-bgr",
-        tive: "https://servicios2-desa.sunarp.gob.pe/tivative",
-        propiedad: "https://servicios2-desa.sunarp.gob.pe/consulta-propiedad",
-        vehiculos: "http://servicios2-desa.sunarp.gob.pe/vehiculo-nombre"
+        conoce: "https://conoce-aqui.sunarp.gob.pe",
+        bgr: "https://visor-bgr.sunarp.gob.pe",
+        tive: "https://tivative.sunarp.gob.pe",
+        propiedad: "https://consultadepropiedad.sunarp.gob.pe",
+        vehiculos: "https://vehiculosaminombre.sunarp.gob.pe"
     };
 
     let modal;
