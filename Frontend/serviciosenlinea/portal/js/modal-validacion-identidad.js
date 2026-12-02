@@ -113,7 +113,7 @@ function cerrarModal(restaurarFoco = true) {
 
                     <div class="modal-identidad__cuerpo">
 
-                        <!-- Presentación: imagen junto al título, descripción y registro -->
+                        <!-- Presentación: tutorial, título, pasos y bloques informativos -->
                         <div class="modal-identidad__presentacion">
 
                             <img
@@ -122,23 +122,37 @@ function cerrarModal(restaurarFoco = true) {
                                 alt=""
                                 aria-hidden="true">
 
-                            <!-- Fila 1: título -->
+                            <!-- Tutorial de uso: ahora al inicio de la presentación -->
+                            <div class="modal-identidad__tutorial">
+                                <a
+                                    href="https://youtu.be/wgqR34Bv_d0"
+                                    target="_blank"
+                                    rel="noopener noreferrer">
+
+                                    <img
+                                        src="img/ventana-emergente/icono-reproducir-video.png"
+                                        alt=""
+                                        aria-hidden="true">
+
+                                    <p><strong>Ver el tutorial</strong> de uso del ID Perú</p>
+                                </a>
+                            </div>
+
+                            <!-- Título -->
                             <h2 class="modal-identidad__titulo"
                                 id="modal-identidad-titulo">
-                                <span>Antes de</span>
-                                <span>continuar</span>
+                                Antes de continuar
                             </h2>
 
-                            <!-- Fila 2: descripción -->
-                            <p class="modal-identidad__texto"
+                            <!-- Instrucciones para validar la identidad -->
+                            <ol class="modal-identidad__pasos"
                                 id="modal-identidad-descripcion">
-                                A partir de <strong class="modal-identidad__id-peru">17 de noviembre</strong> para acceder a los servicios gratuitos de Sunarp,
-                                debes crear tu cuenta y validar tu identidad
-                                utilizando la aplicación
-                                <strong class="modal-identidad__id-peru">ID Perú</strong>.
-                            </p>
+                                <li>Descarga e instala la aplicación ID Perú de RENIEC en tu celular.</li>
+                                <li>Si realizas el proceso desde una computadora, utiliza tu celular para validar tu identidad mediante la aplicación ID Perú.</li>
+                                <li>Valida el código QR del ID Perú, utilizando la app de ID Perú.</li>
+                            </ol>
 
-                            <!-- Fila 3: ciudadanos extranjeros -->
+                            <!-- Bloque de ciudadanos extranjeros -->
                             <div class="modal-identidad__bloque modal-identidad__bloque--extranjero">
 
                                 <img
@@ -161,7 +175,7 @@ function cerrarModal(restaurarFoco = true) {
 
                             </div>
 
-                            <!-- Fila 4: registro -->
+                            <!-- Bloque de registro -->
                             <div class="modal-identidad__bloque modal-identidad__bloque--registro">
                                 <img
                                     class="modal-identidad__icono modal-identidad__icono--registro"
@@ -205,12 +219,8 @@ function cerrarModal(restaurarFoco = true) {
 
                             <div>
                                 <div class="modal-identidad__validacion-titulo">
-                                    <p>La validación se realiza una sola vez</p>
+                                        <p>La validación se realiza una sola vez</p>
                                 </div>
-
-                                <p class="modal-identidad__validacion-subtitulo">
-                                    para acceder a estos cinco servicios
-                                </p>
                             </div>
                         </div>
 
@@ -303,28 +313,6 @@ function cerrarModal(restaurarFoco = true) {
                         <!-- Tutorial y mensaje informativo -->
                         <div class="modal-identidad__pie">
 
-                            <!-- Tutorial -->
-                            <div class="modal-identidad__tutorial">
-
-                                <a
-                                    href="https://youtu.be/wgqR34Bv_d0"
-                                    target="_blank"
-                                    rel="noopener noreferrer">
-
-                                    <img
-                                        src="img/ventana-emergente/icono-reproducir-video.png"
-                                        alt=""
-                                        aria-hidden="true">
-
-                                    <p>
-                                        <strong>Ver el tutorial</strong><br>
-                                        de uso del ID Perú
-                                    </p>
-
-                                </a>
-
-                            </div>
-
                             <!-- Mensaje informativo -->
                             <div class="modal-identidad__mensaje">
 
@@ -333,9 +321,7 @@ function cerrarModal(restaurarFoco = true) {
                                     aria-hidden="true">i</span>
 
                                 <p>
-                                    Si ya creaste tu cuenta y validaste tu identidad según corresponda.
-                                    <br>
-                                    Selecciona <strong>Continuar</strong> para ingresar.
+                                    Si ya validaste tu identidad, selecciona <strong>continuar</strong> para ingresar.
                                 </p>
 
                             </div>
