@@ -2508,3 +2508,196 @@ body.modal-identidad-abierta {
     }
 }
 
+/* Correcciones de fidelidad respecto a la referencia visual del modal */
+
+/* El título ocupa más ancho y comienza antes que la lista numerada. */
+.modal-identidad__titulo {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    margin: 16px 26px 0 -170px;
+    color: var(--color-oscuro);
+    font-size: clamp(30px, 3.4vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.modal-identidad__titulo span {
+    display: inline;
+}
+
+.modal-identidad__titulo span:last-child {
+    color: var(--color-turquesa);
+}
+
+/* La lista conserva una columna propia, más a la derecha que el título. */
+.modal-identidad__pasos {
+    margin: 0 26px 0 -80px;
+    color: #666;
+    font-size: 13px;
+    line-height: 1.35;
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+.modal-identidad__pasos li {
+    text-align: justify;
+    text-justify: inter-word;
+}
+
+/* El borde verde rodea solamente el texto; el círculo queda superpuesto. */
+.modal-identidad__validacion {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 66px;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin: 26px auto 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+}
+
+.modal-identidad__icono--validacion {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 66px;
+    width: 66px;
+    height: 66px;
+    margin: 0 -16px 0 0;
+}
+
+.modal-identidad__validacion-titulo {
+    position: relative;
+    z-index: 1;
+    margin-left: -16px;
+    padding: 8px 20px 8px 28px;
+    border: 2px solid #84bc46;
+    border-radius: 0 999px 999px 0;
+    background: #fff;
+}
+
+.modal-identidad__validacion-titulo p {
+    color: #84bc46;
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+}
+
+/* El icono informativo mantiene la proporción moderada de la referencia. */
+.modal-identidad__mensaje-icono {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    font-size: 29px;
+}
+
+/* Ajustes de proporción para tablet. */
+@media (max-width: 991.98px) {
+    .modal-identidad__titulo {
+        margin: 12px 22px 0 -120px;
+        font-size: clamp(25px, 4vw, 32px);
+        text-align: right;
+    }
+
+    .modal-identidad__pasos {
+        margin-right: 22px;
+        margin-left: -60px;
+        font-size: 15px;
+        line-height: 1.3;
+        text-align: justify;
+    }
+
+    .modal-identidad__validacion {
+        min-height: 54px;
+    }
+
+    .modal-identidad__icono--validacion {
+        flex-basis: 54px;
+        width: 54px;
+        height: 54px;
+        margin-right: -14px;
+    }
+
+    .modal-identidad__validacion-titulo {
+        margin-left: -14px;
+        padding: 7px 16px 7px 24px;
+    }
+
+    .modal-identidad__validacion-titulo p {
+        font-size: 20px;
+    }
+
+    .modal-identidad__mensaje-icono {
+        flex-basis: 42px;
+        width: 42px;
+        height: 42px;
+    }
+}
+
+/* En móvil se conserva el título centrado y se evita el desbordamiento. */
+@media (max-width: 767.98px) {
+    .modal-identidad__titulo {
+        grid-column: 1;
+        grid-row: 3;
+        margin: 0 10px;
+        font-size: clamp(20px, 5.4vw, 26px);
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .modal-identidad__pasos {
+        grid-column: 1;
+        grid-row: 4;
+        margin: 0 15px;
+        font-size: 13px;
+        line-height: 1.35;
+        text-align: justify;
+    }
+
+    .modal-identidad__pasos li {
+        text-align: justify;
+        text-justify: inter-word;
+    }
+
+    .modal-identidad__validacion {
+        width: fit-content;
+        max-width: 100%;
+        min-height: 0;
+        justify-content: flex-start;
+        margin: 18px auto 16px;
+    }
+
+    .modal-identidad__icono--validacion {
+        flex-basis: 40px;
+        width: 40px;
+        height: 40px;
+        margin-right: -10px;
+    }
+
+    .modal-identidad__validacion-titulo {
+        margin-left: -10px;
+        padding: 6px 10px 6px 17px;
+    }
+
+    .modal-identidad__validacion-titulo p {
+        font-size: clamp(14px, 3.8vw, 17px);
+        line-height: 1.15;
+        white-space: normal;
+    }
+
+    .modal-identidad__mensaje-icono {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
+        font-size: 26px;
+    }
+}
+
