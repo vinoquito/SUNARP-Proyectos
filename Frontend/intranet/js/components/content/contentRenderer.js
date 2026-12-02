@@ -11,6 +11,7 @@ const COMPONENT_MAP = {
     'list-decimal': 'data-list',
     slider: 'app-slider',
     'card-grid': 'card-grid',
+    'card-persona': 'card-persona',
     'card-grid-compact': 'card-grid-compact',
     'card-vertical-desc': 'card-vertical-desc',
     'card-vertical-simple': 'card-vertical-simple',
