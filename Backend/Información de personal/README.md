@@ -1,0 +1,26 @@
+# Información de personal
+
+Proyecto independiente de Google Apps Script vinculado a la hoja de cálculo que actualmente se denomina **Directorios telefónicos**.
+
+## Ubicación en el repositorio
+
+`Backend/Información de personal/`
+
+## Rama de trabajo
+
+`feat/backend-informacion-personal`
+
+## Incorporación del código
+
+El código de este proyecto debe descargarse desde su propio Script ID mediante `clasp clone`. No se deben copiar los archivos `DirectoryService.js` ni `DirectoryScripts.html` del proyecto Gestor de intranet SUNARP: pertenecen a otro proyecto Apps Script y tienen dependencias propias.
+
+Una vez incorporado el proyecto, esta carpeta contendrá su `.clasp.json`, `appsscript.json` y los archivos de código originales.
+
+## Alcance de trabajo previsto
+
+Preparar la publicación de datos para las páginas de cumpleaños y años de servicio del frontend de la intranet, manteniendo la hoja de personal como fuente original y generando las dos hojas de publicación acordadas:
+
+- `data cumpleaños`
+- `data años servicio`
+
+Las modificaciones se desarrollarán en la rama `feat/backend-informacion-personal`.
