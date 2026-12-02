@@ -745,7 +745,7 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
     filasPersonasLeidas: fuentes.personasPorId.size,
     personasConAsignacionActiva: fuentes.asignacionesPorPersona.size,
     fichasDatosPersonalesRelacionadas: fuentes.datosPersonalesPorId.size,
-    personasConFechaNacimiento,
+    personasConFechaNacimiento: fichasConFechaNacimiento,
     personasConFechaInicioServicios: fichasConFechaInicioServicios,
     personasConFotoUrl: fichasConFotoUrl,
     registrosQueSePublicarianEnCumpleanios: resultados.cumpleanios.length,
