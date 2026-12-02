@@ -129,10 +129,9 @@ function cerrarModal(restaurarFoco = true) {
                                     target="_blank"
                                     rel="noopener noreferrer">
 
-                                    <img
-                                        src="img/ventana-emergente/icono-reproducir-video.png"
-                                        alt=""
-                                        aria-hidden="true">
+                                    <span
+                                        class="modal-identidad__tutorial-play"
+                                        aria-hidden="true"></span>
 
                                     <p><strong>Ver el tutorial</strong> de uso del ID Perú</p>
                                 </a>
