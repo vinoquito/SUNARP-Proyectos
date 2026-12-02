@@ -554,6 +554,11 @@ app.component(
 );
 
 app.component(
+    'card-persona',
+    CardPersona
+);
+
+app.component(
     'card-grid',
     CardGrid
 );
