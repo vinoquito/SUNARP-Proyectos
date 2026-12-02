@@ -9,22 +9,13 @@ const serviciosGratuitos = [
         orden: 1
     },
     {
-        nombre: "VEHÍCULOS A MI NOMBRE",
-        url: "https://vehiculosaminombre.sunarp.gob.pe/",
-        imagen: "img/servicios-gratuitos/servicio-vehiculos-a-mi-nombre.png",
-        alt: "Vehículos a mi Nombre",
-        externo: false,
-        activo: true,
-        orden: 2
-    },
-    {
         nombre: "SEGUIMIENTO TRANSPARENTE DE EXPEDIENTES",
         url: "https://mire-ya.sunarp.gob.pe/",
         imagen: "img/servicios-gratuitos/servicio-mire-ya.png",
         alt: "Mire Ya",
         externo: true,
         activo: true,
-        orden: 3
+        orden: 2
     },
     {
         nombre: "SERVICIO DE LECTURA MULTILINGÜE",
@@ -33,7 +24,7 @@ const serviciosGratuitos = [
         alt: "Servicio de Lectura Multilingüe",
         externo: true,
         activo: true,
-        orden: 4
+        orden: 3
     },
     {
         nombre: "ALERTA GARANTÍA MOBILIARIA VEHICULAR",
@@ -42,7 +33,7 @@ const serviciosGratuitos = [
         alt: "Alerta Garantía Mobiliaria Vehicular",
         externo: true,
         activo: true,
-        orden: 5
+        orden: 4
     },
     {
         nombre: "ALERTA CLONACIÓN",
@@ -51,25 +42,7 @@ const serviciosGratuitos = [
         alt: "Alerta Clonación",
         externo: true,
         activo: true,
-        orden: 6
-    },
-    {
-        nombre: "BASE GRÁFICA REGISTRAL",
-        url: "https://visor-bgr.sunarp.gob.pe/",
-        imagen: "img/servicios-gratuitos/servicio-base-grafica-registral.png",
-        alt: "Base Gráfica Registral",
-        externo: true,
-        activo: true,
-        orden: 7
-    },
-    {
-        nombre: "TIVATIVE",
-        url: "https://tivative.sunarp.gob.pe/",
-        imagen: "img/servicios-gratuitos/servicio-tivative.png",
-        alt: "Tivative",
-        externo: true,
-        activo: true,
-        orden: 8
+        orden: 5
     },
     {
         nombre: "TARJETA DE IDENTIFICACIÓN VEHICULAR ELECTRÓNICA",
@@ -78,16 +51,7 @@ const serviciosGratuitos = [
         alt: "Tarjeta de Identificación Vehicular Electrónica",
         externo: false,
         activo: true,
-        orden: 9
-    },
-    {
-        nombre: "CONOCE AQUÍ",
-        url: "https://conoce-aqui.sunarp.gob.pe/",
-        imagen: "img/servicios-gratuitos/servicio-conoce-aqui.png",
-        alt: "Conoce Aquí",
-        externo: true,
-        activo: true,
-        orden: 10
+        orden: 6
     },
     {
         nombre: "ALERTA ROBO",
@@ -96,7 +60,7 @@ const serviciosGratuitos = [
         alt: "Alerta Robo",
         externo: true,
         activo: true,
-        orden: 11
+        orden: 7
     },
     {
         nombre: "SÍGUELO PLUS",
@@ -105,7 +69,7 @@ const serviciosGratuitos = [
         alt: "Síguelo Plus",
         externo: true,
         activo: true,
-        orden: 12
+        orden: 8
     },
     {
         nombre: "ALERTA REGISTRAL",
@@ -114,7 +78,7 @@ const serviciosGratuitos = [
         alt: "Alerta Registral",
         externo: true,
         activo: true,
-        orden: 13
+        orden: 9
     },
     {
         nombre: "CONSULTA VEHICULAR",
@@ -123,16 +87,7 @@ const serviciosGratuitos = [
         alt: "Consulta Vehicular",
         externo: true,
         activo: true,
-        orden: 14
-    },
-    {
-        nombre: "CONSULTA DE PROPIEDAD",
-        url: "https://www2.sunarp.gob.pe/consulta-propiedad",
-        imagen: "img/servicios-gratuitos/servicio-consulta-propiedad.png",
-        alt: "Consulta de Propiedad",
-        externo: true,
-        activo: true,
-        orden: 15
+        orden: 10
     },
     {
         nombre: "CONSULTA DE PUBLICIDAD Y VERIFICACIÓN DE CERTIFICADO CON FIRMA ELECTRÓNICA",
@@ -141,7 +96,7 @@ const serviciosGratuitos = [
         alt: "Consulta de Publicidad y Verificación de Certificado con Firma Electrónica",
         externo: true,
         activo: true,
-        orden: 16
+        orden: 11
     },
     {
         nombre: "DIRECTORIO DE PERSONAS JURÍDICAS",
@@ -150,7 +105,7 @@ const serviciosGratuitos = [
         alt: "Directorio de Personas Jurídicas",
         externo: true,
         activo: true,
-        orden: 17
+        orden: 12
     },
     {
         nombre: "CONSULTA DE VERIFICADORES",
@@ -159,7 +114,7 @@ const serviciosGratuitos = [
         alt: "Consulta de Verificadores",
         externo: false,
         activo: true,
-        orden: 18
+        orden: 13
     },
     {
         nombre: "VERIFICAR LOS DOCUMENTOS GENERADOS POR EL MÓDULO SACS",
@@ -168,7 +123,7 @@ const serviciosGratuitos = [
         alt: "Verificar los documentos generados por el módulo SACS",
         externo: true,
         activo: true,
-        orden: 19
+        orden: 14
     },
     {
         nombre: "SISTEMA INTEGRADO DE PRECEDENTES - SIP SUNARP",
@@ -177,7 +132,7 @@ const serviciosGratuitos = [
         alt: "Sistema Integrado de Precedentes - SIP Sunarp",
         externo: true,
         activo: true,
-        orden: 20
+        orden: 15
     },
     {
         nombre: "SISTEMA INTEGRADO DE NORMATIVA REGISTRAL",
@@ -186,7 +141,7 @@ const serviciosGratuitos = [
         alt: "Sistema Integrado de Normativa Registral",
         externo: true,
         activo: true,
-        orden: 21
+        orden: 16
     },
     {
         nombre: "BIBLIOTECA REGISTRAL DIGITAL",
@@ -195,7 +150,7 @@ const serviciosGratuitos = [
         alt: "Biblioteca Registral Digital",
         externo: true,
         activo: true,
-        orden: 22
+        orden: 17
     },
     {
         nombre: "PLAZOS PREFERENTES",
@@ -204,7 +159,7 @@ const serviciosGratuitos = [
         alt: "Plazos Preferentes",
         externo: true,
         activo: true,
-        orden: 23
+        orden: 18
     },
     {
         nombre: "COMPRAS MENORES O IGUALES A 8 UITS",
@@ -213,7 +168,7 @@ const serviciosGratuitos = [
         alt: "Compras menores o iguales a 8 UITs",
         externo: true,
         activo: true,
-        orden: 24
+        orden: 19
     },
     {
         nombre: "CASILLA ELECTRÓNICA",
@@ -222,7 +177,7 @@ const serviciosGratuitos = [
         alt: "Casilla Electrónica",
         externo: true,
         activo: true,
-        orden: 25
+        orden: 20
     },
     {
         nombre: "MESA DE TRÁMITE VIRTUAL",
@@ -231,7 +186,7 @@ const serviciosGratuitos = [
         alt: "Mesa de Trámite Virtual",
         externo: true,
         activo: true,
-        orden: 26
+        orden: 21
     },
     {
         nombre: "PLATAFORMA DE SERVICIOS INSTITUCIONALES",
@@ -240,7 +195,7 @@ const serviciosGratuitos = [
         alt: "Plataforma de Servicios Institucionales",
         externo: true,
         activo: true,
-        orden: 27
+        orden: 22
     },
     {
         nombre: "CONSULTA REGISTRAL (PARA MUNICIPIOS Y GOBIERNOS REGIONALES)",
@@ -249,7 +204,7 @@ const serviciosGratuitos = [
         alt: "Consulta Registral (Para Municipios y Gobiernos Regionales)",
         externo: false,
         activo: true,
-        orden: 28
+        orden: 23
     },
 ];
 
