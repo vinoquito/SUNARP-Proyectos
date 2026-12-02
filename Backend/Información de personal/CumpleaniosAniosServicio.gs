@@ -544,9 +544,9 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
         );
 
         if (clasificacion) {
-          const aniosServicio = clasificacion.anioEvento - inicioServicios.anio;
+          const cantidadAniosServicio = clasificacion.anioEvento - inicioServicios.anio;
 
-          if (aniosServicio >= 1) {
+          if (cantidadAniosServicio >= 1) {
             aniosServicio.push(_crearRegistroEventoPersonal_({
               personaId,
               page: cfg.PAGE_ANIOS_SERVICIO,
@@ -555,7 +555,7 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
               imageId,
               dia: inicioServicios.dia,
               mes: inicioServicios.mes,
-              aniosServicio,
+              aniosServicio: cantidadAniosServicio,
               clasificacion
             }));
           }
