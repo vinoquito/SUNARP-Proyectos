@@ -86,11 +86,11 @@ test('el shell usa el nombre de la identidad y asigna el rol efectivo de cada m�
   assert.equal(rolesByRoute.inicio, 'Varios roles');
 });
 
-test('Administración de accesos muestra el rol de Auditoría cuando solo existe acceso de consulta de auditoría', () => {
+test('Administración de accesos muestra el rol de ACCESOS cuando el permiso efectivo es AUDITORIA_VER', () => {
   const auth = {
     name: 'Persona de prueba',
     moduleAccess: [{
-      module: { codigo: 'AUDITORIA' },
+      module: { codigo: 'ACCESOS' },
       role: { nombre: 'Consulta' },
       permissionCodes: ['AUDITORIA_VER']
     }]

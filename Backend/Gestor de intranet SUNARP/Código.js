@@ -131,15 +131,6 @@ function _getShellRoleNameForNavigationItem_(auth, item, fallbackRoleName) {
         .trim().toUpperCase() === 'ACCESOS'
     );
 
-    // El acceso de solo auditoría puede mostrar el rol de AUDITORIA,
-    // nunca un rol tomado de otro módulo sin relación con la ruta.
-    if (!matches.length && route === 'accesos') {
-      matches = accesses.filter(access =>
-        (access.permissionCodes || []).some(code =>
-          String(code || '').trim().toUpperCase() === 'AUDITORIA_VER'
-        )
-      );
-    }
   } else if (permissionCode) {
     matches = accesses.filter(access =>
       (access.permissionCodes || []).some(code =>
