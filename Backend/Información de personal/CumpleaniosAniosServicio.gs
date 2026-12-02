@@ -281,7 +281,7 @@ function _leerFuentesEventosPersonal_(ss) {
       'fecha_nacimiento',
       'fecha_inicio_servicios',
       'fecha_cese',
-      'image_id'
+      'foto_url'
     ]
   );
 
@@ -484,7 +484,7 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
       obtenerCampoDataServidores_(persona, 'apellidos')
     );
     const imageId = textoDataServidores_(
-      obtenerCampoDataServidores_(datos, 'image_id')
+      obtenerCampoDataServidores_(datos, 'foto_url')
     );
 
     if (!nombres || !apellidos) {
@@ -658,6 +658,103 @@ function _publicarSalidaEventosPersonal_(ss, nombreHoja, registros, esAnioServic
   }
 
   return filasNuevas;
+}
+
+
+/* ============================================================================
+   PRUEBA DE LECTURA DE FUENTES (NO PUBLICA NI MODIFICA DATOS)
+   ============================================================================ */
+
+/**
+ * Ejecutar manualmente para comprobar que el proyecto puede leer y relacionar
+ * las pestañas fuente. Devuelve y registra una muestra de hasta 20 personas.
+ *
+ * Esta prueba NO escribe en "data cumpleaños" ni en "data años servicio".
+ */
+function probarLecturaFuentesCumpleaniosYAniosServicio() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  if (!ss) {
+    throw new Error('No se encontró el archivo de Google Sheets activo.');
+  }
+
+  const fuentes = _leerFuentesEventosPersonal_(ss);
+  const hoy = _fechaHoyEventosPersonal_();
+  const resultados = _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy);
+
+  const muestra = [];
+  let fichasConFechaNacimiento = 0;
+  let fichasConFechaInicioServicios = 0;
+  let fichasConFotoUrl = 0;
+
+  fuentes.asignacionesPorPersona.forEach(personaId => {
+    const persona = fuentes.personasPorId.get(personaId);
+    const datos = fuentes.datosPersonalesPorId.get(personaId);
+
+    if (!persona || !datos) return;
+
+    const fechaNacimiento = _fechaPartesEventosPersonal_(
+      obtenerCampoDataServidores_(datos, 'fecha_nacimiento'),
+      'fecha_nacimiento',
+      personaId
+    );
+    const fechaInicio = _fechaPartesEventosPersonal_(
+      obtenerCampoDataServidores_(datos, 'fecha_inicio_servicios'),
+      'fecha_inicio_servicios',
+      personaId
+    );
+    const fotoUrl = textoDataServidores_(
+      obtenerCampoDataServidores_(datos, 'foto_url')
+    );
+
+    if (fechaNacimiento) fichasConFechaNacimiento++;
+    if (fechaInicio) fichasConFechaInicioServicios++;
+    if (fotoUrl) fichasConFotoUrl++;
+
+    if (muestra.length < 20) {
+      muestra.push({
+        servidor_id: personaId,
+        nombres: textoDataServidores_(
+          obtenerCampoDataServidores_(persona, 'nombres')
+        ),
+        apellidos: textoDataServidores_(
+          obtenerCampoDataServidores_(persona, 'apellidos')
+        ),
+        fecha_nacimiento: fechaNacimiento
+          ? [fechaNacimiento.dia, fechaNacimiento.mes, fechaNacimiento.anio]
+              .map((valor, indice) => indice < 2 ? String(valor).padStart(2, '0') : String(valor))
+              .join('/')
+          : '',
+        fecha_inicio_servicios: fechaInicio
+          ? [fechaInicio.dia, fechaInicio.mes, fechaInicio.anio]
+              .map((valor, indice) => indice < 2 ? String(valor).padStart(2, '0') : String(valor))
+              .join('/')
+          : '',
+        foto_url: fotoUrl
+      });
+    }
+  });
+
+  const resumen = {
+    prueba: 'LECTURA SOLAMENTE; NO SE MODIFICARON LAS HOJAS DESTINO',
+    fechaProceso: [
+      hoy.anio,
+      String(hoy.mes).padStart(2, '0'),
+      String(hoy.dia).padStart(2, '0')
+    ].join('-'),
+    filasPersonasLeidas: fuentes.personasPorId.size,
+    personasConAsignacionActiva: fuentes.asignacionesPorPersona.size,
+    fichasDatosPersonalesRelacionadas: fuentes.datosPersonalesPorId.size,
+    personasConFechaNacimiento,
+    personasConFechaInicioServicios: fichasConFechaInicioServicios,
+    personasConFotoUrl: fichasConFotoUrl,
+    registrosQueSePublicarianEnCumpleanios: resultados.cumpleanios.length,
+    registrosQueSePublicarianEnAniosServicio: resultados.aniosServicio.length,
+    muestra
+  };
+
+  Logger.log(JSON.stringify(resumen, null, 2));
+  return resumen;
 }
 
 
