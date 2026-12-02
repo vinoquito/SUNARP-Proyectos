@@ -111,6 +111,16 @@ function mapItem(row) {
 
         image: buildImageUrl(row.image_id),
 
+        firstName: row.Nombres ?? row.nombres ?? '',
+
+        lastName: row.Apellidos ?? row.apellidos ?? '',
+
+        day: row.dia ?? row.day ?? '',
+
+        month: row.mes ?? row.month ?? '',
+
+        serviceYears: row.anios_servicio ?? row.serviceYears ?? '',
+
         url: row.url_destination,
 
         target: row.target,
