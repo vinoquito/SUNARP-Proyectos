@@ -2701,3 +2701,67 @@ body.modal-identidad-abierta {
     }
 }
 
+/* Ajuste final: icono de reproducción invertido y separación del texto de validación */
+
+/* Reproducción: círculo blanco con triángulo rojo. */
+.modal-identidad__tutorial-play {
+    display: grid;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    border-radius: 50%;
+    background: #fff;
+}
+
+.modal-identidad__tutorial-play::after {
+    width: 0;
+    height: 0;
+    margin-left: 3px;
+    border-top: 9px solid transparent;
+    border-bottom: 9px solid transparent;
+    border-left: 15px solid #ef3219;
+    content: "";
+}
+
+/* Mayor separación entre el círculo de verificación y el texto. */
+.modal-identidad__validacion-titulo {
+    padding-left: 42px;
+}
+
+@media (max-width: 991.98px) {
+    .modal-identidad__tutorial-play {
+        flex-basis: 34px;
+        width: 34px;
+        height: 34px;
+    }
+
+    .modal-identidad__tutorial-play::after {
+        border-top-width: 7px;
+        border-bottom-width: 7px;
+        border-left-width: 12px;
+    }
+
+    .modal-identidad__validacion-titulo {
+        padding-left: 36px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .modal-identidad__tutorial-play {
+        flex-basis: 32px;
+        width: 32px;
+        height: 32px;
+    }
+
+    .modal-identidad__tutorial-play::after {
+        border-top-width: 6px;
+        border-bottom-width: 6px;
+        border-left-width: 11px;
+    }
+
+    .modal-identidad__validacion-titulo {
+        padding-left: 28px;
+    }
+}
+
