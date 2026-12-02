@@ -149,7 +149,7 @@ function cerrarModal(restaurarFoco = true) {
                                 id="modal-identidad-descripcion">
                                 <li>Descarga e instala la aplicación ID Perú de RENIEC en tu celular.</li>
                                 <li>Si realizas el proceso desde una computadora, utiliza tu celular para validar tu identidad mediante la aplicación ID Perú.</li>
-                                <li>Valida el código QR del ID Perú, utilizando la app de ID Perú.</li>
+                                <li>Valida el código QR del ID Perú, utilizando la APP de ID Perú.</li>
                             </ol>
 
                             <!-- Bloque de ciudadanos extranjeros -->
