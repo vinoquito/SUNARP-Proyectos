@@ -141,7 +141,7 @@ function cerrarModal(restaurarFoco = true) {
                             <!-- Título -->
                             <h2 class="modal-identidad__titulo"
                                 id="modal-identidad-titulo">
-                                Antes de continuar
+                                <span>Antes de</span> <span>continuar</span>
                             </h2>
 
                             <!-- Instrucciones para validar la identidad -->
