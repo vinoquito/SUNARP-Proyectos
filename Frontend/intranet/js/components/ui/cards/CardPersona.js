@@ -124,26 +124,15 @@ const CardPersona = {
         },
 
         getCardStyle() {
-            const common = {
-                paddingTop: this.isTodayGroup ? '5rem' : '4.5rem'
-            };
-
-            if (this.isBirthdayCard) {
-                return {
-                    ...common,
-                    backgroundColor: '#eaf5f5',
-                    backgroundImage: 'linear-gradient(105deg, rgba(226, 245, 245, 0.44) 0%, rgba(226, 245, 245, 0.40) 100%), var(--card-persona-background-image)',
-                    borderColor: '#b9dddd',
-                    borderLeftColor: 'var(--sunarp-turquoise)'
-                };
-            }
+            const backgroundImage = this.isBirthdayCard
+                ? "url('../imagenes/upload/fondos/fondo-cumpleanios.jpg')"
+                : this.isServiceAnniversaryCard
+                    ? "url('../imagenes/upload/fondos/fondo-anios-servicio.jpg')"
+                    : 'var(--card-persona-background-image)';
 
             return {
-                ...common,
-                backgroundColor: '#f5f0e7',
-                backgroundImage: 'linear-gradient(105deg, rgba(247, 239, 224, 0.46) 0%, rgba(247, 239, 224, 0.42) 100%), var(--card-persona-background-image)',
-                borderColor: '#e3d5bd',
-                borderLeftColor: '#c59b55'
+                paddingTop: this.isTodayGroup ? '5rem' : '4.5rem',
+                backgroundImage: `linear-gradient(105deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.40) 100%), ${backgroundImage}`
             };
         },
 
