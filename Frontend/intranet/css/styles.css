@@ -336,8 +336,7 @@ body {
 }
 
 
-/* Estructura del carrusel: nombre y cargo fluyen naturalmente;
-   unidad, sede y enlace forman un pie anclado al final de la tarjeta. */
+/* El enlace ocupa un bloque independiente del contenido de la persona. */
 .app-slider-card-item .card-persona-card{
     box-sizing:border-box;
     height:310px;
@@ -367,25 +366,21 @@ body {
     flex:0 0 auto;
 }
 
-.app-slider-card-item .card-persona-footer{
-    display:flex;
+.app-slider-card-item .card-persona-details{
     flex:0 0 auto;
-    flex-direction:column;
-    align-items:flex-start;
+    min-width:0;
+}
+
+.app-slider-card-item .card-persona-greeting{
+    display:block;
+    flex:0 0 auto;
     margin-top:auto;
     padding-top:.65rem;
+    padding-bottom:.65rem;
 }
 
-.app-slider-card-item .card-persona-footer .card-persona-unit,
-.app-slider-card-item .card-persona-footer .card-persona-location{
-    flex:0 0 auto;
-}
-
-.app-slider-card-item .card-persona-footer .card-persona-greeting-link{
+.app-slider-card-item .card-persona-greeting-link{
     display:inline-block;
-    flex:0 0 auto;
-    margin-top:.65rem;
-    margin-bottom:.35rem;
     line-height:1.4;
 }
 
