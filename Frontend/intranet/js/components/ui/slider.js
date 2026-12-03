@@ -3,7 +3,8 @@ const Slider = {
  data(){return{canScrollPrev:false,canScrollNext:false,resizeObserver:null};},
  computed:{
   slides(){if(!this.items?.length)return[];return this.items[0].items?this.items.flatMap(group=>group.items):this.items;},
-  isCardCarousel(){return Boolean(this.itemComponent);}
+  isCardCarousel(){return Boolean(this.itemComponent);},
+  displayTitle(){const value=String(this.title||'').trim();return value?value.charAt(0).toLocaleUpperCase('es-PE')+value.slice(1):'';}
  },
  watch:{slides:{handler(newVal){
   if(!this.isCardCarousel&&newVal.length)this.$nextTick(()=>{if(window.initFlowbite)window.initFlowbite();});
@@ -44,7 +45,7 @@ const Slider = {
  template:`
  <section v-if="isCardCarousel" class="app-slider-cards">
   <div v-if="title" class="card-persona-heading app-slider-heading">
-   <h2 class="text-xl font-bold text-gray-800">{{ title }}</h2>
+   <h2 class="text-xl font-bold text-gray-800">{{ displayTitle }}</h2>
    <span class="card-persona-count">{{ items.length }} {{ items.length===1?'persona':'personas' }}</span>
   </div>
   <div class="app-slider-cards-container">
@@ -53,8 +54,10 @@ const Slider = {
      <component :is="itemComponent" :items="[item]" :type="itemType" :carousel-item="true"/>
     </div>
    </div>
-   <button v-if="canScrollPrev" type="button" class="app-slider-arrow app-slider-arrow--prev" aria-label="Ver tarjetas anteriores" @click="scrollItems(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-   <button v-if="items.length>1 && canScrollNext" type="button" class="app-slider-arrow app-slider-arrow--next" aria-label="Ver más tarjetas" @click="scrollItems(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+   <div class="app-slider-controls">
+    <button v-if="canScrollPrev" type="button" class="app-slider-arrow app-slider-arrow--prev" aria-label="Ver tarjetas anteriores" @click="scrollItems(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button v-if="items.length>1 && canScrollNext" type="button" class="app-slider-arrow app-slider-arrow--next" aria-label="Ver más tarjetas" @click="scrollItems(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+   </div>
   </div>
  </section>
  <div v-else class="relative w-full" :style="{height:height}" data-carousel="slide">
