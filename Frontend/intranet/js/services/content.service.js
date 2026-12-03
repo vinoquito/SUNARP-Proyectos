@@ -121,6 +121,19 @@ function mapItem(row) {
 
         serviceYears: row.anios_servicio ?? row.serviceYears ?? '',
 
+        eventYear: row.anio_evento ?? row.eventYear ?? '',
+
+        cargo: row.Cargo ?? row.cargo ?? '',
+
+        sede: row.Sede ?? row.sede ?? '',
+
+        organizationalUnit:
+            row['Órgano / Unidad'] ??
+            row['Organo / Unidad'] ??
+            row.organizationalUnit ??
+            row.unidad_organica ??
+            '',
+
         url: row.url_destination,
 
         target: row.target,
