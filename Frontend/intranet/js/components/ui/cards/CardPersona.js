@@ -72,29 +72,32 @@ const CardPersona = {
                 : ' años de servicio');
         },
 
-        getEventDate(item) {
+        getEventWeekday(item) {
             const year = Number(item.eventYear) || new Date().getFullYear();
-
-            return dateService.formatLongDate(
+            const weekday = dateService.getWeekdayName(
                 item.day,
                 item.month,
                 year
             );
+
+            return weekday ? 'El ' + weekday : '';
         },
 
-        getEventIntro(item) {
-            const date = this.getEventDate(item);
-            if (!date) return '';
+        getEventDayMonth(item) {
+            const day = Number(item.day);
+            const month = dateService.getMonthName(item.month);
 
-            return this.hasServiceYears(item)
-                ? date + ' cumple'
-                : date;
+            if (!Number.isInteger(day) || day < 1 || !month) {
+                return '';
+            }
+
+            return day + ' de ' + month;
         },
 
-        getEventDetail(item) {
+        getEventSuffix(item) {
             return this.hasServiceYears(item)
-                ? this.formatServiceYears(item) + ':'
-                : 'cumpleaños:';
+                ? ' cumple ' + this.formatServiceYears(item) + ':'
+                : ' cumpleaños:';
         },
 
         onImageError(event, item) {
@@ -138,60 +141,59 @@ const CardPersona = {
                     class="card-persona-card"
                     :class="{ 'card-persona-card--today': isTodayGroup }"
                 >
-                    <div class="card-persona-photo" aria-hidden="true">
-                        <span>{{ getInitials(item) }}</span>
+                    <p
+                        v-if="getEventWeekday(item) && getEventDayMonth(item)"
+                        class="card-persona-event"
+                    >
+                        {{ getEventWeekday(item) }}
+                        <span class="card-persona-event-date">
+                            {{ getEventDayMonth(item) }}
+                        </span>
+                        <span>{{ getEventSuffix(item) }}</span>
+                    </p>
 
-                        <img
-                            v-if="item.image"
-                            :src="item.image"
-                            :alt="'Fotografía de ' + getFullName(item)"
-                            width="168"
-                            height="168"
-                            loading="lazy"
-                            decoding="async"
-                            @error="onImageError($event, item)"
-                        >
-                    </div>
+                    <div class="card-persona-body">
+                        <div class="card-persona-photo" aria-hidden="true">
+                            <span>{{ getInitials(item) }}</span>
 
-                    <div class="card-persona-content">
-                        <p
-                            v-if="getEventIntro(item)"
-                            class="card-persona-event"
-                        >
-                            {{ getEventIntro(item) }}
-                        </p>
+                            <img
+                                v-if="item.image"
+                                :src="item.image"
+                                :alt="'Fotografía de ' + getFullName(item)"
+                                :width="isTodayGroup ? 168 : 80"
+                                :height="isTodayGroup ? 168 : 80"
+                                loading="lazy"
+                                decoding="async"
+                                @error="onImageError($event, item)"
+                            >
+                        </div>
 
-                        <p
-                            v-if="getEventDetail(item)"
-                            class="card-persona-event-detail"
-                        >
-                            {{ getEventDetail(item) }}
-                        </p>
+                        <div class="card-persona-content">
+                            <h3 class="card-persona-name">
+                                {{ getFullName(item) }}
+                            </h3>
 
-                        <h3 class="card-persona-name">
-                            {{ getFullName(item) }}
-                        </h3>
+                            <p
+                                v-if="item.cargo"
+                                class="card-persona-role"
+                            >
+                                {{ item.cargo }}
+                            </p>
 
-                        <p
-                            v-if="item.cargo"
-                            class="card-persona-role"
-                        >
-                            {{ item.cargo }}
-                        </p>
+                            <p
+                                v-if="item.organizationalUnit"
+                                class="card-persona-unit"
+                            >
+                                {{ item.organizationalUnit }}
+                            </p>
 
-                        <p
-                            v-if="item.organizationalUnit"
-                            class="card-persona-unit"
-                        >
-                            {{ item.organizationalUnit }}
-                        </p>
-
-                        <p
-                            v-if="item.sede"
-                            class="card-persona-location"
-                        >
-                            {{ item.sede }}
-                        </p>
+                            <p
+                                v-if="item.sede"
+                                class="card-persona-location"
+                            >
+                                {{ item.sede }}
+                            </p>
+                        </div>
                     </div>
                 </article>
             </div>
