@@ -12,6 +12,8 @@ const COMPONENT_MAP = {
     slider: 'app-slider',
     'card-grid': 'card-grid',
     'card-persona': 'card-persona',
+    'card-persona-cumpleanios': 'card-persona',
+    'card-persona-anios-servicio': 'card-persona',
     'card-grid-compact': 'card-grid-compact',
     'card-vertical-desc': 'card-vertical-desc',
     'card-vertical-simple': 'card-vertical-simple',
@@ -119,6 +121,7 @@ const ContentRenderer = {
                         :is="getComponent(block.type)"
                         :title="group.title"
                         :items="group.items"
+                        :type="block.type"
                     />
 
                 </template>
@@ -131,6 +134,7 @@ const ContentRenderer = {
                     <component
                         :is="getComponent(block.type)"
                         :items="block.data"
+                        :type="block.type"
                     />
 
                 </section>
