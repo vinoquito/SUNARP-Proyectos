@@ -353,9 +353,8 @@ body {
 }
 
 .app-slider-card-item .card-persona-card .card-persona-content{
-    display:grid;
-    grid-template-rows:minmax(0,1fr) auto;
-    align-content:stretch;
+    display:flex;
+    flex-direction:column;
     align-self:stretch;
     flex:1 1 0;
     min-width:0;
@@ -371,7 +370,7 @@ body {
     display:inline-block;
     justify-self:start;
     align-self:end;
-    margin:0 0 .55rem !important;
+    margin: auto 0 .65rem !important;
     padding:0 0 .15rem;
     line-height:1.4;
 }
