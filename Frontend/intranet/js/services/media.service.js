@@ -5,13 +5,12 @@ function buildImageUrl(id) {
     if (!source) return '';
 
     // Las URL absolutas se respetan sin modificaciones.
-    if (/^(?:https?:)?\\/\\//i.test(source)) {
+    if (/^(?:https?:)?\/\//i.test(source)) {
         return source;
     }
 
-    // Acepta separadores Windows y rutas físicas del servidor,
-    // convirtiéndolas a rutas públicas de la intranet.
-    source = source.replace(/\\\\/g, '/');
+    // Acepta separadores Windows y rutas físicas del servidor.
+    source = source.replace(/\\/g, '/');
 
     const marker = 'intranet/imagenes/';
     const markerIndex = source.toLowerCase().lastIndexOf(marker);
@@ -20,7 +19,6 @@ function buildImageUrl(id) {
         source = source.slice(markerIndex);
     }
 
-    // Ruta pública absoluta.
     if (source.startsWith('/intranet/')) {
         return encodeURI(source);
     }
@@ -37,12 +35,12 @@ function buildImageUrl(id) {
         source = source.slice(2);
     }
 
-    // Ruta relativa completa recomendada en la hoja image_id.
+    // Ruta relativa completa recomendada para image_id.
     if (source.startsWith('imagenes/')) {
         return encodeURI('/intranet/' + source);
     }
 
-    // Variantes relativas para facilitar la migración de rutas existentes.
+    // Variantes relativas que omiten uno o más directorios iniciales.
     if (source.startsWith('upload/')) {
         return encodeURI('/intranet/imagenes/' + source);
     }
@@ -51,9 +49,8 @@ function buildImageUrl(id) {
         return encodeURI('/intranet/imagenes/upload/' + source);
     }
 
-    // Permite registrar solo el nombre de archivo cuando está directamente
-    // dentro de la carpeta general de fotografías personales.
-    if (/^[^/]+\\.(?:avif|gif|jpe?g|png|webp)$/i.test(source)) {
+    // Nombre de archivo simple: se busca en la carpeta general de fotografías.
+    if (/^[^/]+\.(?:avif|gif|jpe?g|png|webp)$/i.test(source)) {
         return encodeURI(
             '/intranet/imagenes/upload/fotografias-personal/' + source
         );
@@ -66,5 +63,5 @@ function buildImageUrl(id) {
     }
 
     // Cualquier otra ruta relativa se interpreta desde la raíz del sitio.
-    return encodeURI('/' + source.replace(/^\\/+/, ''));
+    return encodeURI('/' + source.replace(/^\/+/, ''));
 }
