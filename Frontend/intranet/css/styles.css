@@ -302,3 +302,18 @@ body {
         font-size: 1rem;
     }
 }
+
+
+/* Slider horizontal reutilizable para colecciones de tarjetas. */
+.app-slider-cards{width:100%;min-width:0}
+.app-slider-heading{margin-bottom:1rem}
+.app-slider-cards-container{position:relative;min-width:0}
+.app-slider-cards-track{display:flex;gap:1rem;width:100%;overflow-x:auto;padding:.15rem 0 .85rem;scroll-behavior:smooth;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none}
+.app-slider-cards-track::-webkit-scrollbar{display:none}
+.app-slider-card-item{flex:0 0 min(360px,calc((100% - 2rem)/3));min-width:280px;scroll-snap-align:start}
+.card-persona-grid--carousel{grid-template-columns:minmax(0,1fr);gap:0}
+.app-slider-arrow{position:absolute;z-index:2;top:50%;display:flex;width:2.5rem;height:3.5rem;align-items:center;justify-content:center;transform:translateY(-50%);border:0;border-radius:.25rem;background:rgb(50 60 55 / 72%);color:#fff;font-size:2rem;line-height:1;cursor:pointer;transition:background-color 160ms ease}
+.app-slider-arrow:hover{background:rgb(50 60 55 / 90%)}
+.app-slider-arrow--prev{left:0}
+.app-slider-arrow--next{right:0}
+@media(max-width:760px){.app-slider-card-item{flex-basis:min(340px,82vw);min-width:260px}.app-slider-arrow{width:2rem;height:3rem}}
