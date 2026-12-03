@@ -233,21 +233,21 @@ const CardPersona = {
                                     {{ item.sede }}
                                 </p>
                             </div>
-
-                            <div
-                                v-if="getGmailComposeUrl(item)"
-                                class="card-persona-greeting"
-                            >
-                                <a
-                                    :href="getGmailComposeUrl(item)"
-                                    class="card-persona-greeting-link text-sm font-semibold text-teal-700 underline underline-offset-4 hover:text-teal-900"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    Escríbele un saludo
-                                </a>
-                            </div>
                         </div>
+                    </div>
+
+                    <div
+                        v-if="getGmailComposeUrl(item)"
+                        class="card-persona-greeting"
+                    >
+                        <a
+                            :href="getGmailComposeUrl(item)"
+                            class="card-persona-greeting-link text-sm font-semibold text-teal-700 underline underline-offset-4 hover:text-teal-900"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            Escríbele un saludo
+                        </a>
                     </div>
                 </article>
             </div>
