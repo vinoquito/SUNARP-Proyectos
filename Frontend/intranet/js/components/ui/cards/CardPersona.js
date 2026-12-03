@@ -218,7 +218,7 @@ const CardPersona = {
                                 {{ item.cargo }}
                             </p>
 
-                            <div class="card-persona-footer">
+                            <div class="card-persona-details">
                                 <p
                                     v-if="item.organizationalUnit"
                                     class="card-persona-unit"
@@ -232,9 +232,13 @@ const CardPersona = {
                                 >
                                     {{ item.sede }}
                                 </p>
+                            </div>
 
+                            <div
+                                v-if="getGmailComposeUrl(item)"
+                                class="card-persona-greeting"
+                            >
                                 <a
-                                    v-if="getGmailComposeUrl(item)"
                                     :href="getGmailComposeUrl(item)"
                                     class="card-persona-greeting-link text-sm font-semibold text-teal-700 underline underline-offset-4 hover:text-teal-900"
                                     target="_blank"
