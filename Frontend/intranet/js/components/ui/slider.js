@@ -1,6 +1,6 @@
 const Slider = {
  props:{items:{type:Array,default:()=>[]},height:{type:String,default:'256px'},title:{type:String,default:''},itemComponent:{type:String,default:''},itemType:{type:String,default:''}},
- data(){return{canScrollPrev:false,canScrollNext:false};},
+ data(){return{canScrollPrev:false,canScrollNext:false,resizeObserver:null};},
  computed:{
   slides(){if(!this.items?.length)return[];return this.items[0].items?this.items.flatMap(group=>group.items):this.items;},
   isCardCarousel(){return Boolean(this.itemComponent);}
@@ -9,8 +9,23 @@ const Slider = {
   if(!this.isCardCarousel&&newVal.length)this.$nextTick(()=>{if(window.initFlowbite)window.initFlowbite();});
   if(this.isCardCarousel)this.$nextTick(this.updateScrollControls);
  },immediate:true}},
- mounted(){if(this.isCardCarousel)this.$nextTick(this.updateScrollControls);},
- updated(){if(this.isCardCarousel)this.updateScrollControls();},
+ mounted(){
+  if(this.isCardCarousel){
+   this.$nextTick(()=>{
+    this.updateScrollControls();
+    if(window.ResizeObserver){
+     this.resizeObserver=new ResizeObserver(this.updateScrollControls);
+     if(this.$refs.track)this.resizeObserver.observe(this.$refs.track);
+    }
+   });
+   window.addEventListener('resize',this.updateScrollControls);
+  }
+ },
+ beforeUnmount(){
+  if(this.resizeObserver)this.resizeObserver.disconnect();
+  window.removeEventListener('resize',this.updateScrollControls);
+ },
+ updated(){if(this.isCardCarousel)this.$nextTick(this.updateScrollControls);},
  methods:{
   scrollItems(direction){
    const track=this.$refs.track;if(!track)return;
@@ -20,8 +35,9 @@ const Slider = {
   },
   updateScrollControls(){
    const track=this.$refs.track;if(!track)return;
-   this.canScrollPrev=track.scrollLeft>2;
-   this.canScrollNext=track.scrollLeft+track.clientWidth<track.scrollWidth-2;
+   const hasOverflow=track.scrollWidth>track.clientWidth+2;
+   this.canScrollPrev=hasOverflow&&track.scrollLeft>2;
+   this.canScrollNext=hasOverflow&&track.scrollLeft+track.clientWidth<track.scrollWidth-2;
   },
   onTrackScroll(){this.updateScrollControls();}
  },
@@ -37,8 +53,8 @@ const Slider = {
      <component :is="itemComponent" :items="[item]" :type="itemType" :carousel-item="true"/>
     </div>
    </div>
-   <button v-if="canScrollPrev" type="button" class="app-slider-arrow app-slider-arrow--prev" aria-label="Ver tarjetas anteriores" @click="scrollItems(-1)"><span aria-hidden="true">‹</span></button>
-   <button v-if="canScrollNext" type="button" class="app-slider-arrow app-slider-arrow--next" aria-label="Ver más tarjetas" @click="scrollItems(1)"><span aria-hidden="true">›</span></button>
+   <button v-if="canScrollPrev" type="button" class="app-slider-arrow app-slider-arrow--prev" aria-label="Ver tarjetas anteriores" @click="scrollItems(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+   <button v-if="items.length>1 && canScrollNext" type="button" class="app-slider-arrow app-slider-arrow--next" aria-label="Ver más tarjetas" @click="scrollItems(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
   </div>
  </section>
  <div v-else class="relative w-full" :style="{height:height}" data-carousel="slide">
