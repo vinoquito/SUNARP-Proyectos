@@ -15,7 +15,7 @@ const dateService = Object.freeze({
         return new Intl.DateTimeFormat(locale, {
             month: 'long',
             timeZone: 'UTC'
-        }).format(date);
+        }).format(date).toLocaleLowerCase(locale);
     },
 
     getWeekdayName(day, month, year, locale = 'es-PE') {
@@ -49,7 +49,7 @@ const dateService = Object.freeze({
         return new Intl.DateTimeFormat(locale, {
             weekday: 'long',
             timeZone: 'UTC'
-        }).format(date);
+        }).format(date).toLocaleLowerCase(locale);
     },
 
     formatLongDate(day, month, year, locale = 'es-PE') {
