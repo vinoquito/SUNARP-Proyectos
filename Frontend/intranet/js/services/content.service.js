@@ -115,6 +115,8 @@ function mapItem(row) {
 
         lastName: row.Apellidos ?? row.apellidos ?? '',
 
+        email: row.correo_institucional ?? row.email ?? '',
+
         day: row.dia ?? row.day ?? '',
 
         month: row.mes ?? row.month ?? '',
