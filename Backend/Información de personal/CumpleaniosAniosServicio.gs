@@ -37,7 +37,8 @@ const DATA_EVENTOS_PERSONAL_CONFIG = Object.freeze({
 
   BLOCK: 'content',
   MODE: 'collection',
-  TYPE: 'card-persona',
+  TYPE_CUMPLEANIOS: 'card-persona-cumpleanios',
+  TYPE_ANIOS_SERVICIO: 'card-persona-anios-servicio',
 
   GROUP_HOY: 'hoy',
   GROUP_PROXIMOS: 'próximos',
@@ -51,6 +52,7 @@ const DATA_EVENTOS_PERSONAL_CONFIG = Object.freeze({
   HORA_DISPARADOR: 1,
 
   CABECERAS_NUEVAS_DESTINO: [
+    'correo_institucional',
     'anio_evento',
     'Cargo',
     'Sede',
@@ -73,6 +75,7 @@ const DATA_EVENTOS_PERSONAL_CONFIG = Object.freeze({
     'state',
     'Nombres',
     'Apellidos',
+    'correo_institucional',
     'dia',
     'mes',
     'anio_evento',
@@ -617,7 +620,7 @@ function _crearRegistroEventoPersonal_(datos) {
     icon: '',
     block: cfg.BLOCK,
     mode: cfg.MODE,
-    type: cfg.TYPE,
+    type: datos.type,
     image_name: '',
     image_id: datos.imageId,
     url_destination: '',
@@ -626,6 +629,7 @@ function _crearRegistroEventoPersonal_(datos) {
     state: 'activo',
     Nombres: datos.nombres,
     Apellidos: datos.apellidos,
+    correo_institucional: datos.correoInstitucional,
     dia: datos.dia,
     mes: datos.mes,
     anio_evento: datos.clasificacion.anioEvento,
@@ -714,6 +718,9 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
     const apellidos = textoDataServidores_(
       obtenerCampoDataServidores_(persona, 'apellidos')
     );
+    const correoInstitucional = textoDataServidores_(
+      obtenerCampoDataServidores_(persona, 'correo_institucional')
+    );
     const imageId = textoDataServidores_(
       obtenerCampoDataServidores_(datos, 'image_id')
     );
@@ -748,8 +755,10 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
         cumpleanios.push(_crearRegistroEventoPersonal_({
           personaId,
           page: cfg.PAGE_CUMPLEANIOS,
+          type: cfg.TYPE_CUMPLEANIOS,
           nombres,
           apellidos,
+          correoInstitucional,
           imageId,
           dia: _diaAniversarioEventosPersonal_(
             nacimiento.mes,
@@ -792,8 +801,10 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
             aniosServicio.push(_crearRegistroEventoPersonal_({
               personaId,
               page: cfg.PAGE_ANIOS_SERVICIO,
+              type: cfg.TYPE_ANIOS_SERVICIO,
               nombres,
               apellidos,
+              correoInstitucional,
               imageId,
               dia: _diaAniversarioEventosPersonal_(
                 inicioServicios.mes,
