@@ -50,6 +50,13 @@ const DATA_EVENTOS_PERSONAL_CONFIG = Object.freeze({
   // El disparador diario se programa dentro de esta hora local.
   HORA_DISPARADOR: 1,
 
+  CABECERAS_NUEVAS_DESTINO: [
+    'anio_evento',
+    'Cargo',
+    'Sede',
+    'Órgano / Unidad'
+  ],
+
   CABECERAS_COMUNES_DESTINO: [
     'page',
     'group',
@@ -831,16 +838,53 @@ function _publicarSalidaEventosPersonal_(ss, nombreHoja, registros, esAnioServic
     );
   }
 
-  const ultimaColumna = hoja.getLastColumn();
+  let ultimaColumna = hoja.getLastColumn();
   if (!ultimaColumna) {
     throw new Error(
       'La pestaña "' + nombreHoja + '" debe tener sus encabezados en la primera fila.'
     );
   }
 
-  const cabeceras = hoja.getRange(1, 1, 1, ultimaColumna)
+  let cabeceras = hoja.getRange(1, 1, 1, ultimaColumna)
     .getDisplayValues()[0]
     .map(valor => String(valor || '').trim());
+
+  // Agregar automáticamente los nuevos campos de las tarjetas, sin recrear
+  // columnas antiguas que fueron retiradas deliberadamente.
+  const cabecerasActualesNormalizadas = cabeceras.map(
+    _normalizarCabeceraEventoPersonal_
+  );
+  const nuevasCabeceras = DATA_EVENTOS_PERSONAL_CONFIG.CABECERAS_NUEVAS_DESTINO
+    .filter(cabecera =>
+      !cabecerasActualesNormalizadas.includes(
+        _normalizarCabeceraEventoPersonal_(cabecera)
+      )
+    );
+
+  if (nuevasCabeceras.length) {
+    const columnaInicial = ultimaColumna + 1;
+    const ultimaColumnaNecesaria =
+      columnaInicial + nuevasCabeceras.length - 1;
+
+    if (ultimaColumnaNecesaria > hoja.getMaxColumns()) {
+      hoja.insertColumnsAfter(
+        hoja.getMaxColumns(),
+        ultimaColumnaNecesaria - hoja.getMaxColumns()
+      );
+    }
+
+    hoja.getRange(
+      1,
+      columnaInicial,
+      1,
+      nuevasCabeceras.length
+    ).setValues([nuevasCabeceras]);
+
+    ultimaColumna = hoja.getLastColumn();
+    cabeceras = hoja.getRange(1, 1, 1, ultimaColumna)
+      .getDisplayValues()[0]
+      .map(valor => String(valor || '').trim());
+  }
 
   const cabecerasNormalizadas = cabeceras.map(_normalizarCabeceraEventoPersonal_);
   const duplicadas = cabecerasNormalizadas.filter((valor, indice) =>
