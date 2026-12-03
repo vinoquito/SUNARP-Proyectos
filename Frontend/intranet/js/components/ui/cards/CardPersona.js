@@ -11,6 +11,10 @@ const CardPersona = {
         type: {
             type: String,
             default: 'card-persona'
+        },
+        carouselItem: {
+            type: Boolean,
+            default: false
         }
     },
 
@@ -169,7 +173,7 @@ const CardPersona = {
 
             <div
                 class="card-persona-grid"
-                :class="{ 'card-persona-grid--today': isTodayGroup }"
+                :class="{ 'card-persona-grid--today': isTodayGroup, 'card-persona-grid--carousel': carouselItem }"
             >
                 <article
                     v-for="(item, index) in items"
