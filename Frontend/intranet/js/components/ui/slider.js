@@ -49,14 +49,16 @@ const Slider = {
    <span class="card-persona-count">{{ items.length }} {{ items.length===1?'persona':'personas' }}</span>
   </div>
   <div class="app-slider-cards-container">
+   <div class="app-slider-controls app-slider-controls--left">
+    <button v-if="canScrollPrev" type="button" class="app-slider-arrow" aria-label="Ver tarjetas anteriores" @click="scrollItems(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+   </div>
    <div ref="track" class="app-slider-cards-track" @scroll="onTrackScroll">
     <div v-for="(item,index) in items" :key="item.raw?.id||item.imageId||index" class="app-slider-card-item">
      <component :is="itemComponent" :items="[item]" :type="itemType" :carousel-item="true"/>
     </div>
    </div>
-   <div class="app-slider-controls">
-    <button v-if="canScrollPrev" type="button" class="app-slider-arrow app-slider-arrow--prev" aria-label="Ver tarjetas anteriores" @click="scrollItems(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-    <button v-if="items.length>1 && canScrollNext" type="button" class="app-slider-arrow app-slider-arrow--next" aria-label="Ver más tarjetas" @click="scrollItems(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+   <div class="app-slider-controls app-slider-controls--right">
+    <button v-if="items.length>1 && canScrollNext" type="button" class="app-slider-arrow" aria-label="Ver más tarjetas" @click="scrollItems(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
    </div>
   </div>
  </section>
