@@ -336,7 +336,9 @@ body {
 }
 
 
-/* Alineación consistente del enlace en las tarjetas del carrusel. */
+/* Distribución uniforme de los datos en las tarjetas del carrusel.
+   Se reserva el espacio de dos líneas para el cargo: así la unidad,
+   la sede y el enlace conservan la misma posición aunque el cargo se parta. */
 .app-slider-card-item .card-persona-card{
     box-sizing:border-box;
     height:310px;
@@ -347,29 +349,37 @@ body {
 
 .app-slider-card-item .card-persona-card .card-persona-body{
     display:flex;
-    flex:1 1 0;
+    flex:1 1 auto;
     min-height:0;
     align-items:stretch;
 }
 
 .app-slider-card-item .card-persona-card .card-persona-content{
     display:flex;
+    flex:1 1 auto;
     flex-direction:column;
     align-self:stretch;
-    flex:1 1 0;
     min-width:0;
     min-height:0;
 }
 
-.app-slider-card-item .card-persona-card .card-persona-content > h3,
-.app-slider-card-item .card-persona-card .card-persona-content > p{
-    min-width:0;
+.app-slider-card-item .card-persona-card .card-persona-name{
+    min-height:1.38em;
+}
+
+.app-slider-card-item .card-persona-card .card-persona-role{
+    min-height:2.8em;
+}
+
+.app-slider-card-item .card-persona-card .card-persona-unit,
+.app-slider-card-item .card-persona-card .card-persona-location{
+    flex:0 0 auto;
 }
 
 .app-slider-card-item .card-persona-card .card-persona-content > a{
     display:inline-block;
-    justify-self:start;
-    align-self:end;
+    align-self:flex-start;
+    flex:0 0 auto;
     margin: auto 0 .65rem !important;
     padding:0 0 .15rem;
     line-height:1.4;
