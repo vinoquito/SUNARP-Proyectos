@@ -125,9 +125,9 @@ const CardPersona = {
 
         getCardStyle() {
             const backgroundImage = this.isBirthdayCard
-                ? "url('../imagenes/upload/fondos/fondo-cumpleanios.jpg')"
+                ? "url('imagenes/upload/fondos/fondo-cumpleanios.jpg')"
                 : this.isServiceAnniversaryCard
-                    ? "url('../imagenes/upload/fondos/fondo-anios-servicio.jpg')"
+                    ? "url('imagenes/upload/fondos/fondo-anios-servicio.jpg')"
                     : 'var(--card-persona-background-image)';
 
             return {
