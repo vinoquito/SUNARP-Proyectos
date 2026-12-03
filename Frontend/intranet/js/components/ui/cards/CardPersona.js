@@ -218,29 +218,31 @@ const CardPersona = {
                                 {{ item.cargo }}
                             </p>
 
-                            <p
-                                v-if="item.organizationalUnit"
-                                class="card-persona-unit"
-                            >
-                                {{ item.organizationalUnit }}
-                            </p>
+                            <div class="card-persona-footer">
+                                <p
+                                    v-if="item.organizationalUnit"
+                                    class="card-persona-unit"
+                                >
+                                    {{ item.organizationalUnit }}
+                                </p>
 
-                            <p
-                                v-if="item.sede"
-                                class="card-persona-location"
-                            >
-                                {{ item.sede }}
-                            </p>
+                                <p
+                                    v-if="item.sede"
+                                    class="card-persona-location"
+                                >
+                                    {{ item.sede }}
+                                </p>
 
-                            <a
-                                v-if="getGmailComposeUrl(item)"
-                                :href="getGmailComposeUrl(item)"
-                                class="mt-2 inline-block text-sm font-semibold text-teal-700 underline underline-offset-4 hover:text-teal-900"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                Escríbele un saludo
-                            </a>
+                                <a
+                                    v-if="getGmailComposeUrl(item)"
+                                    :href="getGmailComposeUrl(item)"
+                                    class="card-persona-greeting-link text-sm font-semibold text-teal-700 underline underline-offset-4 hover:text-teal-900"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    Escríbele un saludo
+                                </a>
+                            </div>
                         </div>
                     </div>
                 </article>
