@@ -7,10 +7,10 @@
     --sunarp-gray: rgb(50 60 55);
 
     /* Imagen decorativa de las tarjetas de reconocimiento.
-       Para activarla, reemplazar none por:
-       url('../imagenes/upload/fondo-card-persona.jpg')
+       Colocar el archivo en:
+       Frontend/intranet/imagenes/upload/fondos/fondo-card-persona.jpg
     */
-    --card-persona-background-image: none;
+    --card-persona-background-image: url('../imagenes/upload/fondos/fondo-card-persona.jpg');
     --card-persona-background-position: center;
 }
 
