@@ -312,92 +312,35 @@ body {
 .app-slider-cards-container{display:flex;align-items:stretch;gap:.65rem;width:100%;min-width:0}
 .app-slider-controls{display:flex;flex:0 0 2.15rem;align-self:stretch}
 .app-slider-controls--left{order:0}
-.app-slider-cards-track{display:flex;flex:1 1 auto;gap:1rem;min-width:0;overflow-x:auto;padding:.15rem 0 .85rem;scroll-behavior:smooth;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none}
+.app-slider-cards-track{display:flex;flex:1 1 auto;align-items:stretch;gap:1rem;min-width:0;overflow-x:auto;padding:.15rem 0 .85rem;scroll-behavior:smooth;scroll-snap-type:x mandatory;scrollbar-width:none;-ms-overflow-style:none}
 .app-slider-cards-track::-webkit-scrollbar{display:none}
-.app-slider-card-item{display:flex;flex:0 0 calc((100% - 2rem)/3);min-width:0;scroll-snap-align:start}
+.app-slider-card-item{display:flex;flex:0 0 calc((100% - 2rem)/3);align-self:stretch;min-width:0;scroll-snap-align:start}
 .app-slider-card-item>.card-persona-section{display:flex;flex:1 1 auto;min-width:0}
-.app-slider-card-item .card-persona-grid{display:flex;flex:1 1 auto;min-width:0}
-.app-slider-card-item .card-persona-card{display:flex;flex:1 1 auto;width:100%;height:310px;min-height:310px;max-height:310px}
+.app-slider-card-item .card-persona-grid{display:flex;flex:1 1 auto;align-items:stretch;min-width:0}
+.app-slider-card-item .card-persona-card{display:flex;flex:1 1 auto;flex-direction:column;box-sizing:border-box;width:100%;height:auto;min-height:310px;max-height:none}
 .card-persona-grid--carousel{grid-template-columns:minmax(0,1fr);gap:0}
 .app-slider-controls--right{order:2}
 .app-slider-arrow{display:flex;flex:1 1 auto;width:2.15rem;min-height:0;align-items:center;justify-content:center;border:0;border-radius:0;background:rgb(50 60 55 / 68%);color:#fff;cursor:pointer;transition:background-color 160ms ease}
 .app-slider-arrow:hover{background:rgb(50 60 55 / 88%)}
 .app-slider-arrow svg{width:1.35rem;height:1.35rem;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* Estructura interna: el cuerpo conserva su altura natural y el pie
+   se ubica después de los datos, sin superponerse cuando hay saltos de línea. */
+.app-slider-card-item .card-persona-header{flex:0 0 auto}
 .app-slider-card-item .card-persona-card .card-persona-event{flex:0 0 auto;min-height:2.9em}
-.app-slider-card-item .card-persona-card .card-persona-body{flex:1 1 auto;min-height:0;align-items:stretch}
-.app-slider-card-item .card-persona-content{display:flex;flex-direction:column;align-items:flex-start;min-height:0}
-.app-slider-card-item .card-persona-content>a{margin-top:auto!important;margin-bottom:.35rem;padding-bottom:.2rem}
+.app-slider-card-item .card-persona-card .card-persona-body{display:flex;flex:0 0 auto;min-height:auto;align-items:flex-start}
+.app-slider-card-item .card-persona-card .card-persona-content{display:block;flex:1 1 auto;min-width:0;min-height:auto}
+.app-slider-card-item .card-persona-details{display:block;min-width:0}
+.app-slider-card-item .card-persona-footer{display:block;flex:0 0 auto;margin-top:auto;margin-left:calc(80px + 1.1rem);padding-top:.65rem;padding-bottom:.65rem}
+.app-slider-card-item .card-persona-greeting-link{display:inline-block;line-height:1.4}
+
 @media(max-width:760px){
  .app-slider-cards-container{gap:.45rem}
  .app-slider-controls{flex-basis:1.8rem}
  .app-slider-arrow{width:1.8rem}
  .app-slider-card-item{flex-basis:82vw;min-width:260px}
- .app-slider-card-item .card-persona-card{height:310px;min-height:310px;max-height:310px}
-}
-
-
-/* El enlace es hermano del bloque de información, no parte de su flujo. */
-.app-slider-card-item .card-persona-card{
-    box-sizing:border-box;
-    display:flex;
-    flex-direction:column;
-    height:310px;
-    min-height:310px;
-    max-height:310px;
-    padding:1.25rem 1.25rem 1.25rem;
-}
-
-.app-slider-card-item .card-persona-card .card-persona-body{
-    display:flex;
-    flex:1 1 auto;
-    min-height:0;
-    align-items:flex-start;
-}
-
-.app-slider-card-item .card-persona-card .card-persona-content{
-    display:flex;
-    flex:1 1 auto;
-    flex-direction:column;
-    align-self:stretch;
-    min-width:0;
-    min-height:0;
-}
-
-.app-slider-card-item .card-persona-card .card-persona-name,
-.app-slider-card-item .card-persona-card .card-persona-role{
-    flex:0 0 auto;
-}
-
-.app-slider-card-item .card-persona-details{
-    flex:0 0 auto;
-    min-width:0;
-}
-
-.app-slider-card-item .card-persona-card > .card-persona-greeting{
-    display:block;
-    flex:0 0 auto;
-    margin-top:auto;
-    margin-left:calc(80px + 1.1rem);
-    padding-top:.65rem;
-    padding-bottom:.65rem;
-}
-
-.app-slider-card-item .card-persona-greeting-link{
-    display:inline-block;
-    line-height:1.4;
-}
-
-@media(max-width:760px){
-    .app-slider-card-item .card-persona-card{
-        height:310px;
-        min-height:310px;
-        max-height:310px;
-        padding:1.1rem 1rem 1.1rem;
-    }
 }
 
 @media(max-width:520px){
-    .app-slider-card-item .card-persona-card > .card-persona-greeting{
-        margin-left:calc(80px + .9rem);
-    }
+ .app-slider-card-item .card-persona-footer{margin-left:calc(80px + .9rem)}
 }
