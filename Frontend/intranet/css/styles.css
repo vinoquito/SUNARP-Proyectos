@@ -73,9 +73,7 @@ body {
 .bg-sunarp-yellow { background-color: var(--sunarp-yellow); }
 .bg-sunarp-turquoise { background-color: var(--sunarp-turquoise); }
 
-/* Tarjetas de cumpleaños y reconocimiento por años de servicio.
-   Diseño deliberadamente sobrio: superficie clara, jerarquía tipográfica,
-   bordes neutros y un único acento institucional reservado para Hoy. */
+/* Tarjetas de cumpleaños y reconocimiento por años de servicio. */
 .card-persona-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -92,19 +90,19 @@ body {
     position: relative;
     isolation: isolate;
     display: flex;
+    flex-direction: column;
     min-width: 0;
-    align-items: flex-start;
-    gap: 1.1rem;
+    gap: 1rem;
     overflow: hidden;
-    padding: 1.25rem;
+    padding: 2.75rem 1.25rem 1.25rem;
     border: 1px solid #e2e5e2;
     border-radius: 0.75rem;
     background-color: #ffffff;
     background-image:
         linear-gradient(
             105deg,
-            rgb(255 255 255 / 76%) 0%,
-            rgb(255 255 255 / 70%) 100%
+            rgb(255 255 255 / 42%) 0%,
+            rgb(255 255 255 / 36%) 100%
         ),
         var(--card-persona-background-image);
     background-size: cover;
@@ -120,14 +118,39 @@ body {
     box-shadow: 0 5px 14px rgb(50 60 55 / 8%);
 }
 
-/* El grupo Hoy recibe más espacio y una fotografía de mayor tamaño.
-   Sin altura mínima artificial: el padding superior e inferior es idéntico. */
 .card-persona-card--today {
     min-height: 0;
-    align-items: center;
-    gap: 1.5rem;
-    padding: 1.5rem;
+    gap: 1.1rem;
+    padding: 3rem 1.5rem 1.5rem;
     border-left: 3px solid #8ec321;
+}
+
+.card-persona-event {
+    display: block;
+    width: 100%;
+    margin: 0;
+    color: #323c37;
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+
+.card-persona-event-date {
+    color: #527f12;
+    font-weight: 700;
+}
+
+.card-persona-body {
+    display: flex;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 1.1rem;
+}
+
+.card-persona-card--today .card-persona-body {
+    gap: 1.5rem;
+    align-items: center;
 }
 
 .card-persona-photo {
@@ -166,23 +189,8 @@ body {
     flex: 1 1 auto;
 }
 
-.card-persona-event {
-    color: #59635d;
-    font-size: 0.9rem;
-    font-weight: 500;
-    line-height: 1.45;
-}
-
-.card-persona-event-detail {
-    margin-top: 0.15rem;
-    color: #323c37;
-    font-size: 1rem;
-    font-weight: 700;
-    line-height: 1.4;
-}
-
 .card-persona-name {
-    margin-top: 0.8rem;
+    margin: 0;
     color: #252d28;
     font-size: 1.05rem;
     font-weight: 700;
@@ -243,20 +251,26 @@ body {
         grid-template-columns: minmax(0, 1fr);
     }
 
+    .card-persona-card {
+        padding-top: 2.4rem;
+    }
+
     .card-persona-card--today {
-        padding: 1.25rem;
+        padding: 2.6rem 1.25rem 1.25rem;
     }
 }
 
 @media (max-width: 520px) {
-    .card-persona-card {
+    .card-persona-card,
+    .card-persona-card--today {
         gap: 0.9rem;
-        padding: 1rem;
+        padding: 2.25rem 1rem 1rem;
     }
 
-    .card-persona-card--today {
-        gap: 1rem;
-        padding: 1.1rem;
+    .card-persona-body,
+    .card-persona-card--today .card-persona-body {
+        gap: 0.9rem;
+        align-items: flex-start;
     }
 
     .card-persona-photo {
@@ -269,6 +283,11 @@ body {
         flex-basis: 112px;
         width: 112px;
         height: 112px;
+    }
+
+    .card-persona-event {
+        font-size: 0.82rem;
+        white-space: normal;
     }
 
     .card-persona-name {
