@@ -97,7 +97,16 @@ const CardPersona = {
                 : 'cumpleaños:';
         },
 
-        onImageError(event) {
+        onImageError(event, item) {
+            console.error(
+                '[CardPersona] No se pudo cargar la fotografía.',
+                {
+                    personaId: item?.raw?.id || '',
+                    imageId: item?.imageId || '',
+                    url: event?.target?.src || ''
+                }
+            );
+
             event.target.style.display = 'none';
         }
     },
@@ -140,7 +149,7 @@ const CardPersona = {
                             height="168"
                             loading="lazy"
                             decoding="async"
-                            @error="onImageError"
+                            @error="onImageError($event, item)"
                         >
                     </div>
 
