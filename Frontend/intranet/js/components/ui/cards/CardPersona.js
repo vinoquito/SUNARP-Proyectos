@@ -49,25 +49,6 @@ const CardPersona = {
                 .join('');
         },
 
-        formatEventDate(item) {
-            const day = Number(item.day);
-            const month = Number(item.month);
-
-            if (
-                !Number.isInteger(day) ||
-                !Number.isInteger(month) ||
-                day < 1 ||
-                day > 31 ||
-                month < 1 ||
-                month > 12
-            ) {
-                return '';
-            }
-
-            return String(day).padStart(2, '0') + '/' +
-                String(month).padStart(2, '0');
-        },
-
         hasServiceYears(item) {
             return (
                 item.serviceYears !== '' &&
@@ -83,6 +64,29 @@ const CardPersona = {
             return years + (years === 1
                 ? ' año de servicio'
                 : ' años de servicio');
+        },
+
+        formatEventLabel(item) {
+            const year = Number(item.eventYear) || new Date().getFullYear();
+            const date = dateService.formatLongDate(
+                item.day,
+                item.month,
+                year
+            );
+
+            if (!date) return '';
+
+            return this.hasServiceYears(item)
+                ? date + ' cumple ' + this.formatServiceYears(item) + ':'
+                : date + ' cumpleaños:';
+        },
+
+        hasEmploymentDetails(item) {
+            return Boolean(
+                String(item.cargo || '').trim() ||
+                String(item.sede || '').trim() ||
+                String(item.organizationalUnit || '').trim()
+            );
         },
 
         onImageError(event) {
@@ -107,15 +111,15 @@ const CardPersona = {
                 </span>
             </div>
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
 
                 <article
                     v-for="(item, index) in items"
                     :key="item.raw?.id || item.imageId || index"
-                    class="flex min-w-0 items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-sm"
+                    class="flex min-w-0 min-h-[190px] items-start gap-5 rounded-lg border border-gray-200 bg-white p-5 shadow-sm"
                 >
                     <div
-                        class="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-lg font-semibold text-gray-500"
+                        class="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xl font-semibold text-gray-500"
                         aria-hidden="true"
                     >
                         <span>{{ getInitials(item) }}</span>
@@ -124,8 +128,8 @@ const CardPersona = {
                             v-if="item.image"
                             :src="item.image"
                             :alt="'Fotografía de ' + getFullName(item)"
-                            width="80"
-                            height="80"
+                            width="112"
+                            height="112"
                             loading="lazy"
                             decoding="async"
                             class="absolute inset-0 h-full w-full object-cover"
@@ -134,31 +138,41 @@ const CardPersona = {
                     </div>
 
                     <div class="min-w-0 flex-1">
-                        <h3 class="break-words text-base font-semibold leading-snug text-gray-800">
+                        <p
+                            v-if="formatEventLabel(item)"
+                            class="text-sm leading-snug text-gray-600"
+                        >
+                            {{ formatEventLabel(item) }}
+                        </p>
+
+                        <h3 class="mt-2 break-words text-base font-semibold leading-snug text-gray-800">
                             {{ getFullName(item) }}
                         </h3>
 
                         <p
-                            v-if="formatEventDate(item)"
-                            class="mt-1 text-sm text-gray-500"
+                            v-if="item.cargo"
+                            class="mt-2 break-words text-sm font-medium leading-snug text-gray-700"
                         >
-                            {{ hasServiceYears(item) ? 'Aniversario:' : 'Cumpleaños:' }}
-                            <span class="font-medium text-gray-700">
-                                {{ formatEventDate(item) }}
-                            </span>
+                            {{ item.cargo }}
                         </p>
 
                         <p
-                            v-if="hasServiceYears(item)"
-                            class="mt-2 text-sm font-semibold text-gray-700"
+                            v-if="item.organizationalUnit"
+                            class="mt-1 break-words text-xs leading-snug text-gray-600"
                         >
-                            {{ formatServiceYears(item) }}
+                            {{ item.organizationalUnit }}
+                        </p>
+
+                        <p
+                            v-if="item.sede"
+                            class="mt-1 break-words text-sm text-gray-500"
+                        >
+                            {{ item.sede }}
                         </p>
                     </div>
                 </article>
 
             </div>
-
         </section>
     `
 };
