@@ -67,7 +67,11 @@ const DATA_EVENTOS_PERSONAL_CONFIG = Object.freeze({
     'Nombres',
     'Apellidos',
     'dia',
-    'mes'
+    'mes',
+    'anio_evento',
+    'Cargo',
+    'Sede',
+    'Órgano / Unidad'
   ]
 });
 
@@ -154,6 +158,17 @@ function _fechaHoyEventosPersonal_() {
 
 function _esBisiestoEventosPersonal_(anio) {
   return anio % 4 === 0 && (anio % 100 !== 0 || anio % 400 === 0);
+}
+
+
+/**
+ * Devuelve el día efectivo de la ocurrencia anual.
+ * El 29 de febrero se muestra el 28 en años no bisiestos.
+ */
+function _diaAniversarioEventosPersonal_(mes, dia, anio) {
+  return mes === 2 && dia === 29 && !_esBisiestoEventosPersonal_(anio)
+    ? 28
+    : dia;
 }
 
 
@@ -363,10 +378,219 @@ function _leerFuentesEventosPersonal_(ss) {
     datosPersonalesPorId.set(id, registro);
   });
 
+/**
+ * Lee la información laboral y organizacional de las asignaciones activas.
+ * Usa los mismos catálogos y la misma resolución jerárquica del directorio.
+ * Cuando una persona tiene más de una asignación activa, conserva los valores
+ * distintos de cada campo sin duplicarlos.
+ */
+function _leerDatosOrganizacionalesEventosPersonal_(ss, asignaciones) {
+  const nombres = [
+    'cargos',
+    'sede',
+    'locales',
+    'estructura_org',
+    'estructura_local'
+  ];
+
+  const hojas = {};
+  nombres.forEach(nombre => {
+    hojas[nombre] = ss.getSheetByName(nombre);
+  });
+
+  const faltantes = nombres.filter(nombre => !hojas[nombre]);
+  if (faltantes.length) {
+    throw new Error(
+      'Faltan estas pestañas para resolver los datos laborales: ' +
+      faltantes.join(', ') + '.'
+    );
+  }
+
+  const cargos = leerRegistrosDataServidores_(hojas.cargos, ['id', 'name']);
+  const sedes = leerRegistrosDataServidores_(hojas.sede, ['id', 'name']);
+  const locales = leerRegistrosDataServidores_(
+    hojas.locales,
+    ['id', 'name', 'sede_id']
+  );
+  const estructuras = leerRegistrosDataServidores_(
+    hojas.estructura_org,
+    ['id', 'name', 'parent_id', 'sede_id']
+  );
+  const estructurasLocales = leerRegistrosDataServidores_(
+    hojas.estructura_local,
+    ['id', 'estructura_id', 'local_id']
+  );
+
+  const indiceCargos = crearIndiceDataServidores_(cargos, 'cargos');
+  const indiceSedes = crearIndiceDataServidores_(sedes, 'sede');
+  const indiceLocales = crearIndiceDataServidores_(locales, 'locales');
+  const indiceEstructuras = crearIndiceDataServidores_(
+    estructuras,
+    'estructura_org'
+  );
+  const indiceEstructurasLocales = crearIndiceDataServidores_(
+    estructurasLocales,
+    'estructura_local'
+  );
+
+  const acumulados = new Map();
+
+  asignaciones.forEach(asignacion => {
+    const asignacionId = textoDataServidores_(
+      obtenerCampoDataServidores_(asignacion, 'asignacion_id')
+    );
+    const personaId = textoDataServidores_(
+      obtenerCampoDataServidores_(asignacion, 'persona_id')
+    );
+
+    if (!convertirActiveDataServidores_(
+      obtenerCampoDataServidores_(asignacion, 'active'),
+      asignacionId
+    )) return;
+
+    const cargoId = textoDataServidores_(
+      obtenerCampoDataServidores_(asignacion, 'cargo_id')
+    );
+    const cargo = cargoId
+      ? exigirReferenciaDataServidores_(
+          indiceCargos,
+          cargoId,
+          'cargo_id',
+          asignacionId
+        )
+      : null;
+
+    const estructuraLocalId = textoDataServidores_(
+      obtenerCampoDataServidores_(asignacion, 'estructura_local_id')
+    );
+    const estructuraLocal = estructuraLocalId
+      ? exigirReferenciaDataServidores_(
+          indiceEstructurasLocales,
+          estructuraLocalId,
+          'estructura_local_id',
+          asignacionId
+        )
+      : null;
+
+    let estructura = null;
+    let estructuraId = '';
+
+    if (estructuraLocal) {
+      estructuraId = textoDataServidores_(
+        obtenerCampoDataServidores_(estructuraLocal, 'estructura_id')
+      );
+
+      if (!estructuraId) {
+        throw new Error(
+          'La relación estructura_local "' + estructuraLocalId +
+          '" de la asignación "' + asignacionId + '" no tiene estructura_id.'
+        );
+      }
+
+      estructura = exigirReferenciaDataServidores_(
+        indiceEstructuras,
+        estructuraId,
+        'estructura_id de estructura_local',
+        asignacionId
+      );
+    }
+
+    const localIdRelacion = estructuraLocal
+      ? textoDataServidores_(
+          obtenerCampoDataServidores_(estructuraLocal, 'local_id')
+        )
+      : '';
+    const localIdAsignacion = textoDataServidores_(
+      obtenerCampoDataServidores_(asignacion, 'local_id')
+    );
+    const localId = localIdRelacion || localIdAsignacion;
+
+    const local = localId
+      ? exigirReferenciaDataServidores_(
+          indiceLocales,
+          localId,
+          'local_id',
+          asignacionId
+        )
+      : null;
+
+    const sedeIdLocal = local
+      ? textoDataServidores_(
+          obtenerCampoDataServidores_(local, 'sede_id')
+        )
+      : '';
+    const sedeIdEstructura = estructura
+      ? textoDataServidores_(
+          obtenerCampoDataServidores_(estructura, 'sede_id')
+        )
+      : '';
+    const sedeId = sedeIdLocal || sedeIdEstructura;
+
+    const sede = sedeId
+      ? exigirReferenciaDataServidores_(
+          indiceSedes,
+          sedeId,
+          'sede_id',
+          asignacionId
+        )
+      : null;
+
+    const ruta = estructura
+      ? obtenerRutaEstructuraDataServidores_(
+          estructuraId,
+          indiceEstructuras,
+          asignacionId
+        )
+      : [];
+
+    const nombreCargo = cargo
+      ? textoDataServidores_(obtenerCampoDataServidores_(cargo, 'name'))
+      : '';
+    const nombreSede = sede
+      ? textoDataServidores_(obtenerCampoDataServidores_(sede, 'name'))
+      : '';
+    const unidadOrganica = ruta
+      .map(nodo => textoDataServidores_(
+        obtenerCampoDataServidores_(nodo, 'name')
+      ))
+      .filter(Boolean)
+      .join(' / ');
+
+    if (!acumulados.has(personaId)) {
+      acumulados.set(personaId, {
+        cargos: new Set(),
+        sedes: new Set(),
+        unidadesOrganicas: new Set()
+      });
+    }
+
+    const acumulado = acumulados.get(personaId);
+    if (nombreCargo) acumulado.cargos.add(nombreCargo);
+    if (nombreSede) acumulado.sedes.add(nombreSede);
+    if (unidadOrganica) acumulado.unidadesOrganicas.add(unidadOrganica);
+  });
+
+  const resultado = new Map();
+  acumulados.forEach((valores, personaId) => {
+    resultado.set(personaId, {
+      Cargo: Array.from(valores.cargos).join(' · '),
+      Sede: Array.from(valores.sedes).join(' · '),
+      'Órgano / Unidad': Array.from(valores.unidadesOrganicas).join(' · ')
+    });
+  });
+
+  return resultado;
+}
+
+
+  const datosOrganizacionalesPorPersona =
+    _leerDatosOrganizacionalesEventosPersonal_(ss, asignaciones);
+
   return {
     personasPorId,
     asignacionesPorPersona,
-    datosPersonalesPorId
+    datosPersonalesPorId,
+    datosOrganizacionalesPorPersona
   };
 }
 
@@ -397,6 +621,10 @@ function _crearRegistroEventoPersonal_(datos) {
     Apellidos: datos.apellidos,
     dia: datos.dia,
     mes: datos.mes,
+    anio_evento: datos.clasificacion.anioEvento,
+    Cargo: datos.organizacion.Cargo,
+    Sede: datos.organizacion.Sede,
+    'Órgano / Unidad': datos.organizacion['Órgano / Unidad'],
     anios_servicio: datos.aniosServicio === undefined ? '' : datos.aniosServicio,
     _distancia: datos.clasificacion.distancia
   };
@@ -482,6 +710,12 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
     const imageId = textoDataServidores_(
       obtenerCampoDataServidores_(datos, 'image_id')
     );
+    const organizacion =
+      fuentes.datosOrganizacionalesPorPersona.get(personaId) || {
+        Cargo: '',
+        Sede: '',
+        'Órgano / Unidad': ''
+      };
 
     if (!nombres || !apellidos) {
       throw new Error(
@@ -510,8 +744,13 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
           nombres,
           apellidos,
           imageId,
-          dia: nacimiento.dia,
+          dia: _diaAniversarioEventosPersonal_(
+            nacimiento.mes,
+            nacimiento.dia,
+            clasificacion.anioEvento
+          ),
           mes: nacimiento.mes,
+          organizacion,
           clasificacion
         }));
       }
@@ -549,8 +788,13 @@ function _construirDatosCumpleaniosYAniosServicio_(fuentes, hoy) {
               nombres,
               apellidos,
               imageId,
-              dia: inicioServicios.dia,
+              dia: _diaAniversarioEventosPersonal_(
+                inicioServicios.mes,
+                inicioServicios.dia,
+                clasificacion.anioEvento
+              ),
               mes: inicioServicios.mes,
+              organizacion,
               aniosServicio: cantidadAniosServicio,
               clasificacion
             }));
@@ -706,6 +950,8 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
     if (fechaNacimiento) fichasConFechaNacimiento++;
     if (fechaInicio) fichasConFechaInicioServicios++;
     if (fotoUrl) fichasConImageId++;
+    const organizacion =
+      fuentes.datosOrganizacionalesPorPersona.get(personaId) || {};
 
     if (muestra.length < 20) {
       muestra.push({
@@ -726,7 +972,10 @@ function probarLecturaFuentesCumpleaniosYAniosServicio() {
               .map((valor, indice) => indice < 2 ? String(valor).padStart(2, '0') : String(valor))
               .join('/')
           : '',
-        image_id: fotoUrl
+        image_id: fotoUrl,
+        Cargo: organizacion.Cargo || '',
+        Sede: organizacion.Sede || '',
+        'Órgano / Unidad': organizacion['Órgano / Unidad'] || ''
       });
     }
   });
