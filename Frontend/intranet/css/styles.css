@@ -334,3 +334,53 @@ body {
  .app-slider-card-item{flex-basis:82vw;min-width:260px}
  .app-slider-card-item .card-persona-card{height:310px;min-height:310px;max-height:310px}
 }
+
+
+/* Alineación consistente del enlace en las tarjetas del carrusel. */
+.app-slider-card-item .card-persona-card{
+    box-sizing:border-box;
+    height:310px;
+    min-height:310px;
+    max-height:310px;
+    padding:1.25rem 1.25rem 1.25rem;
+}
+
+.app-slider-card-item .card-persona-card .card-persona-body{
+    display:flex;
+    flex:1 1 0;
+    min-height:0;
+    align-items:stretch;
+}
+
+.app-slider-card-item .card-persona-card .card-persona-content{
+    display:grid;
+    grid-template-rows:minmax(0,1fr) auto;
+    align-content:stretch;
+    align-self:stretch;
+    flex:1 1 0;
+    min-width:0;
+    min-height:0;
+}
+
+.app-slider-card-item .card-persona-card .card-persona-content > h3,
+.app-slider-card-item .card-persona-card .card-persona-content > p{
+    min-width:0;
+}
+
+.app-slider-card-item .card-persona-card .card-persona-content > a{
+    display:inline-block;
+    justify-self:start;
+    align-self:end;
+    margin:0 0 .55rem !important;
+    padding:0 0 .15rem;
+    line-height:1.4;
+}
+
+@media(max-width:760px){
+    .app-slider-card-item .card-persona-card{
+        height:310px;
+        min-height:310px;
+        max-height:310px;
+        padding:1.1rem 1rem 1.1rem;
+    }
+}
