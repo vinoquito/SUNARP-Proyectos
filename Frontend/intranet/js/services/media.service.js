@@ -1,31 +1,70 @@
 function buildImageUrl(id) {
     if (id === null || id === undefined) return '';
 
-    const source = String(id).trim();
+    let source = String(id).trim();
     if (!source) return '';
 
-    // Las URL absolutas y las rutas del servidor se sirven directamente.
-    if (/^(?:https?:)?\/\//i.test(source)) {
+    // Las URL absolutas se respetan sin modificaciones.
+    if (/^(?:https?:)?\\/\\//i.test(source)) {
         return source;
     }
 
-    if (/^(?:\/|\.\.?\/)/.test(source)) {
-        return source;
+    // Acepta separadores Windows y rutas físicas del servidor,
+    // convirtiéndolas a rutas públicas de la intranet.
+    source = source.replace(/\\\\/g, '/');
+
+    const marker = 'intranet/imagenes/';
+    const markerIndex = source.toLowerCase().lastIndexOf(marker);
+
+    if (markerIndex >= 0) {
+        source = source.slice(markerIndex);
     }
 
-    // Admite las rutas registradas con o sin la raíz /intranet/.
-    if (source.startsWith('intranet/')) {
-        return `/${source}`;
+    // Ruta pública absoluta.
+    if (source.startsWith('/intranet/')) {
+        return encodeURI(source);
     }
 
+    if (source.startsWith('/imagenes/')) {
+        return encodeURI('/intranet' + source);
+    }
+
+    if (source.startsWith('/')) {
+        return encodeURI(source);
+    }
+
+    if (source.startsWith('./imagenes/')) {
+        source = source.slice(2);
+    }
+
+    // Ruta relativa completa recomendada en la hoja image_id.
     if (source.startsWith('imagenes/')) {
-        return `/intranet/${source}`;
+        return encodeURI('/intranet/' + source);
     }
 
-    // Los identificadores de Drive no contienen barras.
-    if (source.includes('/')) {
-        return `/${source.replace(/^\/+/, '')}`;
+    // Variantes relativas para facilitar la migración de rutas existentes.
+    if (source.startsWith('upload/')) {
+        return encodeURI('/intranet/imagenes/' + source);
     }
 
-    return `https://lh3.googleusercontent.com/d/${encodeURIComponent(source)}`;
+    if (source.startsWith('fotografias-personal/')) {
+        return encodeURI('/intranet/imagenes/upload/' + source);
+    }
+
+    // Permite registrar solo el nombre de archivo cuando está directamente
+    // dentro de la carpeta general de fotografías personales.
+    if (/^[^/]+\\.(?:avif|gif|jpe?g|png|webp)$/i.test(source)) {
+        return encodeURI(
+            '/intranet/imagenes/upload/fotografias-personal/' + source
+        );
+    }
+
+    // Identificadores de Drive sin separadores de ruta.
+    if (!source.includes('/')) {
+        return 'https://lh3.googleusercontent.com/d/' +
+            encodeURIComponent(source);
+    }
+
+    // Cualquier otra ruta relativa se interpreta desde la raíz del sitio.
+    return encodeURI('/' + source.replace(/^\\/+/, ''));
 }
