@@ -96,8 +96,14 @@ const CardPersona = {
 
         getEventSuffix(item) {
             return this.hasServiceYears(item)
-                ? ' cumple ' + this.formatServiceYears(item) + ':'
+                ? ' cumple'
                 : ' cumpleaños:';
+        },
+
+        getEventDetail(item) {
+            return this.hasServiceYears(item)
+                ? this.formatServiceYears(item) + ':'
+                : '';
         },
 
         onImageError(event, item) {
@@ -150,6 +156,13 @@ const CardPersona = {
                             {{ getEventDayMonth(item) }}
                         </span>
                         <span>{{ getEventSuffix(item) }}</span>
+                    </p>
+
+                    <p
+                        v-if="getEventDetail(item)"
+                        class="card-persona-event-detail"
+                    >
+                        {{ getEventDetail(item) }}
                     </p>
 
                     <div class="card-persona-body">
