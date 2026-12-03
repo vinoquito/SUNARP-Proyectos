@@ -10,6 +10,12 @@ const CardPersona = {
         }
     },
 
+    computed: {
+        isTodayGroup() {
+            return String(this.title || '').trim().toLocaleLowerCase('es-PE') === 'hoy';
+        }
+    },
+
     methods: {
         getGroupTitle() {
             const labels = {
@@ -18,7 +24,7 @@ const CardPersona = {
                 recientes: 'Recientes'
             };
 
-            const key = String(this.title || '').trim().toLowerCase();
+            const key = String(this.title || '').trim().toLocaleLowerCase('es-PE');
 
             return labels[key] || (
                 key
@@ -66,27 +72,29 @@ const CardPersona = {
                 : ' años de servicio');
         },
 
-        formatEventLabel(item) {
+        getEventDate(item) {
             const year = Number(item.eventYear) || new Date().getFullYear();
-            const date = dateService.formatLongDate(
+
+            return dateService.formatLongDate(
                 item.day,
                 item.month,
                 year
             );
+        },
 
+        getEventIntro(item) {
+            const date = this.getEventDate(item);
             if (!date) return '';
 
             return this.hasServiceYears(item)
-                ? date + ' cumple ' + this.formatServiceYears(item) + ':'
-                : date + ' cumpleaños:';
+                ? date + ' cumple'
+                : date;
         },
 
-        hasEmploymentDetails(item) {
-            return Boolean(
-                String(item.cargo || '').trim() ||
-                String(item.sede || '').trim() ||
-                String(item.organizationalUnit || '').trim()
-            );
+        getEventDetail(item) {
+            return this.hasServiceYears(item)
+                ? this.formatServiceYears(item) + ':'
+                : 'cumpleaños:';
         },
 
         onImageError(event) {
@@ -95,83 +103,88 @@ const CardPersona = {
     },
 
     template: `
-        <section class="w-full space-y-4">
+        <section class="card-persona-section w-full space-y-5">
 
             <div
                 v-if="title"
-                class="flex flex-wrap items-center justify-between gap-2"
+                class="card-persona-heading"
             >
                 <h2 class="text-xl font-bold text-gray-800">
                     {{ getGroupTitle() }}
                 </h2>
 
-                <span class="text-sm text-gray-500">
+                <span class="card-persona-count">
                     {{ items.length }}
                     {{ items.length === 1 ? 'persona' : 'personas' }}
                 </span>
             </div>
 
-            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-
+            <div
+                class="card-persona-grid"
+                :class="{ 'card-persona-grid--today': isTodayGroup }"
+            >
                 <article
                     v-for="(item, index) in items"
                     :key="item.raw?.id || item.imageId || index"
-                    class="flex min-w-0 min-h-[190px] items-start gap-5 rounded-lg border border-gray-200 bg-white p-5 shadow-sm"
+                    class="card-persona-card"
+                    :class="{ 'card-persona-card--today': isTodayGroup }"
                 >
-                    <div
-                        class="relative flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 text-xl font-semibold text-gray-500"
-                        aria-hidden="true"
-                    >
+                    <div class="card-persona-photo" aria-hidden="true">
                         <span>{{ getInitials(item) }}</span>
 
                         <img
                             v-if="item.image"
                             :src="item.image"
                             :alt="'Fotografía de ' + getFullName(item)"
-                            width="112"
-                            height="112"
+                            width="168"
+                            height="168"
                             loading="lazy"
                             decoding="async"
-                            class="absolute inset-0 h-full w-full object-cover"
                             @error="onImageError"
                         >
                     </div>
 
-                    <div class="min-w-0 flex-1">
+                    <div class="card-persona-content">
                         <p
-                            v-if="formatEventLabel(item)"
-                            class="text-sm leading-snug text-gray-600"
+                            v-if="getEventIntro(item)"
+                            class="card-persona-event"
                         >
-                            {{ formatEventLabel(item) }}
+                            {{ getEventIntro(item) }}
                         </p>
 
-                        <h3 class="mt-2 break-words text-base font-semibold leading-snug text-gray-800">
+                        <p
+                            v-if="getEventDetail(item)"
+                            class="card-persona-event-detail"
+                        >
+                            {{ getEventDetail(item) }}
+                        </p>
+
+                        <h3 class="card-persona-name">
                             {{ getFullName(item) }}
                         </h3>
 
                         <p
                             v-if="item.cargo"
-                            class="mt-2 break-words text-sm font-medium leading-snug text-gray-700"
+                            class="card-persona-role"
                         >
                             {{ item.cargo }}
                         </p>
 
                         <p
                             v-if="item.organizationalUnit"
-                            class="mt-1 break-words text-xs leading-snug text-gray-600"
+                            class="card-persona-unit"
                         >
                             {{ item.organizationalUnit }}
                         </p>
 
                         <p
                             v-if="item.sede"
-                            class="mt-1 break-words text-sm text-gray-500"
+                            class="card-persona-location"
                         >
                             {{ item.sede }}
                         </p>
                     </div>
                 </article>
-
             </div>
         </section>
     `
