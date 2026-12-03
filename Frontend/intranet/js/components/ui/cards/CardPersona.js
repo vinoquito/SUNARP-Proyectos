@@ -182,13 +182,17 @@ const CardPersona = {
                     :class="{ 'card-persona-card--today': isTodayGroup }"
                     :style="getCardStyle()"
                 >
-                    <p
+                    <header
                         v-if="getEventWeekday(item) && getEventDayMonth(item)"
-                        class="card-persona-event"
-                        :style="{ color: 'var(--sunarp-turquoise)' }"
+                        class="card-persona-header"
                     >
-                        {{ getEventWeekday(item) }} <span>{{ getEventDayMonth(item) }}</span> {{ getEventSuffix(item) }}
-                    </p>
+                        <p
+                            class="card-persona-event"
+                            :style="{ color: 'var(--sunarp-turquoise)' }"
+                        >
+                            {{ getEventWeekday(item) }} <span>{{ getEventDayMonth(item) }}</span> {{ getEventSuffix(item) }}
+                        </p>
+                    </header>
 
                     <div class="card-persona-body">
                         <div class="card-persona-photo" aria-hidden="true">
@@ -236,9 +240,9 @@ const CardPersona = {
                         </div>
                     </div>
 
-                    <div
+                    <footer
                         v-if="getGmailComposeUrl(item)"
-                        class="card-persona-greeting"
+                        class="card-persona-footer"
                     >
                         <a
                             :href="getGmailComposeUrl(item)"
@@ -248,7 +252,7 @@ const CardPersona = {
                         >
                             Escríbele un saludo
                         </a>
-                    </div>
+                    </footer>
                 </article>
             </div>
         </section>
