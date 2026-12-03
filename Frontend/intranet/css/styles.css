@@ -189,6 +189,14 @@ body {
     flex: 1 1 auto;
 }
 
+.card-persona-event-detail {
+    margin-top: -0.65rem;
+    color: #323c37;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
 .card-persona-name {
     margin: 0;
     color: #252d28;
