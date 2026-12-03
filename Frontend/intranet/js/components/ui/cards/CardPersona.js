@@ -96,8 +96,8 @@ const CardPersona = {
 
         getEventSuffix(item) {
             return this.hasServiceYears(item)
-                ? ' cumple'
-                : ' cumpleaños:';
+                ? 'cumple'
+                : 'cumpleaños:';
         },
 
         getEventDetail(item) {
@@ -151,11 +151,7 @@ const CardPersona = {
                         v-if="getEventWeekday(item) && getEventDayMonth(item)"
                         class="card-persona-event"
                     >
-                        {{ getEventWeekday(item) }}
-                        <span class="card-persona-event-date">
-                            {{ getEventDayMonth(item) }}
-                        </span>
-                        <span>{{ getEventSuffix(item) }}</span>
+                        {{ getEventWeekday(item) }} <span class="card-persona-event-date">{{ getEventDayMonth(item) }}</span> {{ getEventSuffix(item) }}
                     </p>
 
                     <p
