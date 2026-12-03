@@ -7,12 +7,22 @@ const CardPersona = {
         items: {
             type: Array,
             default: () => []
+        },
+        type: {
+            type: String,
+            default: 'card-persona'
         }
     },
 
     computed: {
         isTodayGroup() {
             return String(this.title || '').trim().toLocaleLowerCase('es-PE') === 'hoy';
+        },
+        isBirthdayCard() {
+            return this.type === 'card-persona-cumpleanios';
+        },
+        isServiceAnniversaryCard() {
+            return this.type === 'card-persona-anios-servicio';
         }
     },
 
@@ -95,15 +105,46 @@ const CardPersona = {
         },
 
         getEventSuffix(item) {
-            return this.hasServiceYears(item)
-                ? 'cumple'
-                : 'cumpleaños:';
+            if (this.isServiceAnniversaryCard) {
+                return 'cumple ' + this.formatServiceYears(item) + ':';
+            }
+
+            return 'cumpleaños:';
         },
 
-        getEventDetail(item) {
-            return this.hasServiceYears(item)
-                ? this.formatServiceYears(item) + ':'
-                : '';
+        getGmailComposeUrl(item) {
+            const email = String(item.email || '').trim();
+
+            if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+                return '';
+            }
+
+            return 'https://mail.google.com/mail/?view=cm&fs=1&to=' +
+                encodeURIComponent(email);
+        },
+
+        getCardStyle() {
+            const common = {
+                paddingTop: this.isTodayGroup ? '5rem' : '4.5rem'
+            };
+
+            if (this.isBirthdayCard) {
+                return {
+                    ...common,
+                    backgroundColor: '#eaf5f5',
+                    backgroundImage: 'linear-gradient(105deg, rgba(226, 245, 245, 0.78) 0%, rgba(226, 245, 245, 0.72) 100%), var(--card-persona-background-image)',
+                    borderColor: '#b9dddd',
+                    borderLeftColor: 'var(--sunarp-turquoise)'
+                };
+            }
+
+            return {
+                ...common,
+                backgroundColor: '#f5f0e7',
+                backgroundImage: 'linear-gradient(105deg, rgba(247, 239, 224, 0.82) 0%, rgba(247, 239, 224, 0.76) 100%), var(--card-persona-background-image)',
+                borderColor: '#e3d5bd',
+                borderLeftColor: '#c59b55'
+            };
         },
 
         onImageError(event, item) {
@@ -146,19 +187,14 @@ const CardPersona = {
                     :key="item.raw?.id || item.imageId || index"
                     class="card-persona-card"
                     :class="{ 'card-persona-card--today': isTodayGroup }"
+                    :style="getCardStyle()"
                 >
                     <p
                         v-if="getEventWeekday(item) && getEventDayMonth(item)"
                         class="card-persona-event"
+                        :style="{ color: 'var(--sunarp-turquoise)' }"
                     >
-                        {{ getEventWeekday(item) }} <span class="card-persona-event-date">{{ getEventDayMonth(item) }}</span> {{ getEventSuffix(item) }}
-                    </p>
-
-                    <p
-                        v-if="getEventDetail(item)"
-                        class="card-persona-event-detail"
-                    >
-                        {{ getEventDetail(item) }}
+                        {{ getEventWeekday(item) }} <span>{{ getEventDayMonth(item) }}</span> {{ getEventSuffix(item) }}
                     </p>
 
                     <div class="card-persona-body">
@@ -202,6 +238,16 @@ const CardPersona = {
                             >
                                 {{ item.sede }}
                             </p>
+
+                            <a
+                                v-if="getGmailComposeUrl(item)"
+                                :href="getGmailComposeUrl(item)"
+                                class="card-persona-greeting-link"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                Escríbele un saludo
+                            </a>
                         </div>
                     </div>
                 </article>
