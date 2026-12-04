@@ -723,7 +723,7 @@ const ListingBlock = {
 
             return String(value ?? '')
                 .normalize('NFD')
-                .replace(/[\\u0300-\\u036f]/g, '')
+                .replace(/[\u0300-\u036f]/g, '')
                 .toLowerCase()
                 .trim();
 
@@ -733,7 +733,7 @@ const ListingBlock = {
         getStructureLevelNumber(key) {
 
             const match =
-                String(key ?? '').match(/^estructura_nivel_(\\d+)$/i);
+                String(key ?? '').match(/^estructura_nivel_(\d+)$/i);
 
             return match ? Number(match[1]) : 0;
 
@@ -923,7 +923,7 @@ const ListingBlock = {
             return labels[this.normalizeFieldName(key)] ||
                 String(key)
                     .replace(/_/g, ' ')
-                    .replace(/\\b\\w/g, letter =>
+                    .replace(/\b\w/g, letter =>
                         letter.toUpperCase()
                     );
 
