@@ -128,15 +128,15 @@ const CardPersona = {
         },
 
         getCardStyle() {
-            const backgroundImage = this.isBirthdayCard
-                ? "url('imagenes/upload/fondos/fondo-cumpleanios.png')"
-                : this.isServiceAnniversaryCard
-                    ? "url('imagenes/upload/fondos/fondo-anios-servicio.jpg')"
-                    : 'var(--card-persona-background-image)';
+            const backgroundImage = this.isServiceAnniversaryCard
+                ? "url('imagenes/upload/fondos/fondo-anios-servicio.jpg')"
+                : 'var(--card-persona-background-image)';
 
             return {
                 paddingTop: this.isTodayGroup ? '5rem' : '4.5rem',
-                backgroundImage: `linear-gradient(105deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.40) 100%), ${backgroundImage}`
+                ...(this.isBirthdayCard ? {} : {
+                    backgroundImage: `linear-gradient(105deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.40) 100%), ${backgroundImage}`
+                })
             };
         },
 
@@ -179,7 +179,7 @@ const CardPersona = {
                     v-for="(item, index) in items"
                     :key="item.raw?.id || item.imageId || index"
                     class="card-persona-card"
-                    :class="{ 'card-persona-card--today': isTodayGroup }"
+                    :class="{ 'card-persona-card--today': isTodayGroup, 'card-persona-card--birthday': isBirthdayCard }"
                     :style="getCardStyle()"
                 >
                     <header
