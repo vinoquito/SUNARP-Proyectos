@@ -32,6 +32,7 @@ const ListingBlock = {
                 'Órgano responsable',
                 'Unidad de organización',
                 'Tipo de documento',
+                'Tipo de documento normativo',
                 'Rol'
             ]
         },
@@ -114,9 +115,17 @@ const ListingBlock = {
             const columns =
                 Object.keys(this.items[0]);
 
-            return columns.filter(
-                column =>
-                    this.filterFields.includes(column)
+            const configuredFields = new Set(
+                this.filterFields.map(field =>
+                    this.normalizeFieldName(field)
+                )
+            );
+
+            return columns.filter(column =>
+                configuredFields.has(
+                    this.normalizeFieldName(column)
+                ) ||
+                this.getStructureLevelNumber(column) > 0
             );
 
         },
@@ -225,6 +234,58 @@ const ListingBlock = {
                 field =>
                     this.filterOptions[field]?.length > 0
             );
+
+        },
+
+
+        /*
+         * ============================================================
+         * FILTROS VISIBLES
+         *
+         * La sede se presenta desde el inicio. Los niveles de
+         * estructura aparecen progresivamente, después de seleccionar
+         * el nivel anterior. Los filtros de clasificación se mantienen
+         * disponibles desde el inicio, como ocurre con Cargo en el
+         * Directorio telefónico.
+         * ============================================================
+         */
+
+        visibleFilterFields() {
+
+            return this.availableFilterFields.filter(field => {
+
+                const level =
+                    this.getStructureLevelNumber(field);
+
+                if (!level) {
+                    return true;
+                }
+
+                if (level === 1) {
+
+                    const sedeField =
+                        this.orderedFilterFields.find(
+                            item =>
+                                this.normalizeFieldName(item) === 'sede'
+                        );
+
+                    return !sedeField ||
+                        Boolean(this.selectedFilters[sedeField]);
+
+                }
+
+                const previousLevelField =
+                    this.orderedFilterFields.find(
+                        item =>
+                            this.getStructureLevelNumber(item) === level - 1
+                    );
+
+                return Boolean(
+                    previousLevelField &&
+                    this.selectedFilters[previousLevelField]
+                );
+
+            });
 
         },
 
@@ -658,6 +719,51 @@ const ListingBlock = {
 
     methods: {
 
+        normalizeFieldName(value) {
+
+            return String(value ?? '')
+                .normalize('NFD')
+                .replace(/[\\u0300-\\u036f]/g, '')
+                .toLowerCase()
+                .trim();
+
+        },
+
+
+        getStructureLevelNumber(key) {
+
+            const match =
+                String(key ?? '').match(/^estructura_nivel_(\\d+)$/i);
+
+            return match ? Number(match[1]) : 0;
+
+        },
+
+
+        getOrganizationalPath(row) {
+
+            return Object.keys(row || {})
+
+                .filter(key =>
+                    this.getStructureLevelNumber(key) > 0
+                )
+
+                .sort((a, b) =>
+                    this.getStructureLevelNumber(a) -
+                    this.getStructureLevelNumber(b)
+                )
+
+                .map(key =>
+                    String(row[key] ?? '').trim()
+                )
+
+                .filter(Boolean)
+
+                .join(' / ');
+
+        },
+
+
         /*
          * ============================================================
          * DETECTAR COLUMNAS
@@ -777,43 +883,48 @@ const ListingBlock = {
                 return '';
             }
 
+            const level =
+                this.getStructureLevelNumber(key);
+
+            if (level) {
+
+                const hierarchyLabels = {
+                    1: 'Órgano / unidad principal',
+                    2: 'Dependencia',
+                    3: 'Subdependencia',
+                    4: 'Área / servicio'
+                };
+
+                return hierarchyLabels[level] ||
+                    `Estructura (nivel ${level})`;
+
+            }
+
             const labels = {
 
                 group: 'Categoría',
-
                 subgroup: 'Subcategoría',
-
                 text: 'Nombre',
-
                 description: 'Descripción',
-
-                Clasificación:
-                    'Clasificación',
-
-                'Unidad de organización':
-                    'Unidad de organización',
-
-                'Órgano responsable':
-                    'Órgano responsable',
-
-                'Tipo de documento':
-                    'Tipo de documento',
-
-                Sede:
-                    'Sede'
+                clasificacion: 'Clasificación',
+                'unidad de organizacion': 'Unidad de organización',
+                'organo responsable': 'Órgano responsable',
+                'tipo de documento': 'Tipo de documento',
+                'tipo de documento normativo': 'Tipo de documento normativo',
+                sede: 'Sede',
+                codigo: 'Código',
+                version: 'Versión',
+                'aprobado por': 'Aprobado por',
+                'fecha de aprobacion': 'Fecha de aprobación',
+                observaciones: 'Observaciones'
 
             };
 
-            return labels[key] ||
-                key
-                    .replace(
-                        /_/g,
-                        ' '
-                    )
-                    .replace(
-                        /\b\w/g,
-                        letter =>
-                            letter.toUpperCase()
+            return labels[this.normalizeFieldName(key)] ||
+                String(key)
+                    .replace(/_/g, ' ')
+                    .replace(/\\b\\w/g, letter =>
+                        letter.toUpperCase()
                     );
 
         },
@@ -831,7 +942,8 @@ const ListingBlock = {
 
                 .filter(
                     column =>
-                        column.key !== 'text'
+                        column.key !== 'text' &&
+                        this.getStructureLevelNumber(column.key) === 0
                 )
 
                 .map(column => ({
@@ -853,6 +965,28 @@ const ListingBlock = {
                             : undefined
 
                 }));
+
+
+            const organizationalPath =
+                this.getOrganizationalPath(row);
+
+            if (organizationalPath) {
+
+                const sedeIndex =
+                    items.findIndex(item =>
+                        this.normalizeFieldName(item.label) === 'sede'
+                    );
+
+                items.splice(
+                    sedeIndex >= 0 ? sedeIndex + 1 : 0,
+                    0,
+                    {
+                        label: 'Órgano / Unidad',
+                        value: organizationalPath
+                    }
+                );
+
+            }
 
 
         if (
@@ -974,21 +1108,21 @@ const ListingBlock = {
                 class="grid grid-cols-1 gap-4"
                 :class="{
                     'md:grid-cols-[minmax(180px,auto)_minmax(280px,1fr)]':
-                        availableFilterFields.length === 1,
+                        visibleFilterFields.length === 1,
 
                     'md:grid-cols-[minmax(180px,auto)_minmax(180px,auto)_minmax(280px,1fr)]':
-                        availableFilterFields.length === 2,
+                        visibleFilterFields.length === 2,
 
                     'md:grid-cols-3':
-                        availableFilterFields.length === 3,
+                        visibleFilterFields.length === 3,
 
                     'md:grid-cols-4':
-                        availableFilterFields.length >= 4
+                        visibleFilterFields.length >= 4
                 }"
             >
 
                 <app-select
-                    v-for="field in availableFilterFields"
+                    v-for="field in visibleFilterFields"
                     :key="field"
                     v-model="selectedFilters[field]"
                     :placeholder="'Seleccionar: ' + getColumnLabel(field)"
@@ -1002,10 +1136,10 @@ const ListingBlock = {
                     placeholder="Buscar..."
                     :class="{
                         'md:col-span-3':
-                            availableFilterFields.length === 3,
+                            visibleFilterFields.length === 3,
 
                         'md:col-span-4':
-                            availableFilterFields.length >= 4
+                            visibleFilterFields.length >= 4
                     }"
                 />
 
@@ -1168,7 +1302,7 @@ const ListingBlock = {
 
                 <card-list
                     v-for="row in paginatedRows"
-                    :key="row.text"
+                    :key="row.id || row.text"
                     variant="info"
                     :title="row.text"
                     :items="getCardItems(row)"
