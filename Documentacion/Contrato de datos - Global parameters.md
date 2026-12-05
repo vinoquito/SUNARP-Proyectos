@@ -392,6 +392,27 @@ Reglas obligatorias:
 
 ---
 
+### 3.6. Documentos normativos SUNARP
+
+#### Pestaña `tipo_documento_normativo`
+
+Fuente maestra: `Global parameters.tipo_documento_normativo`.
+
+Encabezados exactos: `id, name`.
+
+Nombres registrados en el catálogo:
+- Directiva
+- Lineamiento
+- Reglamento
+- Procedimiento
+- Manual
+- Instructivo
+- Mapa
+
+Los identificadores `id` deben ser numéricos, únicos y persistentes. Los IDs vacíos se asignan una sola vez mediante el procedimiento administrativo controlado del módulo Documentos normativos. No son números de fila, posiciones, abreviaturas ni valores derivados del nombre. Una vez asignados no se recalculan al editar nombres o reordenar la pestaña.
+
+Este catálogo es común y maestro. No se administra mediante un CRUD local dentro de Documentos normativos. El libro operativo mantiene su propia pestaña auxiliar `tipo_documento_normativo` alimentada desde esta fuente mediante `IMPORTRANGE`; la dependencia se declara en `INTRANET_SOURCE_DEPENDENCIES.NORMATIVE_DOCUMENTS`.
+
 ## 4. Catálogos maestros de autorización en Global parameters
 
 Los cinco catálogos de autorización indicados a continuación se leen y escriben en MASTER_DATA. Los nombres de la primera columna son identificadores lógicos históricos del código; los de la segunda son los nombres físicos exactos de las pestañas. No crear pestañas con los nombres lógicos ni conservar lecturas/escrituras paralelas en el libro Seguridad.
