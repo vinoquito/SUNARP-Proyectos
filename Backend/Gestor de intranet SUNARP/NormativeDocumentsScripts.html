@@ -199,16 +199,6 @@
         onClick: record => openForm(record)
       });
     }
-    if (state.data.capabilities.canPublish === true) {
-      actions.push({
-        label: 'Publicar',
-        icon: 'publish',
-        variant: 'primary',
-        title: 'Publicar documento normativo',
-        onClick: record => publishRecord(record),
-        visible: record => record.active !== true
-      });
-    }
     if (state.data.capabilities.canDelete === true) {
       actions.push({
         label: 'Eliminar',
@@ -378,6 +368,15 @@
     makeFormField(form, fields, 'description', 'Descripción', editing ? record.description : '', {
       kind: 'textarea', rows: 3, maxLength: 3000
     });
+    makeFormField(form, fields, 'icon', 'Icono (metadato Intranet)', editing ? record.icon : '', { maxLength: 120 });
+    makeFormField(form, fields, 'block', 'Bloque (metadato Intranet)', editing ? record.block : '', { maxLength: 120 });
+    makeFormField(form, fields, 'mode', 'Modo (metadato Intranet)', editing ? record.mode : '', { maxLength: 120 });
+    makeFormField(form, fields, 'presentationType', 'Tipo de presentación (metadato Intranet)', editing ? record.presentationType : '', { maxLength: 120 });
+    makeFormField(form, fields, 'imageName', 'Nombre de imagen (image_name)', editing ? record.imageName : '', { maxLength: 250 });
+    makeFormField(form, fields, 'imageId', 'Identificador de imagen (image_id)', editing ? record.imageId : '', {
+      maxLength: 250,
+      hint: 'Este campo conserva la referencia de imagen de Intranet; no debe utilizarse para almacenar el identificador del PDF.'
+    });
     makeFormField(form, fields, 'urlDestination', 'Enlace del documento', editing ? record.urlDestination : '', {
       inputType: 'url',
       required: true,
@@ -428,6 +427,12 @@
             approvalDate: fields.approvalDate.value,
             observations: fields.observations.value.trim(),
             description: fields.description.value.trim(),
+            icon: fields.icon.value.trim(),
+            block: fields.block.value.trim(),
+            mode: fields.mode.value.trim(),
+            presentationType: fields.presentationType.value.trim(),
+            imageName: fields.imageName.value.trim(),
+            imageId: fields.imageId.value.trim(),
             urlDestination: fields.urlDestination.value.trim(),
             target: fields.target.value,
             order: fields.order.value
@@ -456,29 +461,6 @@
       footer,
       size: 'lg'
     });
-  }
-
-  async function publishRecord(record) {
-    const confirmed = await SUNARPUI.confirmAction({
-      title: '¿Publicar documento normativo?',
-      text: 'El documento pasará a active = TRUE y quedará disponible para el consumidor CSV de Intranet.',
-      icon: 'warning',
-      confirmButtonText: 'Sí, publicar',
-      cancelButtonText: 'Cancelar'
-    });
-    if (!confirmed) return;
-    const finish = beginLoading('Publicando documento normativo...');
-    try {
-      const result = await rpc('publishNormativeDocument', record.id);
-      const current = state.data.records.find(item => item.id === record.id);
-      if (current) current.active = result.active === true;
-      renderTable();
-      notify('success', result.message || 'Documento normativo publicado correctamente.');
-    } catch (error) {
-      notify('error', error.message || 'No se pudo publicar el documento normativo.');
-    } finally {
-      finish();
-    }
   }
 
   async function deleteRecord(record) {
@@ -521,6 +503,11 @@
         if (notice) {
           notice.textContent = data.scopeNotice || '';
           notice.hidden = !data.scopeNotice;
+        }
+        const publicationNotice = $('normativeDocumentsPublicationNotice');
+        if (publicationNotice) {
+          publicationNotice.textContent = data.publicationNotice || '';
+          publicationNotice.hidden = !data.publicationNotice;
         }
         renderFilters();
         setPageActions();
