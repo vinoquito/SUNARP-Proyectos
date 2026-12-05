@@ -157,6 +157,17 @@ La prioridad es averiguar por qué la instantánea autorizada no se reutiliza y 
 - Después de cada intervención, comparar mediciones frías y calientes y dejar explícito qué mejoró, qué no mejoró y qué quedó pendiente.
 - No considerar que una prueba CI aprobada demuestra rendimiento real en Apps Script; la medición debe hacerse con registros de ejecución de Google Apps Script.
 
+## 4.1. Pendientes transversales — Documentos normativos y jerarquía compartida
+
+La implementación inicial de Documentos normativos y la API compartida de jerarquía se incorporan en la rama indicada. Quedan separados los siguientes pendientes:
+
+1. **Semántica de publicación:** el permiso `DOCUMENTOS_NORMATIVOS_PUBLICAR` es distinto de `CAMBIAR_ESTADO`, pero la documentación no define su efecto persistente ni su relación con `active`. No mapear PUBLICAR a `active = TRUE`, ni crear `published` u otro estado. La operación permanece pendiente de definición.
+2. **Migración operativa controlada:** primero asignar una sola vez IDs numéricos en `Global parameters.tipo_documento_normativo`; esperar la réplica `IMPORTRANGE`; después ejecutar la migración protegida de la hoja operativa. La migración debe validarse con los responsables y comprobar el CSV consumido por Intranet. No se ha ejecutado sobre hojas reales.
+3. **Validación Apps Script:** sincronizar manualmente SUNARP UI, SUNARP Core y Gestor en el orden que corresponda y probar permisos, ámbitos, migraciones, filtros y compatibilidad CSV. CI no demuestra validación visual ni ejecución sobre las hojas reales.
+4. **Desviación de fuentes pendiente:** `AgentsSunarpService.js` todavía obtiene sedes de `DIRECTORY.sede`; Agentes debe disponer de su propia réplica local `sede` desde Global parameters. Registrar y revisar desviaciones equivalentes en los demás módulos en una etapa transversal posterior; no se corrige aquí.
+5. **Adopción de jerarquía:** migrar progresivamente la construcción local de árboles/recorridos de los módulos existentes hacia SUNARP Core y el servicio compartido del Gestor. Documentos normativos es el primer consumidor; esta tarea no incluye reescribir otros módulos.
+6. **Archivos en Drive:** carga, Drive API, carpetas por sede/unidad, reemplazo y eliminación siguen fuera de alcance. En la versión inicial se ingresa manualmente `url_destination`.
+
 ## 5. Siguiente orden de trabajo
 
 1. Cerrar la validación de caché de Asignaciones (segunda apertura y `cacheHit:true` de Roles/RolPermiso).
