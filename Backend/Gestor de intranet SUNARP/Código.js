@@ -362,7 +362,7 @@ function _mergeNormativeDocumentsNavigationItems_(sourceItems) {
       icon: 'article',
       route: '',
       order: 20,
-      permissionCode: ''
+      permissionCode: 'DOCUMENTOS_NORMATIVOS_VER'
     };
     items.push(parent);
     usedIds.add(id);
