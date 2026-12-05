@@ -1,4 +1,31 @@
 <section data-app-view="normativa-administrativa" hidden>
+  <style>
+    .normative-documents-form-hierarchy {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 16px;
+      width: 100%;
+      min-width: 0;
+    }
+    .normative-documents-form-hierarchy:empty { display: none; }
+    .normative-documents-form-hierarchy .sunarp-form-field {
+      width: 100%;
+      min-width: 0;
+    }
+    .normative-documents-form .sunarp-input,
+    .normative-documents-form .sunarp-select {
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    @media (max-width: 720px) {
+      .normative-documents-form-hierarchy {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>
+
   <div class="directory-page">
     <article class="sunarp-card">
       <div id="normativeDocumentsFilters" class="sunarp-filter-bar"></div>
