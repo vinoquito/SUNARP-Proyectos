@@ -171,13 +171,15 @@ test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por
   assert.doesNotMatch(pageScript, /parent_id|function buildHierarchy|function getDescendants/i);
   assert.match(pageScript, /rowActions:\s*actions/);
   assert.doesNotMatch(pageScript, /label:\s*['"]Publicar['"]/);
+  assert.match(pageScript, /const ROUTE = 'normativa-administrativa'/);
+  assert.match(view, /data-app-view="normativa-administrativa"/);
   assert.match(view, /normativeDocumentsFilters/);
   assert.match(view, /normativeDocumentsTable/);
   assert.match(index, /include\('NormativeDocumentsScripts'\)/);
   assert.match(views, /include\('ViewNormativeDocuments'\)/);
 });
 
-test('la navegación incorpora el módulo debajo de Gestión de contenidos sin duplicar el grupo', () => {
+test('reutiliza la ruta y la jerarquía existente de Normativa administrativa sin duplicar el menú', () => {
   const start = appSource.indexOf('function _mergeNormativeDocumentsNavigationItems_');
   const end = appSource.indexOf('function getNavigationItems_(', start);
   assert.ok(start >= 0 && end > start);
@@ -185,18 +187,30 @@ test('la navegación incorpora el módulo debajo de Gestión de contenidos sin d
   vm.runInContext(appSource.slice(start, end), sandbox, { filename: 'Código.js navigation' });
 
   const result = sandbox._mergeNormativeDocumentsNavigationItems_([
-    { id: 'GROUP_CONTENT', label: 'Gestión de contenidos', parentId: '', order: 20 },
-    { id: 'AGENTS', label: 'Agentes SUNARP', route: 'agentes-sunarp', order: 8 }
+    { id: 'CONTENIDOS', parentId: '', label: 'Gestión de contenidos', route: '', order: 1 },
+    { id: 'NORMATIVA', parentId: 'CONTENIDOS', label: 'Normativa', route: '', order: 3 },
+    {
+      id: 'NORMATIVA_ADMIN',
+      parentId: 'NORMATIVA',
+      label: 'Normativa administrativa emitida por la SUNARP',
+      description: 'Administración de la normativa administrativa institucional.',
+      route: 'normativa-administrativa',
+      order: 4,
+      permissionCode: ''
+    },
+    { id: 'SISTEMAS_GESTION', parentId: 'CONTENIDOS', label: 'Sistemas de gestión', route: 'sistemas-gestion', order: 5 }
   ]);
-  const groups = result.filter(item => item.label === 'Gestión de contenidos');
-  const item = result.find(candidate => candidate.route === 'documentos-normativos');
-  assert.equal(groups.length, 1);
-  assert.ok(item);
-  assert.equal(item.parentId, 'GROUP_CONTENT');
-  assert.equal(item.permissionCode, 'DOCUMENTOS_NORMATIVOS_VER');
-  assert.equal(item.order, 9);
-});
 
+  const item = result.find(candidate => candidate.route === 'normativa-administrativa');
+  assert.ok(item);
+  assert.equal(item.id, 'NORMATIVA_ADMIN');
+  assert.equal(item.parentId, 'NORMATIVA');
+  assert.equal(item.label, 'Normativa administrativa emitida por la SUNARP');
+  assert.equal(item.permissionCode, 'DOCUMENTOS_NORMATIVOS_VER');
+  assert.equal(result.filter(candidate => candidate.route === 'normativa-administrativa').length, 1);
+  assert.equal(result.some(candidate => candidate.route === 'documentos-normativos'), false);
+  assert.equal(result.find(candidate => candidate.id === 'NORMATIVA').parentId, 'CONTENIDOS');
+});
 test('la migración resuelve nombres heredados a referencias canónicas y normaliza el estado', () => {
   const sandbox = vm.createContext({
     SUNARPCore: {
