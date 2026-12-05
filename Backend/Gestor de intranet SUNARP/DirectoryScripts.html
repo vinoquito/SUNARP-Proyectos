@@ -1962,7 +1962,14 @@ async function deleteDirectoryEntry(record) {
      12. ACCIÓN SUPERIOR: NUEVO SERVIDOR
      ===================================================== */
 
+  function isCurrentPage() {
+    const active = document.querySelector('#sunarpNavigation [data-nav-route].is-active');
+    return Boolean(active && active.dataset.navRoute === 'informacion-personal');
+  }
+
   function setPageActions() {
+
+    if (!isCurrentPage()) return;
 
     if (
       !window.SUNARPUI ||
@@ -1988,6 +1995,11 @@ async function deleteDirectoryEntry(record) {
 
 
   function clearPageActions() {
+
+    if (!isCurrentPage()) {
+      state.pageActionsActive = false;
+      return;
+    }
 
     if (
       state.pageActionsActive &&
