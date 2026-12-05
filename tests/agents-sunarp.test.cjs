@@ -366,6 +366,12 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.ok(agentsUiSource.includes("label: 'Historial'"));
   assert.ok(agentsUiSource.includes('window.SUNARPAccessHistory.open('));
   assert.ok(agentsUiSource.includes('SUNARPUI.setPageActions('));
+  assert.match(agentsUiSource, /function isCurrentPage\(\)[\s\S]*active\.dataset\.navRoute === ROUTE/);
+  assert.match(agentsUiSource, /function setPageActions\(\)[\s\S]*if \(!isCurrentPage\(\)\) return/);
+  assert.match(agentsUiSource, /function clearPageActions\(\)[\s\S]*if \(!isCurrentPage\(\)\)/);
+  assert.match(directoryUiSource, /function isCurrentPage\(\)[\s\S]*active\.dataset\.navRoute === 'informacion-personal'/);
+  assert.match(directoryUiSource, /function setPageActions\(\)[\s\S]*if \(!isCurrentPage\(\)\) return/);
+  assert.match(directoryUiSource, /function clearPageActions\(\)[\s\S]*if \(!isCurrentPage\(\)\)/);
   assert.match(agentsUiSource, /SUNARPUI\.confirmAction\(/);
   assert.doesNotMatch(agentsUiSource, /Swal\.fire\(/);
   assert.ok(agentsUiSource.includes('if (editing && capabilities.canEdit !== true)'));
