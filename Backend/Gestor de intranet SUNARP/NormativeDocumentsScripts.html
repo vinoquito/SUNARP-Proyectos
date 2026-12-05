@@ -526,8 +526,9 @@
           if (!data.capabilities ||
               typeof data.capabilities.canCreate !== 'boolean' ||
               typeof data.capabilities.canEdit !== 'boolean' ||
+              typeof data.capabilities.canChangeStatus !== 'boolean' ||
               typeof data.capabilities.canDelete !== 'boolean') {
-            invalidFields.push('capabilities.canCreate / canEdit / canDelete');
+            invalidFields.push('capabilities.canCreate / canEdit / canChangeStatus / canDelete');
           }
           if (data.contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V1') {
             invalidFields.push('contractVersion (servicio desactualizado o respuesta de otra versión)');
