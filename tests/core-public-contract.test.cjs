@@ -24,6 +24,9 @@ test('el inventario público de SUNARP Core coincide con el contrato documentado
     'authorizationHasPermission',
     'authorizationIsRecordInScope',
     'deleteRecord',
+    'buildOrganizationHierarchy',
+    'getOrganizationAncestors',
+    'getOrganizationDescendants',
     'findRecordsByFields',
     'getCachedValue',
     'getOrBuildCachedValue',
@@ -42,6 +45,7 @@ test('el inventario público de SUNARP Core coincide con el contrato documentado
     'removeCachedValue',
     'removeCachedValues',
     'resolveAuthorizationContext',
+    'resolveOrganizationPath',
     'resolveIdentity',
     'runCoreTests',
     'runSourceWriteBatch',
@@ -128,7 +132,7 @@ test('el documento del contrato declara exactamente los métodos públicos y sus
   for (const match of section[1].matchAll(rowPattern)) {
     documented.set(match[1], match[2]);
   }
-  assert.equal(documented.size, 32, 'El inventario documentado debe contener 31 métodos públicos.');
+  assert.equal(documented.size, 36, 'El inventario documentado debe contener las 36 funciones públicas.');
 
   const declarations = new Map();
   for (const file of collectFiles(coreDir, new Set(['.js']))) {
