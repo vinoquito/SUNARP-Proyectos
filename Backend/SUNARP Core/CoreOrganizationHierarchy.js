@@ -353,9 +353,9 @@ function resolveOrganizationPath(records, siteId, names, options) {
         ' es ambiguo dentro de la sede ' + expectedSiteId + '.'
       );
     }
+    if (selected) ancestorIds.push(selected.id);
     selected = matches[0];
     pathParts.push(selected.name);
-    if (level > 0) ancestorIds.push(selected.id);
     candidates = index.childrenByParent.get(selected.id) || [];
   });
 
