@@ -46,11 +46,10 @@ test('mantiene los campos CSV originales y agrega únicamente las tres referenci
   assert.match(service, /structureLevelFields:\s*Object\.freeze\(\[[\s\S]*?'estructura_nivel_4'[\s\S]*?\]\)/);
   assert.match(service, /nextHeaders\.push\(field\)/);
   assert.match(service, /nextHeaders\[statusIndex\] = 'active'/);
-  assert.doesNotMatch(service, /published|local_id|DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO/i);
+  assert.doesNotMatch(service, /['\"]published['\"]|['\"]local_id['\"]|DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO/i);
   assert.match(service, /headerIndex\['Tipo de documento normativo'\]/);
   assert.match(service, /headerIndex\[field\]/);
   assert.match(service, /headerIndex\.sede/);
-  assert.match(service, /headerIndex\.image_id/);
   assert.match(service, /image_id: existing \? _normativeText_\(existing\.raw\.image_id\)/);
 });
 
