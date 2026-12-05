@@ -73,11 +73,39 @@
 
     </button>
 
+    <button
+      type="button"
+      class="sunarp-icon-button sunarp-sidebar-toggle-button"
+      id="sunarpSidebarToggleButton"
+      aria-label="Ocultar menú lateral"
+      aria-controls="sunarpSidebar"
+      aria-expanded="true"
+      title="Ocultar menú lateral">
+
+      <span
+        class="material-symbols-outlined"
+        id="sunarpSidebarToggleIcon"
+        aria-hidden="true">menu_open</span>
+
+    </button>
+
     <div class="sunarp-topbar-brand">
       <span class="sunarp-brand-mark" aria-hidden="true">S</span>
       <strong id="sunarpBrandName">
         Gestor de intranet SUNARP
       </strong>
+    </div>
+
+    <div
+      class="sunarp-user-profile"
+      id="sunarpUserProfile"
+      role="group"
+      aria-label="Usuario autenticado"
+      hidden>
+
+      <span class="sunarp-user-name" id="sunarpUserName"></span>
+      <span class="sunarp-user-role" id="sunarpUserRole"></span>
+
     </div>
 
   </header>

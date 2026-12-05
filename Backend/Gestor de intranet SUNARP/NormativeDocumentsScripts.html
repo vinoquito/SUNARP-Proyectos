@@ -1,0 +1,675 @@
+<script>
+(function () {
+  'use strict';
+
+  const ROUTE = 'normativa-administrativa';
+  const state = {
+    loaded: false,
+    loading: false,
+    loadPromise: null,
+    data: null,
+    table: null,
+    siteId: '',
+    typeId: '',
+    hierarchyPath: [],
+    hasTotalScope: false,
+    pageActionsActive: false
+  };
+
+  const $ = id => document.getElementById(id);
+
+  function rpc(method, ...args) {
+    return new Promise((resolve, reject) => {
+      const runner = google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(reject);
+      if (typeof runner[method] !== 'function') {
+        reject(new Error('No existe el servicio "' + method + '".'));
+        return;
+      }
+      runner[method](...args);
+    });
+  }
+
+  function requestInitialData() {
+    return rpc('getNormativeDocumentsData').then(data => {
+      if (data && typeof data === 'object') return data;
+      console.warn('[NormativeDocumentsPage] El primer intento devolvió una respuesta vacía. Se repetirá la consulta inicial.');
+      return new Promise(resolve => window.setTimeout(resolve, 250))
+        .then(() => rpc('getNormativeDocumentsData'))
+        .then(retryData => {
+          if (!retryData || typeof retryData !== 'object') {
+            throw new Error('El servidor devolvió una respuesta vacía en dos intentos al consultar Documentos normativos.');
+          }
+          return retryData;
+        });
+    });
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = text;
+    return node;
+  }
+
+  function notify(type, message) {
+    SUNARPUI.notify(type, message);
+  }
+
+  function beginLoading(message) {
+    const table = $('normativeDocumentsTable');
+    return SUNARPUI.beginSectionLoading(table, {
+      message: message || 'Consultando documentos normativos...'
+    });
+  }
+
+  function destroyTable() {
+    if (state.table && typeof state.table.destroy === 'function') {
+      state.table.destroy();
+    }
+    state.table = null;
+  }
+
+  function selectedStructureNode() {
+    const id = state.hierarchyPath.length
+      ? state.hierarchyPath[state.hierarchyPath.length - 1]
+      : '';
+    return (state.data && state.data.hierarchy && state.data.hierarchy.nodes || [])
+      .find(node => node.id === id) || null;
+  }
+
+  function filteredRecords() {
+    const selectedNode = selectedStructureNode();
+    const allowedStructureIds = selectedNode
+      ? new Set([selectedNode.id].concat(selectedNode.descendantIds || []))
+      : null;
+
+    return (state.data && state.data.records || []).filter(record => {
+      if (state.siteId && record.siteId !== state.siteId) return false;
+      if (state.typeId && String(record.documentTypeId) !== state.typeId) return false;
+      if (allowedStructureIds &&
+          (!record.structureId || !allowedStructureIds.has(record.structureId))) return false;
+      return true;
+    });
+  }
+
+  function appendFilterField(container, id, label, options, value, placeholder, onChange, disabled) {
+    const wrapper = element('div', 'sunarp-filter');
+    const labelElement = element('label', '', label);
+    labelElement.htmlFor = id;
+    const select = SUNARPUI.createSelect(options, value || '');
+    select.id = id;
+    select.disabled = disabled === true;
+    wrapper.append(labelElement, select);
+    container.appendChild(wrapper);
+    select.addEventListener('change', () => onChange(select.value));
+    return select;
+  }
+
+  // Replica el criterio de Información de personal: el nombre del filtro
+  // procede del tipo real de estructura, no de un número de nivel.
+  function getHierarchyLabel(nodes, level) {
+    const types = Array.from(new Set((nodes || [])
+      .map(node => String(node && node.tipo_estructura_name || '').trim())
+      .filter(Boolean)));
+    if (types.length === 1) {
+      return types[0].charAt(0).toLocaleUpperCase() + types[0].slice(1);
+    }
+    return level === 0 ? 'Órgano o dependencia' : 'Unidad o dependencia';
+  }
+
+  /**
+   * Reduce el catálogo autorizado a las rutas organizacionales que realmente
+   * están referenciadas por documentos visibles en la sede seleccionada.
+   * Igual que Información de personal, conserva los ancestros necesarios para
+   * navegar, pero no ofrece ramas sin registros del módulo.
+   */
+  function _normativeBuildHierarchySelectableIds_(records, hierarchyNodes, siteId) {
+    const expectedSiteId = String(siteId || '').trim();
+    const nodesById = new Map((Array.isArray(hierarchyNodes) ? hierarchyNodes : [])
+      .map(node => [String(node && node.id || '').trim(), node])
+      .filter(entry => entry[0]));
+    const selectableIds = new Set();
+
+    (Array.isArray(records) ? records : []).forEach(record => {
+      if (String(record && record.siteId || '').trim() !== expectedSiteId) return;
+      const structureId = String(record && record.structureId || '').trim();
+      if (!structureId) return;
+      const node = nodesById.get(structureId);
+      if (!node || String(node.sede_id || '').trim() !== expectedSiteId) return;
+
+      (Array.isArray(node.ancestorIds) ? node.ancestorIds : [])
+        .concat([node.id])
+        .forEach(id => {
+          const key = String(id || '').trim();
+          if (key && nodesById.has(key)) selectableIds.add(key);
+        });
+    });
+
+    return selectableIds;
+  }
+
+  function _normativeGetSelectableHierarchyNodes_(nodes, selectableIds, siteId) {
+    const expectedSiteId = String(siteId || '').trim();
+    const allowed = selectableIds instanceof Set ? selectableIds : new Set();
+    return (Array.isArray(nodes) ? nodes : []).filter(node =>
+      node &&
+      String(node.sede_id || '').trim() === expectedSiteId &&
+      allowed.has(String(node.id || '').trim())
+    );
+  }
+
+  function renderHierarchyFilters(container) {
+    if (!container || !state.data || !state.siteId) return;
+    const selectableIds = _normativeBuildHierarchySelectableIds_(
+      state.data.records,
+      state.data.hierarchy.nodes,
+      state.siteId
+    );
+    const roots = _normativeGetSelectableHierarchyNodes_(
+      state.data.hierarchy.roots,
+      selectableIds,
+      state.siteId
+    );
+
+    function appendLevel(nodes, level) {
+      const selectableNodes = _normativeGetSelectableHierarchyNodes_(
+        nodes,
+        selectableIds,
+        state.siteId
+      );
+      if (!selectableNodes.length) return;
+
+      const previous = state.hierarchyPath[level] || '';
+      const exists = selectableNodes.some(node => node.id === previous);
+      if (!exists && previous) state.hierarchyPath = state.hierarchyPath.slice(0, level);
+      const selected = exists ? previous : '';
+      const select = appendFilterField(
+        container,
+        'normativeDocumentsHierarchyFilter' + level,
+        getHierarchyLabel(selectableNodes, level),
+        [
+          { value: '', label: level === 0 ? 'Todas' : 'Todas las dependencias' },
+          ...selectableNodes.map(node => ({ value: node.id, label: node.name }))
+        ],
+        selected,
+        '',
+        value => {
+          state.hierarchyPath = state.hierarchyPath.slice(0, level);
+          if (value) state.hierarchyPath.push(value);
+          renderFilters();
+          renderTable();
+        }
+      );
+      const selectedNode = selectableNodes.find(node => node.id === selected);
+      if (selectedNode && Array.isArray(selectedNode.children) && selectedNode.children.length) {
+        appendLevel(selectedNode.children, level + 1);
+      }
+      return select;
+    }
+
+    appendLevel(roots, 0);
+  }
+
+  function renderFilters() {
+    const container = $('normativeDocumentsFilters');
+    if (!container || !state.data) return;
+    container.replaceChildren();
+
+    const sites = state.data.sites || [];
+    const hasTotalScope = state.hasTotalScope === true;
+    const fixedSingleSede = !hasTotalScope && sites.length === 1;
+    if (state.siteId && !sites.some(site => site.id === state.siteId)) state.siteId = '';
+    if (fixedSingleSede) state.siteId = sites[0].id;
+    const siteSelect = appendFilterField(
+      container,
+      'normativeDocumentsSedeFilter',
+      'Sede',
+      [
+        { value: '', label: hasTotalScope ? 'Seleccione una opción' : 'Seleccione una sede' },
+        ...sites.map(site => ({ value: site.id, label: site.name }))
+      ],
+      state.siteId,
+      '',
+      value => {
+        state.siteId = value;
+        state.hierarchyPath = [];
+        renderFilters();
+        renderTable();
+      },
+      sites.length === 0 || fixedSingleSede
+    );
+    if (fixedSingleSede) siteSelect.value = sites[0].id;
+    const siteWrapper = siteSelect.closest('.sunarp-filter');
+    if (siteWrapper) siteWrapper.hidden = fixedSingleSede;
+
+    // Cada nivel jerárquico se inserta como filtro hermano en la misma barra,
+    // igual que en Información de personal; no se anidan en una segunda columna.
+    renderHierarchyFilters(container);
+
+    // El tipo de documento se presenta al final de los filtros.
+    appendFilterField(
+      container,
+      'normativeDocumentsTypeFilter',
+      'Tipo de documento',
+      [
+        { value: '', label: 'Todos los tipos' },
+        ...(state.data.types || []).map(type => ({
+          value: String(type.id),
+          label: type.name
+        }))
+      ],
+      state.typeId,
+      '',
+      value => {
+        state.typeId = value;
+        renderTable();
+      }
+    );
+  }
+
+
+  function statusCell(record) {
+    return SUNARPUI.createStatusAction({
+      active: record.active === true,
+      className: 'access-status-cell',
+      onChange: async nextActive => {
+        const result = await rpc('setNormativeDocumentStatus', record.id, nextActive);
+        record.active = result && typeof result.active === 'boolean'
+          ? result.active
+          : nextActive;
+        const index = state.data.records.findIndex(item => item.id === record.id);
+        if (index >= 0) state.data.records[index] = record;
+        if (state.table && typeof state.table.setData === 'function') {
+          state.table.setData(filteredRecords());
+        }
+        notify('success', result && result.message ||
+          (record.active ? 'Documento activado correctamente.' : 'Documento desactivado correctamente.'));
+        return Object.assign({}, result, { active: record.active });
+      },
+      onError: error => notify('error', error.message || 'No se pudo cambiar el estado del documento.')
+    });
+  }
+
+  function renderTable() {
+    if (!state.data) return;
+    const actions = [];
+    if (state.data.capabilities.canEdit === true) {
+      actions.push({
+        label: 'Editar',
+        icon: 'edit',
+        variant: 'primary',
+        title: 'Editar documento normativo',
+        onClick: record => openForm(record)
+      });
+    }
+    actions.push({
+      label: 'Historial',
+      icon: 'history',
+      variant: 'primary',
+      title: 'Consultar historial del documento normativo',
+      onClick: record => {
+        if (!window.SUNARPAccessHistory ||
+            typeof window.SUNARPAccessHistory.open !== 'function') {
+          notify('error', 'No está disponible el componente de historial.');
+          return;
+        }
+        window.SUNARPAccessHistory.open(
+          'DOCUMENTO_NORMATIVO', record.id, record.title
+        );
+      }
+    });
+    if (state.data.capabilities.canDelete === true) {
+      actions.push({
+        label: 'Eliminar',
+        icon: 'delete',
+        variant: 'danger',
+        title: 'Eliminar documento normativo',
+        onClick: record => deleteRecord(record)
+      });
+    }
+
+    const options = {
+      containerId: 'normativeDocumentsTable',
+      mode: 'client',
+      data: filteredRecords(),
+      emptyMessage: 'No se encontraron documentos normativos para los filtros seleccionados.',
+      columns: [
+        { key: 'title', label: 'Documento normativo', searchable: true },
+        { key: 'documentType', label: 'Tipo', searchable: true },
+        { key: 'code', label: 'Código', searchable: true },
+        { key: 'sede', label: 'Sede', searchable: true },
+        { key: 'organizationPath', label: 'Órgano / Unidad', searchable: true },
+        {
+          key: 'active',
+          label: 'Estado',
+          align: 'center',
+          searchable: false,
+          render: (_value, record) => statusCell(record)
+        }
+      ],
+      rowActions: actions,
+      search: true,
+      searchPlaceholder: 'Buscar por denominación, tipo, código, sede o unidad orgánica...',
+      pageSize: 10,
+      pageSizeOptions: [10, 25, 50]
+    };
+    if (!state.table) state.table = SUNARPUI.createDataTable(options);
+    else state.table.setData(options.data);
+  }
+
+
+  function isCurrentPage() {
+    const active = document.querySelector('#sunarpNavigation [data-nav-route].is-active');
+    return Boolean(active && active.dataset.navRoute === ROUTE);
+  }
+
+  function setPageActions() {
+    if (!isCurrentPage()) return;
+    if (!window.SUNARPUI || typeof SUNARPUI.setPageActions !== 'function') return;
+    const canCreate = state.data && state.data.capabilities &&
+      state.data.capabilities.canCreate === true;
+    SUNARPUI.setPageActions(canCreate ? [{
+      label: 'Nuevo documento',
+      icon: 'add',
+      variant: 'primary',
+      onClick: () => openForm(null)
+    }] : []);
+    state.pageActionsActive = true;
+  }
+
+  function clearPageActions() {
+    if (!isCurrentPage()) {
+      state.pageActionsActive = false;
+      return;
+    }
+    if (state.pageActionsActive && window.SUNARPUI &&
+        typeof SUNARPUI.clearPageActions === 'function') {
+      SUNARPUI.clearPageActions();
+    }
+    state.pageActionsActive = false;
+  }
+
+  function findHierarchyNode(id) {
+    return (state.data && state.data.hierarchy && state.data.hierarchy.nodes || [])
+      .find(node => node.id === id) || null;
+  }
+
+  function renderFormOrganizationFields(host, siteId, selectedIds) {
+    host.replaceChildren();
+    if (!siteId) return;
+    const roots = (state.data.hierarchy.roots || []).filter(node => node.sede_id === siteId);
+    if (!roots.length) {
+      host.appendChild(element('p', 'access-field-hint',
+        'La sede seleccionada no tiene unidades orgánicas disponibles dentro de tus ámbitos.'));
+      return;
+    }
+    let nodes = roots;
+    let level = 0;
+    while (nodes.length) {
+      const selectedId = selectedIds[level] || '';
+      const exists = nodes.some(node => node.id === selectedId);
+      if (!exists) selectedIds.splice(level);
+      const value = exists ? selectedId : '';
+      const field = SUNARPUI.createField({
+        label: getHierarchyLabel(nodes, level),
+        kind: 'select',
+        value,
+        placeholder: level === 0 ? 'Seleccione un órgano o dependencia' : 'Seleccione una dependencia',
+        options: [
+          { value: '', label: level === 0 ? 'Sin órgano o dependencia' : 'Sin dependencia' },
+          ...nodes.map(node => ({ value: node.id, label: node.name }))
+        ]
+      });
+      host.appendChild(field.wrapper);
+      field.input.addEventListener('change', () => {
+        selectedIds.splice(level);
+        if (field.input.value) selectedIds[level] = field.input.value;
+        renderFormOrganizationFields(host, siteId, selectedIds);
+      });
+      const selectedNode = nodes.find(node => node.id === value);
+      if (!selectedNode || !Array.isArray(selectedNode.children) || !selectedNode.children.length) break;
+      nodes = selectedNode.children;
+      level++;
+    }
+  }
+
+  function makeFormField(form, fields, name, label, value, options) {
+    const config = Object.assign({
+      label,
+      kind: 'input',
+      value: value === undefined || value === null ? '' : String(value)
+    }, options || {});
+    const field = SUNARPUI.createField(config);
+    field.input.name = name;
+    field.input.id = 'normativeDocumentField_' + name;
+    form.appendChild(field.wrapper);
+    fields[name] = field.input;
+    return field.input;
+  }
+
+  function openForm(record) {
+    const editing = Boolean(record);
+    const form = element('form', 'sunarp-form-grid normative-documents-form');
+    const fields = {};
+
+    makeFormField(form, fields, 'title', 'Denominación del documento', editing ? record.title : '', {
+      required: true, maxLength: 500
+    });
+    makeFormField(form, fields, 'documentTypeId', 'Tipo de documento normativo',
+      editing ? String(record.documentTypeId) : '', {
+        kind: 'select',
+        required: true,
+        options: (state.data.types || []).map(type => ({
+          value: String(type.id), label: type.name
+        })),
+        placeholder: 'Seleccione un tipo de documento'
+      });
+
+    const siteField = makeFormField(form, fields, 'siteId', 'Sede', editing ? record.siteId : state.siteId, {
+      kind: 'select',
+      required: true,
+      options: (state.data.sites || []).map(site => ({ value: site.id, label: site.name })),
+      placeholder: 'Seleccione una sede'
+    });
+
+    const orgHost = element('div', 'normative-documents-form-hierarchy');
+    form.appendChild(orgHost);
+    const selectedPathIds = editing ? (record.organizationPathIds || []).slice() : [];
+    renderFormOrganizationFields(orgHost, siteField.value, selectedPathIds);
+    siteField.addEventListener('change', () => {
+      selectedPathIds.splice(0);
+      renderFormOrganizationFields(orgHost, siteField.value, selectedPathIds);
+    });
+
+    makeFormField(form, fields, 'code', 'Código', editing ? record.code : '', { maxLength: 180 });
+    makeFormField(form, fields, 'version', 'Versión', editing ? record.version : '', { maxLength: 80 });
+    makeFormField(form, fields, 'approvedBy', 'Aprobado por', editing ? record.approvedBy : '', { maxLength: 300 });
+    makeFormField(form, fields, 'approvalDate', 'Fecha de aprobación', editing ? record.approvalDate : '', {
+      inputType: 'date'
+    });
+    makeFormField(form, fields, 'observations', 'Observaciones', editing ? record.observations : '', {
+      kind: 'textarea', rows: 2, maxLength: 1500
+    });
+    makeFormField(form, fields, 'urlDestination', 'Enlace del documento', editing ? record.urlDestination : '', {
+      inputType: 'url',
+      required: true,
+      maxLength: 2048,
+      placeholder: 'https://...'
+    });
+
+    const footer = element('div', 'access-modal-actions');
+    const cancel = SUNARPUI.createButton({
+      label: 'Cancelar',
+      variant: 'outline',
+      onClick: () => SUNARPUI.closeModal()
+    });
+    const save = SUNARPUI.createButton({
+      label: editing ? 'Guardar cambios' : 'Registrar documento',
+      variant: 'primary',
+      icon: 'save',
+      onClick: async () => {
+        if (!form.reportValidity() || save.disabled) return;
+        save.disabled = true;
+        const finish = beginLoading('Guardando documento normativo...');
+        try {
+          const structureId = selectedPathIds.length
+            ? selectedPathIds[selectedPathIds.length - 1]
+            : '';
+          const payload = {
+            action: editing ? 'edit' : 'create',
+            id: editing ? record.id : '',
+            title: fields.title.value.trim(),
+            siteId: siteField.value,
+            structureId,
+            documentTypeId: fields.documentTypeId.value,
+            code: fields.code.value.trim(),
+            version: fields.version.value.trim(),
+            approvedBy: fields.approvedBy.value.trim(),
+            approvalDate: fields.approvalDate.value,
+            observations: fields.observations.value.trim(),
+            urlDestination: fields.urlDestination.value.trim()
+          };
+          const result = await rpc('saveNormativeDocument', payload);
+          const index = state.data.records.findIndex(item => item.id === result.id);
+          if (index >= 0) state.data.records[index] = result.record;
+          else state.data.records.push(result.record);
+          SUNARPUI.closeModal();
+          renderTable();
+          notify('success', result.message || 'Documento normativo guardado correctamente.');
+        } catch (error) {
+          notify('error', error.message || 'No se pudo guardar el documento normativo.');
+        } finally {
+          finish();
+          if (save.isConnected) save.disabled = false;
+        }
+      },
+      onError: error => notify('error', error.message || 'No se pudo guardar el documento normativo.')
+    });
+    footer.appendChild(cancel);
+    footer.appendChild(save);
+    SUNARPUI.openModal({
+      title: editing ? 'Editar documento normativo' : 'Nuevo documento normativo',
+      content: form,
+      footer,
+      size: 'lg'
+    });
+  }
+
+
+
+  async function deleteRecord(record) {
+    const confirmed = await SUNARPUI.confirmAction({
+      title: '¿Eliminar documento normativo?',
+      text: 'Se eliminará "' + record.title + '" de la fuente operativa.',
+      icon: 'warning',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    });
+    if (!confirmed) return;
+    const finish = beginLoading('Eliminando documento normativo...');
+    try {
+      await rpc('deleteNormativeDocument', record.id);
+      state.data.records = state.data.records.filter(item => item.id !== record.id);
+      renderTable();
+      notify('success', 'Documento normativo eliminado correctamente.');
+    } catch (error) {
+      notify('error', error.message || 'No se pudo eliminar el documento normativo.');
+    } finally {
+      finish();
+    }
+  }
+
+  async function load(force) {
+    if (state.loading) return state.loadPromise;
+    if (state.loaded && force !== true) return state.data;
+    state.loading = true;
+    const finish = beginLoading('Consultando documentos normativos...');
+    state.loadPromise = requestInitialData()
+      .then(data => {
+        const invalidFields = [];
+        if (!data || typeof data !== 'object') {
+          invalidFields.push('respuesta');
+        } else {
+          if (!Array.isArray(data.records)) invalidFields.push('records (se esperaba arreglo)');
+          if (!Array.isArray(data.sites)) invalidFields.push('sites (se esperaba arreglo)');
+          if (!Array.isArray(data.types)) invalidFields.push('types (se esperaba arreglo)');
+          if (!data.hierarchy || !Array.isArray(data.hierarchy.roots) ||
+              !Array.isArray(data.hierarchy.nodes)) {
+            invalidFields.push('hierarchy.roots / hierarchy.nodes');
+          }
+          if (!data.capabilities ||
+              typeof data.capabilities.canCreate !== 'boolean' ||
+              typeof data.capabilities.canEdit !== 'boolean' ||
+              typeof data.capabilities.canChangeStatus !== 'boolean' ||
+              typeof data.capabilities.canDelete !== 'boolean') {
+            invalidFields.push('capabilities.canCreate / canEdit / canChangeStatus / canDelete');
+          }
+          if (data.contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V2') {
+            invalidFields.push('contractVersion (servicio desactualizado o respuesta de otra versión)');
+          }
+        }
+        if (invalidFields.length) {
+          throw new Error(
+            'Respuesta incompleta de Documentos normativos. Campos incompatibles: ' +
+            invalidFields.join('; ') +
+            '. Sincroniza conjuntamente la vista y NormativeDocumentsService.js.'
+          );
+        }
+        state.data = data;
+        state.hasTotalScope = Boolean(data.scopeSummary && data.scopeSummary.total === true);
+        state.loaded = true;
+        const notice = $('normativeDocumentsScopeNotice');
+        if (notice) {
+          notice.textContent = data.scopeNotice || '';
+          notice.hidden = !data.scopeNotice;
+        }
+        renderFilters();
+        setPageActions();
+        destroyTable();
+        renderTable();
+        if (Number(data.diagnostics && data.diagnostics.invalidRows) > 0) {
+          notify('warning',
+            'Se omitieron ' + data.diagnostics.invalidRows +
+            ' registros con estado o referencias no válidas. Revisa la migración y los catálogos.');
+        }
+        return data;
+      })
+      .catch(error => {
+        state.loaded = false;
+        state.data = null;
+        destroyTable();
+        const container = $('normativeDocumentsTable');
+        if (container) {
+          container.replaceChildren(element('p', 'maintenance-error',
+            error.message || 'No se pudieron consultar los documentos normativos.'));
+        }
+        clearPageActions();
+        notify('error', error.message || 'No se pudieron consultar los documentos normativos.');
+        throw error;
+      })
+      .finally(() => {
+        state.loading = false;
+        state.loadPromise = null;
+        finish();
+      });
+    return state.loadPromise;
+  }
+
+  document.addEventListener('sunarp:navigate', event => {
+    const route = String(event && event.detail && event.detail.route || '');
+    if (route === ROUTE) {
+      if (state.loaded) {
+        setPageActions();
+        renderFilters();
+        renderTable();
+      } else {
+        load(false).catch(() => {});
+      }
+    } else {
+      clearPageActions();
+    }
+  });
+})();
+</script>
