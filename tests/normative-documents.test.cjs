@@ -163,9 +163,9 @@ test('verifica permiso y ámbito en servidor y usa exclusivamente las referencia
 
 test('el servicio y la interfaz comparten un contrato versionado de datos iniciales', () => {
   assert.match(service, /contractVersion: 'NORMATIVE_DOCUMENTS_DATA_V1'/);
-  assert.match(service, /invalidContractFields.push('records\[\]')/);
-  assert.match(service, /invalidContractFields.push('sites\[\]')/);
-  assert.match(service, /invalidContractFields.push('types\[\]')/);
+  assert.ok(service.includes("invalidContractFields.push('records[]')"));
+  assert.ok(service.includes("invalidContractFields.push('sites[]')"));
+  assert.ok(service.includes("invalidContractFields.push('types[]')"));
   assert.match(service, /hierarchy.roots/);
   assert.match(service, /hierarchy.nodes/);
   assert.match(pageScript, /contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V1'/);
