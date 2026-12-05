@@ -148,6 +148,8 @@ Encabezados: `permiso_id, codigo, modulo_id, operacion_id, descripcion, active`.
 
 Los quince permisos compartidos están activos. Se conserva la asignación exactamente como fue proporcionada: `PERM_015 AUDITORIA_VER` pertenece a `MOD_ACCESOS`, no a `MOD_AUDITORIA`. No se debe reasignar por inferencia.
 
+**Nueva capacidad pendiente de provisionamiento:** la interfaz de Documentos normativos está preparada para `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO`, asociado a `MOD_DOC_NORMATIVOS` y a la operación existente `CAMBIAR_ESTADO`. Este permiso no forma parte de los quince registros de la tabla anterior ni de las asignaciones `RolPermiso` compartidas. Hasta que se incorpore a `Global parameters.permisos` y se asigne explícitamente en `RolPermiso`, el usuario verá el estado sin la acción Activar/Desactivar y el endpoint servidor denegará esa operación. No debe reutilizarse `DOCUMENTOS_NORMATIVOS_PUBLICAR`: publicar y activar/desactivar son operaciones distintas. La asignación a roles queda pendiente de decisión; no se presupone que corresponda a Administrador, Editor u otro rol.
+
 ### 2.6. RolPermiso
 
 Encabezados: `rol_id, permiso_id, active`.
