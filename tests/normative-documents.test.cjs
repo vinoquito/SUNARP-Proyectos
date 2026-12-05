@@ -1,0 +1,191 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.join(__dirname, '..');
+const gestor = path.join(root, 'Backend', 'Gestor de intranet SUNARP');
+const core = path.join(root, 'Backend', 'SUNARP Core');
+const read = (base, name) => fs.readFileSync(path.join(base, name), 'utf8');
+
+const appConfig = read(gestor, 'AppConfig.js');
+const appSource = read(gestor, 'Código.js');
+const service = read(gestor, 'NormativeDocumentsService.js');
+const pageScript = read(gestor, 'NormativeDocumentsScripts.html');
+const view = read(gestor, 'ViewNormativeDocuments.html');
+const index = read(gestor, 'Index.html');
+const views = read(gestor, 'AppViews.html');
+const coreHierarchy = read(core, 'CoreOrganizationHierarchy.js');
+
+test('declara una fuente operativa independiente y las tres dependencias maestro-réplica', () => {
+  assert.match(appConfig, /NORMATIVE_DOCUMENTS:\s*Object\.freeze\(\{\s*spreadsheetId:\s*'1SSjAgEPPgbk3FWOm1_YFG4aEiaTx4VgVSw5NcmCw8uc'/);
+  assert.match(appConfig, /NORMATIVE_DOCUMENTS:\s*Object\.freeze\(\{[\s\S]*?tipo_documento_normativo:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'tipo_documento_normativo'\]\]\)/);
+  assert.match(appConfig, /sedes:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'sede'\]\]\)/);
+  assert.match(appConfig, /estructura_org:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'estructura_org'\]\]\)/);
+  assert.doesNotMatch(service, /getIntranetDataSource\(['"]DIRECTORY['"]/);
+  assert.doesNotMatch(service, /getIntranetDataSource\(['"]SECURITY['"]/);
+});
+
+test('mantiene los campos CSV originales y agrega únicamente las tres referencias normalizadas', () => {
+  const requiredHeaders = [
+    'page', 'id', 'text', 'group', 'subgroup', 'sede',
+    'estructura_nivel_1', 'estructura_nivel_2',
+    'estructura_nivel_3', 'estructura_nivel_4',
+    'Tipo de documento normativo', 'código', 'versión',
+    'aprobado por', 'fecha de aprobación', 'observaciones',
+    'description', 'icon', 'block', 'mode', 'type',
+    'image_name', 'image_id', 'url_destination', 'target', 'order',
+    'active', 'tipo_documento_normativo_id', 'sede_id',
+    'estructura_org_id'
+  ];
+  requiredHeaders.forEach(header => assert.ok(
+    service.includes("'" + header + "'"),
+    'Falta el encabezado ' + header
+  ));
+  assert.match(service, /structureLevelFields:\s*Object\.freeze\(\[[\s\S]*?'estructura_nivel_4'[\s\S]*?\]\)/);
+  assert.match(service, /nextHeaders\.push\(field\)/);
+  assert.match(service, /nextHeaders\[statusIndex\] = 'active'/);
+  assert.doesNotMatch(service, /published|local_id|DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO/i);
+  assert.match(service, /headerIndex\['Tipo de documento normativo'\]/);
+  assert.match(service, /headerIndex\[field\]/);
+  assert.match(service, /headerIndex\.sede/);
+  assert.match(service, /headerIndex\.image_id/);
+  assert.match(service, /image_id: existing \? _normativeText_\(existing\.raw\.image_id\)/);
+});
+
+test('protege migraciones estructurales con administrador global y prevalidación completa', () => {
+  assert.match(service, /function assignNormativeDocumentTypeIds\(\)[\s\S]*?_normativeRequireGlobalAdministrator_\(\)/);
+  assert.match(service, /function migrateNormativeDocumentsSchema\(\)[\s\S]*?_normativeRequireGlobalAdministrator_\(\)/);
+  assert.match(service, /const failures = \[\]/);
+  assert.ok(service.indexOf('if (failures.length)') < service.indexOf('SUNARPCore.runSourceWriteBatch'));
+  assert.match(service, /SUNARPCore\.runSourceWriteBatch\(\[source\]/);
+  assert.match(service, /statusRenamed: headers\.includes\('state'\)/);
+  assert.match(service, /sheet\.getRange\(source\.headerRow \+ 1, headerIndex\.active \+ 1/);
+  assert.match(service, /sheet\.getRange\(source\.headerRow \+ 1, headerIndex\.tipo_documento_normativo_id \+ 1/);
+});
+
+test('asigna IDs numéricos estables sin derivarlos de filas, posiciones ni nombres', () => {
+  const start = service.indexOf('function assignNormativeDocumentTypeIds()');
+  const end = service.indexOf('function _normativeResolveByIdOrName_', start);
+  const fn = service.slice(start, end);
+  assert.match(fn, /Number\.isSafeInteger\(id\)/);
+  assert.match(fn, /maxId = Math\.max\(maxId, id\)/);
+  assert.match(fn, /let nextId = maxId \+ 1/);
+  assert.match(fn, /SUNARPCore\.updateRecord\(\s*source,\s*'name',\s*item\.name,\s*\{ id: item\.id \}/);
+  assert.doesNotMatch(fn, /getRow\(|getRange\([^)]*row|rowIndex|toUpperCase\(\).*replace/);
+});
+
+test('mantiene PUBLICAR separado de active hasta contar con efecto persistente documentado', () => {
+  assert.match(service, /canPublish: has\('PUBLICAR'\)/);
+  assert.match(service, /publicationNotice:[\s\S]*?no se cambiará active/i);
+  assert.doesNotMatch(service, /function publishNormativeDocument\(/);
+  assert.doesNotMatch(service, /setRecordStatus\([\s\S]*?'active',[\s\S]*?true/);
+  assert.match(service, /active: existing \? existing\.active : false/);
+  assert.match(pageScript, /normativeDocumentsPublicationNotice/);
+  assert.doesNotMatch(pageScript, /label:\s*['"]Publicar['"]/);
+});
+
+test('verifica permiso y ámbito en servidor y usa exclusivamente las referencias canónicas', () => {
+  ['DOCUMENTOS_NORMATIVOS_VER', 'DOCUMENTOS_NORMATIVOS_CREAR',
+   'DOCUMENTOS_NORMATIVOS_EDITAR', 'DOCUMENTOS_NORMATIVOS_ELIMINAR']
+    .forEach(code => assert.ok(service.includes(code)));
+  assert.match(service, /_accessRequirePermission_\(/);
+  assert.match(service, /_accessRunAudited_\(/);
+  assert.match(service, /SUNARPCore\.authorizationIsRecordInScope\(/);
+  assert.match(service, /recordOrganizationStructureId:\s*'estructura_org_id'/);
+  assert.match(service, /recordSiteId:\s*'sede_id'/);
+  assert.match(service, /SUNARPCore\.insertRecord\(/);
+  assert.match(service, /SUNARPCore\.updateRecord\(/);
+  assert.match(service, /SUNARPCore\.deleteRecord\(/);
+  assert.match(service, /typeId: type\.id/);
+  assert.match(service, /siteId: site\.id/);
+  assert.match(service, /structureId: structure \? structure\.id/);
+  assert.match(service, /resolveOrganizationPath\(/);
+});
+
+test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por Core', () => {
+  [
+    'createDataTable', 'createStatusAction', 'createField',
+    'createButton', 'openModal', 'closeModal', 'confirmAction',
+    'beginSectionLoading', 'notify'
+  ].forEach(name => assert.ok(pageScript.includes('SUNARPUI.' + name)));
+  assert.match(pageScript, /node\.children/);
+  assert.doesNotMatch(pageScript, /parent_id|function buildHierarchy|function getDescendants/i);
+  assert.match(pageScript, /rowActions:\s*actions/);
+  assert.match(pageScript, /visible:\s*record => record\.active !== true/);
+  assert.match(view, /normativeDocumentsFilters/);
+  assert.match(view, /normativeDocumentsTable/);
+  assert.match(index, /include\('NormativeDocumentsScripts'\)/);
+  assert.match(views, /include\('ViewNormativeDocuments'\)/);
+});
+
+test('la navegación incorpora el módulo debajo de Gestión de contenidos sin duplicar el grupo', () => {
+  const start = appSource.indexOf('function _mergeNormativeDocumentsNavigationItems_');
+  const end = appSource.indexOf('function getNavigationItems_(', start);
+  assert.ok(start >= 0 && end > start);
+  const sandbox = vm.createContext({});
+  vm.runInContext(appSource.slice(start, end), sandbox, { filename: 'Código.js navigation' });
+
+  const result = sandbox._mergeNormativeDocumentsNavigationItems_([
+    { id: 'GROUP_CONTENT', label: 'Gestión de contenidos', parentId: '', order: 20 },
+    { id: 'AGENTS', label: 'Agentes SUNARP', route: 'agentes-sunarp', order: 8 }
+  ]);
+  const groups = result.filter(item => item.label === 'Gestión de contenidos');
+  const item = result.find(candidate => candidate.route === 'documentos-normativos');
+  assert.equal(groups.length, 1);
+  assert.ok(item);
+  assert.equal(item.parentId, 'GROUP_CONTENT');
+  assert.equal(item.permissionCode, 'DOCUMENTOS_NORMATIVOS_VER');
+  assert.equal(item.order, 9);
+});
+
+test('la migración resuelve nombres heredados a referencias canónicas y normaliza el estado', () => {
+  const sandbox = vm.createContext({
+    SUNARPCore: {
+      resolveOrganizationPath(records, siteId, names) {
+        assert.equal(siteId, 'SEDE_1');
+        assert.deepEqual(Array.from(names), ['Gerencia General', 'Unidad de Contratos']);
+        return {
+          id: 'ORG_2',
+          pathParts: ['Gerencia General', 'Unidad de Contratos']
+        };
+      }
+    }
+  });
+  vm.runInContext(service, sandbox, { filename: 'NormativeDocumentsService.js' });
+
+  assert.equal(sandbox._normativeParseMigrationActive_('Activo'), true);
+  assert.equal(sandbox._normativeParseMigrationActive_('Inactivo'), false);
+  assert.equal(sandbox._normativeParseMigrationActive_('TRUE'), true);
+  assert.equal(sandbox._normativeParseMigrationActive_('FALSE'), false);
+  assert.throws(() => sandbox._normativeParseMigrationActive_('Borrador'), /no reconocido/);
+
+  const indexes = {
+    typeById: new Map([['12', { id: 12, name: 'Directiva' }]]),
+    typeNames: new Map([['Directiva', { id: 12, name: 'Directiva' }]]),
+    siteById: new Map([['SEDE_1', { id: 'SEDE_1', name: 'Sede Central' }]]),
+    siteNames: new Map([['Sede Central', { id: 'SEDE_1', name: 'Sede Central' }]]),
+    structureById: new Map(),
+    structureRecords: [],
+    sites: [{ id: 'SEDE_1', name: 'Sede Central' }]
+  };
+  const migrated = sandbox._normativeResolveMigrationRecord_({
+    id: 'uuid-doc-1',
+    state: 'Activo',
+    sede: 'Sede Central',
+    'Tipo de documento normativo': 'Directiva',
+    estructura_nivel_1: 'Gerencia General',
+    estructura_nivel_2: 'Unidad de Contratos',
+    estructura_nivel_3: '',
+    estructura_nivel_4: ''
+  }, ['state', 'sede', 'Tipo de documento normativo'], indexes);
+
+  assert.equal(migrated.active, true);
+  assert.equal(migrated.typeId, 12);
+  assert.equal(migrated.siteId, 'SEDE_1');
+  assert.equal(migrated.structureId, 'ORG_2');
+  assert.deepEqual(Array.from(migrated.pathParts), [
+    'Gerencia General', 'Unidad de Contratos'
+  ]);
+});
