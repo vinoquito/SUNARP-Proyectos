@@ -189,3 +189,49 @@ test('la migración resuelve nombres heredados a referencias canónicas y normal
     'Gerencia General', 'Unidad de Contratos'
   ]);
 });
+
+test('resuelve tipos de ámbito por entidad de referencia igual que Core', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(service, sandbox, { filename: 'NormativeDocumentsService.js scopes' });
+  const authorization = {
+    moduleId: 'MOD_DOC_NORMATIVOS',
+    auth: {
+      moduleAccess: [{
+        modulo_id: 'MOD_DOC_NORMATIVOS',
+        scopes: [
+          {
+            tipo_ambito_id: 'TIPO_ESTRUCTURA_ESPECIAL',
+            entidad_referencia: 'ESTRUCTURA_ORG',
+            referencia_id: 'ORG_1',
+            incluir_descendientes: 'SI'
+          },
+          {
+            tipo_ambito_id: 'TIPO_SEDE_ESPECIAL',
+            entidad_referencia: 'SEDE',
+            referencia_id: 'SEDE_1',
+            incluir_descendientes: false
+          },
+          {
+            tipo_ambito_id: 'TOTAL',
+            entidad_referencia: 'NINGUNA',
+            referencia_id: ''
+          },
+          {
+            tipo_ambito_id: 'TIPO_LOCAL_ESPECIAL',
+            entidad_referencia: 'LOCAL',
+            referencia_id: 'LOCAL_1'
+          }
+        ]
+      }]
+    }
+  };
+  const scopes = sandbox._normativeGetScopes_(authorization);
+  assert.deepEqual(Array.from(scopes, scope => [
+    scope.type, scope.referenceId, scope.includeDescendants
+  ]), [
+    ['ESTRUCTURA_ORG', 'ORG_1', true],
+    ['SEDE', 'SEDE_1', false],
+    ['TOTAL', '', false],
+    ['LOCAL', 'LOCAL_1', false]
+  ]);
+});
