@@ -12,19 +12,23 @@ const read = (base, name) => fs.readFileSync(path.join(base, name), 'utf8');
 const appConfig = read(gestor, 'AppConfig.js');
 const appSource = read(gestor, 'Código.js');
 const service = read(gestor, 'NormativeDocumentsService.js');
+const accessService = read(gestor, 'AccessManagementService.js');
 const pageScript = read(gestor, 'NormativeDocumentsScripts.html');
 const view = read(gestor, 'ViewNormativeDocuments.html');
 const index = read(gestor, 'Index.html');
 const views = read(gestor, 'AppViews.html');
 const coreHierarchy = read(core, 'CoreOrganizationHierarchy.js');
 
-test('declara una fuente operativa independiente y las tres dependencias maestro-réplica', () => {
+test('declara una fuente operativa independiente y las réplicas de catálogos requeridas', () => {
   assert.match(appConfig, /NORMATIVE_DOCUMENTS:\s*Object\.freeze\(\{\s*spreadsheetId:\s*'1SSjAgEPPgbk3FWOm1_YFG4aEiaTx4VgVSw5NcmCw8uc'/);
   assert.match(appConfig, /NORMATIVE_DOCUMENTS:\s*Object\.freeze\(\{[\s\S]*?tipo_documento_normativo:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'tipo_documento_normativo'\]\]\)/);
   assert.match(appConfig, /sede:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'sede'\]\]\)/);
   assert.match(service, /sites:\s*'sede'/);
   assert.doesNotMatch(service, /sites:\s*'sedes'/);
   assert.match(appConfig, /estructura_org:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'estructura_org'\]\]\)/);
+  assert.match(appConfig, /tipos_estructura:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'tipos_estructura'\]\]\)/);
+  assert.match(service, /structureTypes:\s*'tipos_estructura'/);
+  assert.match(service, /requiredHeaders: \['id', 'name', 'parent_id', 'sede_id', 'tipo_estructura_id'\]/);
   assert.doesNotMatch(service, /getIntranetDataSource\(['"]DIRECTORY['"]/);
   assert.doesNotMatch(service, /getIntranetDataSource\(['"]SECURITY['"]/);
 });
@@ -50,7 +54,7 @@ test('mantiene los campos CSV originales y agrega únicamente las tres referenci
   assert.match(service, /field: 'tipo_documento_normativo_id', after: 'Tipo de documento normativo'/);
   assert.match(service, /sheet\.insertColumnBefore\(column\.position\)/);
   assert.match(service, /nextHeaders\[statusIndex\] = 'active'/);
-  assert.doesNotMatch(service, /['\"]published['\"]|['\"]local_id['\"]|DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO/i);
+  assert.doesNotMatch(service, /['\"]published['\"]|['\"]local_id['\"]/);
   assert.match(service, /headerIndex\['Tipo de documento normativo'\]/);
   assert.match(service, /headerIndex\[field\]/);
   assert.match(service, /headerIndex\.sede/);
@@ -85,6 +89,9 @@ test('active se normaliza como booleano y los documentos nuevos nacen activos', 
   assert.doesNotMatch(service, /canPublish|publicationNotice|publishNormativeDocument/);
   assert.doesNotMatch(pageScript, /normativeDocumentsPublicationNotice|label:\s*['"]Publicar['"]/);
   assert.match(pageScript, /createStatusAction\(\{[\s\S]*?active: record\.active === true/);
+  assert.match(service, /function setNormativeDocumentStatus\(id, active\)/);
+  assert.match(service, /DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO/);
+  assert.match(service, /SUNARPCore\.setRecordStatus\(/);
 });
 
 test('el alta crea active = TRUE y la edición conserva el estado existente', () => {
@@ -118,7 +125,13 @@ test('el alta crea active = TRUE y la edición conserva el estado existente', ()
 
   const existing = {
     id: 'uuid-existing-document',
-    raw: { id: 'uuid-existing-document', page: 'documentos-normativos-sunarp' },
+    raw: {
+      id: 'uuid-existing-document', page: 'documentos-normativos-sunarp',
+      group: 'Grupo conservado', subgroup: 'Subgrupo conservado',
+      icon: 'gavel', block: 'hero', mode: 'grid', type: 'page',
+      image_name: 'normativa.png', image_id: 'IMG_01',
+      target: '_self', order: 25
+    },
     active: false,
     siteId: 'SEDE_1',
     structureId: '',
@@ -128,6 +141,16 @@ test('el alta crea active = TRUE y la edición conserva el estado existente', ()
     payload, context, indexes, authorization, existing
   );
   assert.equal(updated.active, false);
+  assert.equal(updated.group, 'Grupo conservado');
+  assert.equal(updated.subgroup, 'Subgrupo conservado');
+  assert.equal(updated.icon, 'gavel');
+  assert.equal(updated.block, 'hero');
+  assert.equal(updated.mode, 'grid');
+  assert.equal(updated.type, 'page');
+  assert.equal(updated.image_name, 'normativa.png');
+  assert.equal(updated.image_id, 'IMG_01');
+  assert.equal(updated.target, '_self');
+  assert.equal(updated.order, 25);
 });
 
 test('la migración coloca las referencias junto a sus campos relacionados', () => {
@@ -169,6 +192,8 @@ test('el servicio y la interfaz comparten un contrato versionado de datos inicia
   assert.match(service, /hierarchy.roots/);
   assert.match(service, /hierarchy.nodes/);
   assert.match(pageScript, /contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V1'/);
+  assert.match(service, /canChangeStatus: has\('CAMBIAR_ESTADO'\)/);
+  assert.match(pageScript, /canChangeStatus !== 'boolean'/);
   assert.match(pageScript, /Campos incompatibles:/);
 });
 test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por Core', () => {
@@ -189,6 +214,60 @@ test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por
   assert.match(views, /include\('ViewNormativeDocuments'\)/);
 });
 
+
+test('los selectores usan la denominación del tipo de estructura y comparten la barra de filtros', () => {
+  const filtersStart = pageScript.indexOf('function appendFilterField(');
+  const filtersEnd = pageScript.indexOf('function statusCell(record)', filtersStart);
+  const filters = pageScript.slice(filtersStart, filtersEnd);
+  assert.match(filters, /getHierarchyLabel\(nodes, level\)/);
+  assert.match(filters, /tipo_estructura_name/);
+  assert.match(filters, /Órgano o dependencia/);
+  assert.match(filters, /Unidad o dependencia/);
+  assert.doesNotMatch(filters, /Unidad orgánica · nivel/);
+  assert.match(filters, /normativeDocumentsTypeFilter/);
+  assert.ok(filters.indexOf('normativeDocumentsTypeFilter') < filters.indexOf('normativeDocumentsSedeFilter'));
+  assert.match(filters, /renderHierarchyFilters\(container\)/);
+  assert.doesNotMatch(filters, /normativeDocumentsHierarchyFilters/);
+});
+
+test('la tabla omite fecha, incorpora estado e historial y no expone metadatos técnicos', () => {
+  const tableStart = pageScript.indexOf('function renderTable()');
+  const tableEnd = pageScript.indexOf('function setPageActions()', tableStart);
+  const table = pageScript.slice(tableStart, tableEnd);
+  assert.match(table, /label: 'Historial'/);
+  assert.match(table, /DOCUMENTO_NORMATIVO/);
+  assert.match(table, /createStatusAction/);
+  assert.match(table, /canChangeStatus/);
+  assert.doesNotMatch(table, /approvalDate|Fecha de aprobación/);
+
+  const formStart = pageScript.indexOf('function openForm(record)');
+  const formEnd = pageScript.indexOf('async function deleteRecord(record)', formStart);
+  const form = pageScript.slice(formStart, formEnd);
+  assert.match(form, /'Enlace del documento'/);
+  for (const technicalField of [
+    "'group'", "'subgroup'", "'icon'", "'block'", "'mode'",
+    "'presentationType'", "'imageName'", "'imageId'", "'target'", "'order'"
+  ]) assert.equal(form.includes(technicalField), false, 'No debe aparecer ' + technicalField);
+  assert.doesNotMatch(form, /Unidad orgánica · nivel/);
+});
+
+test('la fecha de aprobación se normaliza para input date y no conserva la hora UTC', () => {
+  const sandbox = vm.createContext({
+    Utilities: { formatDate: () => '2022-01-28' },
+    Session: { getScriptTimeZone: () => 'America/Lima' }
+  });
+  vm.runInContext(service, sandbox, { filename: 'NormativeDocumentsService.js date' });
+  assert.equal(sandbox._normativeNormalizeDate_('2022-01-28T05:00:00.000Z'), '2022-01-28');
+  assert.equal(sandbox._normativeNormalizeDate_('2022-01-28'), '2022-01-28');
+});
+
+test('el historial reconoce DOCUMENTO_NORMATIVO y conserva el control AUDITORIA_VER', () => {
+  assert.match(accessService, /DOCUMENTO_NORMATIVO:\s*\['DOCUMENTO_NORMATIVO'\]/);
+  const start = accessService.indexOf('function getAccessEntityHistory(payload)');
+  const end = accessService.indexOf('const source = _accessSecuritySource_', start);
+  const history = accessService.slice(start, end);
+  assert.match(history, /_accessRequirePermission_\('AUDITORIA_VER'\)/);
+});
 test('reutiliza la ruta y la jerarquía existente de Normativa administrativa sin duplicar el menú', () => {
   const start = appSource.indexOf('function _mergeNormativeDocumentsNavigationItems_');
   const end = appSource.indexOf('function getNavigationItems_(', start);
