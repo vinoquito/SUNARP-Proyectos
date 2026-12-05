@@ -119,24 +119,79 @@
     return level === 0 ? 'Órgano o dependencia' : 'Unidad o dependencia';
   }
 
+  /**
+   * Reduce el catálogo autorizado a las rutas organizacionales que realmente
+   * están referenciadas por documentos visibles en la sede seleccionada.
+   * Igual que Información de personal, conserva los ancestros necesarios para
+   * navegar, pero no ofrece ramas sin registros del módulo.
+   */
+  function _normativeBuildHierarchySelectableIds_(records, hierarchyNodes, siteId) {
+    const expectedSiteId = String(siteId || '').trim();
+    const nodesById = new Map((Array.isArray(hierarchyNodes) ? hierarchyNodes : [])
+      .map(node => [String(node && node.id || '').trim(), node])
+      .filter(entry => entry[0]));
+    const selectableIds = new Set();
+
+    (Array.isArray(records) ? records : []).forEach(record => {
+      if (String(record && record.siteId || '').trim() !== expectedSiteId) return;
+      const structureId = String(record && record.structureId || '').trim();
+      if (!structureId) return;
+      const node = nodesById.get(structureId);
+      if (!node || String(node.sede_id || '').trim() !== expectedSiteId) return;
+
+      (Array.isArray(node.ancestorIds) ? node.ancestorIds : [])
+        .concat([node.id])
+        .forEach(id => {
+          const key = String(id || '').trim();
+          if (key && nodesById.has(key)) selectableIds.add(key);
+        });
+    });
+
+    return selectableIds;
+  }
+
+  function _normativeGetSelectableHierarchyNodes_(nodes, selectableIds, siteId) {
+    const expectedSiteId = String(siteId || '').trim();
+    const allowed = selectableIds instanceof Set ? selectableIds : new Set();
+    return (Array.isArray(nodes) ? nodes : []).filter(node =>
+      node &&
+      String(node.sede_id || '').trim() === expectedSiteId &&
+      allowed.has(String(node.id || '').trim())
+    );
+  }
+
   function renderHierarchyFilters(container) {
     if (!container || !state.data || !state.siteId) return;
-    const roots = (state.data.hierarchy.roots || []).filter(node =>
-      node.sede_id === state.siteId
+    const selectableIds = _normativeBuildHierarchySelectableIds_(
+      state.data.records,
+      state.data.hierarchy.nodes,
+      state.siteId
     );
+    const roots = _normativeGetSelectableHierarchyNodes_(
+      state.data.hierarchy.roots,
+      selectableIds,
+      state.siteId
+    );
+
     function appendLevel(nodes, level) {
-      if (!nodes.length) return;
+      const selectableNodes = _normativeGetSelectableHierarchyNodes_(
+        nodes,
+        selectableIds,
+        state.siteId
+      );
+      if (!selectableNodes.length) return;
+
       const previous = state.hierarchyPath[level] || '';
-      const exists = nodes.some(node => node.id === previous);
+      const exists = selectableNodes.some(node => node.id === previous);
       if (!exists && previous) state.hierarchyPath = state.hierarchyPath.slice(0, level);
       const selected = exists ? previous : '';
       const select = appendFilterField(
         container,
         'normativeDocumentsHierarchyFilter' + level,
-        getHierarchyLabel(nodes, level),
+        getHierarchyLabel(selectableNodes, level),
         [
           { value: '', label: level === 0 ? 'Todas' : 'Todas las dependencias' },
-          ...nodes.map(node => ({ value: node.id, label: node.name }))
+          ...selectableNodes.map(node => ({ value: node.id, label: node.name }))
         ],
         selected,
         '',
@@ -147,12 +202,13 @@
           renderTable();
         }
       );
-      const selectedNode = nodes.find(node => node.id === selected);
+      const selectedNode = selectableNodes.find(node => node.id === selected);
       if (selectedNode && Array.isArray(selectedNode.children) && selectedNode.children.length) {
         appendLevel(selectedNode.children, level + 1);
       }
       return select;
     }
+
     appendLevel(roots, 0);
   }
 
