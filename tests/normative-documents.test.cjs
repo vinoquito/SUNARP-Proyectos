@@ -29,22 +29,24 @@ test('declara una fuente operativa independiente y las tres dependencias maestro
 
 test('mantiene los campos CSV originales y agrega únicamente las tres referencias normalizadas', () => {
   const requiredHeaders = [
-    'page', 'id', 'text', 'group', 'subgroup', 'sede',
+    'page', 'id', 'text', 'group', 'subgroup', 'sede', 'sede_id',
     'estructura_nivel_1', 'estructura_nivel_2',
-    'estructura_nivel_3', 'estructura_nivel_4',
-    'Tipo de documento normativo', 'código', 'versión',
-    'aprobado por', 'fecha de aprobación', 'observaciones',
-    'description', 'icon', 'block', 'mode', 'type',
+    'estructura_nivel_3', 'estructura_nivel_4', 'estructura_org_id',
+    'Tipo de documento normativo', 'tipo_documento_normativo_id',
+    'código', 'versión', 'aprobado por', 'fecha de aprobación',
+    'observaciones', 'description', 'icon', 'block', 'mode', 'type',
     'image_name', 'image_id', 'url_destination', 'target', 'order',
-    'active', 'tipo_documento_normativo_id', 'sede_id',
-    'estructura_org_id'
+    'active'
   ];
   requiredHeaders.forEach(header => assert.ok(
     service.includes("'" + header + "'"),
     'Falta el encabezado ' + header
   ));
   assert.match(service, /structureLevelFields:\s*Object\.freeze\(\[[\s\S]*?'estructura_nivel_4'[\s\S]*?\]\)/);
-  assert.match(service, /nextHeaders\.push\(field\)/);
+  assert.match(service, /field: 'sede_id', after: 'sede'/);
+  assert.match(service, /field: 'estructura_org_id', after: 'estructura_nivel_4'/);
+  assert.match(service, /field: 'tipo_documento_normativo_id', after: 'Tipo de documento normativo'/);
+  assert.match(service, /sheet\.insertColumnBefore\(column\.position\)/);
   assert.match(service, /nextHeaders\[statusIndex\] = 'active'/);
   assert.doesNotMatch(service, /['\"]published['\"]|['\"]local_id['\"]|DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO/i);
   assert.match(service, /headerIndex\['Tipo de documento normativo'\]/);
