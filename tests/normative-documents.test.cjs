@@ -388,6 +388,41 @@ test('la migración resuelve nombres heredados a referencias canónicas y normal
   ]);
 });
 
+test('el recorte por ámbitos conserva niveles padre-hijo cuando ambos están autorizados', () => {
+  const sandbox = vm.createContext({});
+  vm.runInContext(service, sandbox, { filename: 'NormativeDocumentsService.js hierarchy roots' });
+  vm.runInContext(coreHierarchy, sandbox, { filename: 'CoreOrganizationHierarchy.js hierarchy roots' });
+
+  const structures = [
+    { id: 'ROOT_A', name: 'Raíz A', parent_id: '', sede_id: 'SEDE_1', order: 1 },
+    { id: 'CHILD_A', name: 'Hija A', parent_id: 'ROOT_A', sede_id: 'SEDE_1', order: 1 },
+    { id: 'GRANDCHILD_A', name: 'Nieta A', parent_id: 'CHILD_A', sede_id: 'SEDE_1', order: 1 },
+    { id: 'SCOPE_B', name: 'Ámbito B', parent_id: 'OUTSIDE_B', sede_id: 'SEDE_1', order: 2 }
+  ];
+  const scopes = [
+    { type: 'ESTRUCTURA_ORG', referenceId: 'ROOT_A', includeDescendants: true },
+    { type: 'ESTRUCTURA_ORG', referenceId: 'CHILD_A', includeDescendants: true },
+    { type: 'ESTRUCTURA_ORG', referenceId: 'GRANDCHILD_A', includeDescendants: false },
+    { type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_B', includeDescendants: true }
+  ];
+
+  const rootIds = sandbox._normativeGetHierarchyPresentationRootIds_(scopes, structures);
+  assert.deepEqual(Array.from(rootIds), ['SCOPE_B']);
+
+  const hierarchy = sandbox.buildOrganizationHierarchy(structures, {
+    sites: [{ id: 'SEDE_1', name: 'Sede 1' }],
+    rootIds
+  });
+  const rootA = hierarchy.roots.find(node => node.id === 'ROOT_A');
+  assert.ok(rootA);
+  assert.deepEqual(Array.from(rootA.children, node => node.id), ['CHILD_A']);
+  assert.deepEqual(Array.from(rootA.children[0].children, node => node.id), ['GRANDCHILD_A']);
+  assert.equal(hierarchy.roots.some(node =>
+    ['CHILD_A', 'GRANDCHILD_A'].includes(node.id)
+  ), false);
+  assert.ok(hierarchy.roots.some(node => node.id === 'SCOPE_B'));
+});
+
 test('resuelve tipos de ámbito por entidad de referencia igual que Core', () => {
   const sandbox = vm.createContext({});
   vm.runInContext(service, sandbox, { filename: 'NormativeDocumentsService.js scopes' });
