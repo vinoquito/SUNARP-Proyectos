@@ -75,14 +75,25 @@ test('asigna IDs numéricos estables sin derivarlos de filas, posiciones ni nomb
   assert.doesNotMatch(fn, /getRow\(|getRange\([^)]*row|rowIndex|toUpperCase\(\).*replace/);
 });
 
-test('mantiene PUBLICAR separado de active hasta contar con efecto persistente documentado', () => {
-  assert.match(service, /canPublish: has\('PUBLICAR'\)/);
-  assert.match(service, /publicationNotice:[\s\S]*?no se cambiará active/i);
-  assert.doesNotMatch(service, /function publishNormativeDocument\(/);
-  assert.doesNotMatch(service, /setRecordStatus\([\s\S]*?'active',[\s\S]*?true/);
-  assert.match(service, /active: existing \? existing\.active : false/);
-  assert.match(pageScript, /normativeDocumentsPublicationNotice/);
-  assert.doesNotMatch(pageScript, /label:\s*['"]Publicar['"]/);
+test('active se normaliza como booleano y los documentos nuevos nacen activos', () => {
+  assert.match(service, /function _normativeParseActive_\(value, label\)/);
+  assert.match(service, /active: existing \? existing\.active : true/);
+  assert.doesNotMatch(service, /canPublish|publicationNotice|publishNormativeDocument/);
+  assert.doesNotMatch(pageScript, /normativeDocumentsPublicationNotice|label:\s*['"]Publicar['"]/);
+  assert.match(pageScript, /createStatusAction\(\{[\s\S]*?active: record\.active === true/);
+});
+
+test('la migración coloca las referencias junto a sus campos relacionados', () => {
+  const placements = service.slice(
+    service.indexOf('const referencePlacements ='),
+    service.indexOf('const before =', service.indexOf('const referencePlacements ='))
+  );
+  assert.match(placements, /field: 'sede_id', after: 'sede'/);
+  assert.match(placements, /field: 'estructura_org_id', after: 'estructura_nivel_4'/);
+  assert.match(placements, /field: 'tipo_documento_normativo_id', after: 'Tipo de documento normativo'/);
+  assert.match(service, /columnsToInsert\.sort\(\(left, right\) => right\.position - left\.position\)/);
+  assert.match(service, /sheet\.insertColumnBefore\(column\.position\)/);
+  assert.doesNotMatch(service, /nextHeaders\.push\(field\)/);
 });
 
 test('verifica permiso y ámbito en servidor y usa exclusivamente las referencias canónicas', () => {
