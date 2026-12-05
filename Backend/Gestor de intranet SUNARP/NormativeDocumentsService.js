@@ -181,15 +181,44 @@ function _normativeParseCatalogActive_(value) {
   return value === true || _normativeUpper_(value) === 'TRUE';
 }
 
+function _normativeScopeType_(scope) {
+  const typeId = _normativeUpper_(scope && (
+    scope.tipo_ambito_id || scope.tipo_ambito
+  ));
+  const entity = _normativeUpper_(scope && (
+    scope.entidad_referencia ||
+    scope._tipo_ambito_entidad ||
+    scope.tipo_ambito_entidad
+  ));
+  const essentialEntities = {
+    TOTAL: 'NINGUNA',
+    SEDE: 'SEDE',
+    ESTRUCTURA_ORG: 'ESTRUCTURA_ORG',
+    LOCAL: 'LOCAL'
+  };
+  if (Object.prototype.hasOwnProperty.call(essentialEntities, typeId)) {
+    return entity
+      ? (entity === essentialEntities[typeId]
+        ? (entity === 'NINGUNA' ? 'TOTAL' : entity)
+        : '')
+      : typeId;
+  }
+  return ['SEDE', 'ESTRUCTURA_ORG', 'LOCAL'].includes(entity)
+    ? entity
+    : '';
+}
+
 function _normativeGetScopes_(authorization) {
   const access = (authorization.auth.moduleAccess || []).find(item =>
     _normativeText_(item.modulo_id) === authorization.moduleId
   );
   return (access && Array.isArray(access.scopes) ? access.scopes : []).map(scope => ({
-    type: _normativeUpper_(scope.tipo_ambito_id || scope.tipo_ambito),
+    type: _normativeScopeType_(scope),
     referenceId: _normativeText_(scope.referencia_id),
     includeDescendants: scope.incluir_descendientes === true ||
-      _normativeUpper_(scope.incluir_descendientes) === 'TRUE'
+      ['TRUE', 'SI', 'SÍ', 'YES', '1'].includes(
+        _normativeUpper_(scope.incluir_descendientes)
+      )
   }));
 }
 
