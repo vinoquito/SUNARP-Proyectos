@@ -262,6 +262,25 @@ test('la tabla omite fecha, incorpora estado e historial y no expone metadatos t
 });
 
 
+test('Documentos normativos no modifica acciones globales cuando otra página está activa', () => {
+  const currentPageStart = pageScript.indexOf('function isCurrentPage()');
+  const setActionsStart = pageScript.indexOf('function setPageActions()', currentPageStart);
+  const clearActionsStart = pageScript.indexOf('function clearPageActions()', setActionsStart);
+  const nextFunctionStart = pageScript.indexOf('function findHierarchyNode(', clearActionsStart);
+
+  assert.ok(currentPageStart >= 0 && setActionsStart > currentPageStart);
+  assert.ok(clearActionsStart > setActionsStart && nextFunctionStart > clearActionsStart);
+
+  const currentPage = pageScript.slice(currentPageStart, setActionsStart);
+  const setActions = pageScript.slice(setActionsStart, clearActionsStart);
+  const clearActions = pageScript.slice(clearActionsStart, nextFunctionStart);
+
+  assert.match(currentPage, /active\.dataset\.navRoute === ROUTE/);
+  assert.match(setActions, /if \(!isCurrentPage\(\)\) return/);
+  assert.match(clearActions, /if \(!isCurrentPage\(\)\)\s*\{\s*state\.pageActionsActive = false;\s*return;/);
+  assert.match(clearActions, /SUNARPUI\.clearPageActions\(\)/);
+});
+
 test('la carga inicial reintenta una respuesta nula del primer RPC sin exigir salir y volver a entrar', () => {
   assert.match(pageScript, /function requestInitialData\(\)/);
   assert.match(pageScript, /rpc\('getNormativeDocumentsData'\)\.then\(data => \{/);
