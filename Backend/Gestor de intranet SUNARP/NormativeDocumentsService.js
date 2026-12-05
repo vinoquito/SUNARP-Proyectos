@@ -439,12 +439,12 @@ function _normativeBuildWriteRecord_(payload, context, indexes, authorization, e
   }
 
   const url = _normativeText_(payload.urlDestination);
-  if (!/^https:\/\//i.test(url)) {
-    throw new Error('El enlace del documento debe ser una URL HTTPS.');
+  if (!/^https?:\/\//i.test(url)) {
+    throw new Error('El enlace del documento debe ser una URL HTTP o HTTPS válida.');
   }
   const target = _normativeText_(payload.target) || (existing ? existing.target : '_blank');
-  if (!['_blank', '_self'].includes(target)) {
-    throw new Error('target solo admite _blank o _self.');
+  if (target.length > 255 || /\s/.test(target)) {
+    throw new Error('target debe ser un nombre de destino válido de hasta 255 caracteres.');
   }
 
   const orderText = _normativeText_(payload.order);
