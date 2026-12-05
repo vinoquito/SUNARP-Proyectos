@@ -19,15 +19,14 @@ const NORMATIVE_DOCUMENTS_CONFIG = Object.freeze({
     structures: 'estructura_org'
   }),
   requiredHeaders: Object.freeze([
-    'page', 'id', 'text', 'group', 'subgroup', 'sede',
+    'page', 'id', 'text', 'group', 'subgroup', 'sede', 'sede_id',
     'estructura_nivel_1', 'estructura_nivel_2',
-    'estructura_nivel_3', 'estructura_nivel_4',
-    'Tipo de documento normativo', 'código', 'versión',
-    'aprobado por', 'fecha de aprobación', 'observaciones',
-    'description', 'icon', 'block', 'mode', 'type',
+    'estructura_nivel_3', 'estructura_nivel_4', 'estructura_org_id',
+    'Tipo de documento normativo', 'tipo_documento_normativo_id',
+    'código', 'versión', 'aprobado por', 'fecha de aprobación',
+    'observaciones', 'description', 'icon', 'block', 'mode', 'type',
     'image_name', 'image_id', 'url_destination', 'target', 'order',
-    'active', 'tipo_documento_normativo_id', 'sede_id',
-    'estructura_org_id'
+    'active'
   ]),
   structureLevelFields: Object.freeze([
     'estructura_nivel_1',
@@ -516,7 +515,7 @@ function _normativeBuildWriteRecord_(payload, context, indexes, authorization, e
     url_destination: url,
     target,
     order,
-    active: existing ? existing.active : false
+    active: existing ? existing.active : true
   };
 
   if (!_normativeRecordInScope_(authorization, {
@@ -592,12 +591,8 @@ function getNormativeDocumentsData() {
     capabilities: {
       canCreate: has('CREAR'),
       canEdit: has('EDITAR'),
-      canPublish: has('PUBLICAR'),
       canDelete: has('ELIMINAR')
     },
-    publicationNotice: has('PUBLICAR')
-      ? 'Tu cuenta tiene DOCUMENTOS_NORMATIVOS_PUBLICAR. Sin embargo, la documentación vigente no define una transición persistente de publicación distinta de active. No se cambiará active ni se ejecutará una publicación hasta que ese contrato se precise.'
-      : '',
     scopeNotice: authorizedCatalogs.scopeNotice,
     scopeSummary: {
       total: authorizedCatalogs.hasTotalScope,
@@ -660,7 +655,7 @@ function saveNormativeDocument(payload) {
           id: next.id,
           record: _normativeToClientRecord_(next, indexes, authorizedCatalogs),
           message: action === 'create'
-            ? 'Documento normativo registrado como inactivo. La operación PUBLICAR queda pendiente de definición de su efecto persistente.'
+            ? 'Documento normativo registrado correctamente.'
             : 'Documento normativo actualizado correctamente.'
         },
         auditAfter: next
@@ -859,7 +854,7 @@ function _normativeResolveMigrationRecord_(record, headers, indexes) {
 
 /**
  * Migra el esquema operativo preservando las columnas CSV originales:
- * state se renombra in situ a active; los tres IDs se agregan al final.
+ * state se renombra in situ a active; los IDs se insertan junto a sus campos relacionados.
  * Todas las referencias y estados se resuelven antes de la primera escritura.
  */
 function migrateNormativeDocumentsSchema() {
@@ -932,9 +927,37 @@ function migrateNormativeDocumentsSchema() {
     ? nextHeaders.indexOf('state')
     : nextHeaders.indexOf('active');
   if (nextHeaders[statusIndex] === 'state') nextHeaders[statusIndex] = 'active';
-  ['tipo_documento_normativo_id', 'sede_id', 'estructura_org_id'].forEach(field => {
-    if (!nextHeaders.includes(field)) nextHeaders.push(field);
+
+  const referencePlacements = [
+    { field: 'sede_id', after: 'sede' },
+    { field: 'estructura_org_id', after: 'estructura_nivel_4' },
+    { field: 'tipo_documento_normativo_id', after: 'Tipo de documento normativo' }
+  ];
+  const columnsToInsert = [];
+  referencePlacements.forEach(placement => {
+    const existingIndex = nextHeaders.indexOf(placement.field);
+    const anchorIndex = nextHeaders.indexOf(placement.after);
+    if (anchorIndex < 0) {
+      throw new Error('No se puede ubicar ' + placement.field +
+        ' porque falta la columna relacionada ' + placement.after + '.');
+    }
+    if (existingIndex >= 0) {
+      if (existingIndex !== anchorIndex + 1) {
+        throw new Error('La columna ' + placement.field +
+          ' ya existe, pero no está junto a ' + placement.after +
+          '. Se requiere revisar su ubicación antes de migrar para no mover datos silenciosamente.');
+      }
+      return;
+    }
+    nextHeaders.splice(anchorIndex + 1, 0, placement.field);
+    // Position is based on the pre-migration layout. Insertions are applied
+    // from right to left so original columns and their data remain aligned.
+    columnsToInsert.push({
+      field: placement.field,
+      position: headers.indexOf(placement.after) + 2
+    });
   });
+  columnsToInsert.sort((left, right) => right.position - left.position);
 
   const before = {
     rows: updates.size,
@@ -963,13 +986,10 @@ function migrateNormativeDocumentsSchema() {
         if (JSON.stringify(currentHeaders) !== JSON.stringify(headers)) {
           throw new Error('Los encabezados cambiaron después de la prevalidación. No se aplicó la migración.');
         }
-        if (sheet.getMaxColumns() < nextHeaders.length) {
+        columnsToInsert.forEach(column => {
           markWriteStarted();
-          sheet.insertColumnsAfter(
-            sheet.getMaxColumns(),
-            nextHeaders.length - sheet.getMaxColumns()
-          );
-        }
+          sheet.insertColumnBefore(column.position);
+        });
         const lastRow = sheet.getLastRow();
         const rowCount = Math.max(0, lastRow - source.headerRow);
         const headerIndex = Object.fromEntries(nextHeaders.map((field, index) => [field, index]));
