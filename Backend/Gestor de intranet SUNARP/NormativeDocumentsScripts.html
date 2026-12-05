@@ -530,7 +530,7 @@
               typeof data.capabilities.canDelete !== 'boolean') {
             invalidFields.push('capabilities.canCreate / canEdit / canChangeStatus / canDelete');
           }
-          if (data.contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V1') {
+          if (data.contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V2') {
             invalidFields.push('contractVersion (servicio desactualizado o respuesta de otra versión)');
           }
         }
