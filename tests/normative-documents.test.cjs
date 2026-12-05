@@ -227,8 +227,11 @@ test('los selectores usan la denominación del tipo de estructura y comparten la
   assert.match(filters, /Unidad o dependencia/);
   assert.doesNotMatch(filters, /Unidad orgánica · nivel/);
   assert.match(filters, /normativeDocumentsTypeFilter/);
-  assert.ok(filters.indexOf('normativeDocumentsSedeFilter') < filters.indexOf('renderHierarchyFilters(container)'));
-  assert.ok(filters.indexOf('renderHierarchyFilters(container)') < filters.indexOf('normativeDocumentsTypeFilter'));
+  const sedeFilterIndex = filters.indexOf("'normativeDocumentsSedeFilter'");
+  const hierarchyFilterCallIndex = filters.indexOf('    renderHierarchyFilters(container);');
+  const typeFilterIndex = filters.indexOf("'normativeDocumentsTypeFilter'");
+  assert.ok(sedeFilterIndex < hierarchyFilterCallIndex);
+  assert.ok(hierarchyFilterCallIndex < typeFilterIndex);
   assert.match(filters, /renderHierarchyFilters\(container\)/);
   assert.doesNotMatch(filters, /normativeDocumentsHierarchyFilters/);
 });
