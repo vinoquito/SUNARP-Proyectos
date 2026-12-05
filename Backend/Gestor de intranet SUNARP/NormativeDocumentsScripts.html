@@ -43,10 +43,7 @@
 
   function beginLoading(message) {
     const table = $('normativeDocumentsTable');
-    const target = table && typeof table.closest === 'function'
-      ? table.closest('.sunarp-card') || table
-      : table;
-    return SUNARPUI.beginSectionLoading(target, {
+    return SUNARPUI.beginSectionLoading(table, {
       message: message || 'Consultando documentos normativos...'
     });
   }
