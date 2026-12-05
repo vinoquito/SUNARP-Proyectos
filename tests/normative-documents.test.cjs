@@ -83,6 +83,49 @@ test('active se normaliza como booleano y los documentos nuevos nacen activos', 
   assert.match(pageScript, /createStatusAction\(\{[\s\S]*?active: record\.active === true/);
 });
 
+test('el alta crea active = TRUE y la edición conserva el estado existente', () => {
+  const sandbox = vm.createContext({
+    Utilities: { getUuid: () => 'uuid-new-document' },
+    SUNARPCore: {
+      authorizationIsRecordInScope: () => true
+    }
+  });
+  vm.runInContext(service, sandbox, { filename: 'NormativeDocumentsService.js active' });
+
+  const indexes = {
+    siteById: new Map([['SEDE_1', { id: 'SEDE_1', name: 'Sede Central' }]]),
+    typeById: new Map([['1', { id: 1, name: 'Directiva' }]]),
+    structureById: new Map()
+  };
+  const context = { structures: [] };
+  const authorization = { auth: {}, moduleId: 'MOD_DOC_NORMATIVOS' };
+  const payload = {
+    title: 'Directiva de prueba',
+    siteId: 'SEDE_1',
+    documentTypeId: 1,
+    urlDestination: 'https://sunarp.gob.pe/documento.pdf',
+    target: '_blank'
+  };
+
+  const created = sandbox._normativeBuildWriteRecord_(
+    payload, context, indexes, authorization, null
+  );
+  assert.equal(created.active, true);
+
+  const existing = {
+    id: 'uuid-existing-document',
+    raw: { id: 'uuid-existing-document', page: 'documentos-normativos-sunarp' },
+    active: false,
+    siteId: 'SEDE_1',
+    structureId: '',
+    target: '_blank'
+  };
+  const updated = sandbox._normativeBuildWriteRecord_(
+    payload, context, indexes, authorization, existing
+  );
+  assert.equal(updated.active, false);
+});
+
 test('la migración coloca las referencias junto a sus campos relacionados', () => {
   const placements = service.slice(
     service.indexOf('const referencePlacements ='),
