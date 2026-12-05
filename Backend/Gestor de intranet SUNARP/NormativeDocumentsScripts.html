@@ -486,10 +486,33 @@
     const finish = beginLoading('Consultando documentos normativos...');
     state.loadPromise = rpc('getNormativeDocumentsData')
       .then(data => {
-        if (!data || !Array.isArray(data.records) ||
-            !Array.isArray(data.sites) || !Array.isArray(data.types) ||
-            !data.hierarchy || !data.capabilities) {
-          throw new Error('El servidor devolvió información incompleta de Documentos normativos.');
+        const invalidFields = [];
+        if (!data || typeof data !== 'object') {
+          invalidFields.push('respuesta');
+        } else {
+          if (!Array.isArray(data.records)) invalidFields.push('records (se esperaba arreglo)');
+          if (!Array.isArray(data.sites)) invalidFields.push('sites (se esperaba arreglo)');
+          if (!Array.isArray(data.types)) invalidFields.push('types (se esperaba arreglo)');
+          if (!data.hierarchy || !Array.isArray(data.hierarchy.roots) ||
+              !Array.isArray(data.hierarchy.nodes)) {
+            invalidFields.push('hierarchy.roots / hierarchy.nodes');
+          }
+          if (!data.capabilities ||
+              typeof data.capabilities.canCreate !== 'boolean' ||
+              typeof data.capabilities.canEdit !== 'boolean' ||
+              typeof data.capabilities.canDelete !== 'boolean') {
+            invalidFields.push('capabilities.canCreate / canEdit / canDelete');
+          }
+          if (data.contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V1') {
+            invalidFields.push('contractVersion (servicio desactualizado o respuesta de otra versión)');
+          }
+        }
+        if (invalidFields.length) {
+          throw new Error(
+            'Respuesta incompleta de Documentos normativos. Campos incompatibles: ' +
+            invalidFields.join('; ') +
+            '. Sincroniza conjuntamente la vista y NormativeDocumentsService.js.'
+          );
         }
         state.data = data;
         state.loaded = true;
