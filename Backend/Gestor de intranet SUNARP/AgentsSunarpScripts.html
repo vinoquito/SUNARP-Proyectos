@@ -380,7 +380,13 @@
     }
   }
 
+  function isCurrentPage() {
+    const active = document.querySelector('#sunarpNavigation [data-nav-route].is-active');
+    return Boolean(active && active.dataset.navRoute === ROUTE);
+  }
+
   function setPageActions() {
+    if (!isCurrentPage()) return;
     if (!window.SUNARPUI || typeof SUNARPUI.setPageActions !== 'function') return;
     SUNARPUI.setPageActions([
       {
@@ -394,6 +400,10 @@
   }
 
   function clearPageActions() {
+    if (!isCurrentPage()) {
+      state.pageActionsActive = false;
+      return;
+    }
     if (state.pageActionsActive && window.SUNARPUI &&
         typeof SUNARPUI.clearPageActions === 'function') {
       SUNARPUI.clearPageActions();
