@@ -12,6 +12,7 @@
     siteId: '',
     typeId: '',
     hierarchyPath: [],
+    hasTotalScope: false,
     pageActionsActive: false
   };
 
@@ -78,57 +79,64 @@
     });
   }
 
-  function appendFilterField(container, label, options, value, placeholder, onChange, disabled) {
-    const field = SUNARPUI.createField({
-      label,
-      kind: 'select',
-      value: value || '',
-      options,
-      placeholder: placeholder || 'Todos'
-    });
-    field.wrapper.className = 'sunarp-filter';
-    field.input.disabled = disabled === true;
-    container.appendChild(field.wrapper);
-    field.input.addEventListener('change', () => onChange(field.input.value));
-    return field.input;
+  function appendFilterField(container, id, label, options, value, placeholder, onChange, disabled) {
+    const wrapper = element('div', 'sunarp-filter');
+    const labelElement = element('label', '', label);
+    labelElement.htmlFor = id;
+    const select = SUNARPUI.createSelect(options, value || '');
+    select.id = id;
+    select.disabled = disabled === true;
+    wrapper.append(labelElement, select);
+    container.appendChild(wrapper);
+    select.addEventListener('change', () => onChange(select.value));
+    return select;
   }
 
-  function renderHierarchyFilters() {
-    const container = $('normativeDocumentsFilters');
-    if (!container || !state.data) return;
+  // Replica el criterio de Información de personal: el nombre del filtro
+  // procede del tipo real de estructura, no de un número de nivel.
+  function getHierarchyLabel(nodes, level) {
+    const types = Array.from(new Set((nodes || [])
+      .map(node => String(node && node.tipo_estructura_name || '').trim())
+      .filter(Boolean)));
+    if (types.length === 1) {
+      return types[0].charAt(0).toLocaleUpperCase() + types[0].slice(1);
+    }
+    return level === 0 ? 'Órgano o dependencia' : 'Unidad o dependencia';
+  }
 
-    const selectedSiteId = state.siteId;
-    const roots = selectedSiteId
-      ? (state.data.hierarchy.roots || []).filter(node => node.sede_id === selectedSiteId)
-      : [];
-    const host = $('normativeDocumentsHierarchyFilters');
-    if (host) host.replaceChildren();
-    if (!host || !selectedSiteId || !roots.length) return;
-
+  function renderHierarchyFilters(container) {
+    if (!container || !state.data || !state.siteId) return;
+    const roots = (state.data.hierarchy.roots || []).filter(node =>
+      node.sede_id === state.siteId
+    );
     function appendLevel(nodes, level) {
       if (!nodes.length) return;
       const previous = state.hierarchyPath[level] || '';
       const exists = nodes.some(node => node.id === previous);
-      if (!exists) state.hierarchyPath = state.hierarchyPath.slice(0, level);
+      if (!exists && previous) state.hierarchyPath = state.hierarchyPath.slice(0, level);
       const selected = exists ? previous : '';
-      const field = appendFilterField(
-        host,
-        'Unidad orgánica · nivel ' + (level + 1),
-        nodes.map(node => ({ value: node.id, label: node.name })),
+      const select = appendFilterField(
+        container,
+        'normativeDocumentsHierarchyFilter' + level,
+        getHierarchyLabel(nodes, level),
+        [
+          { value: '', label: level === 0 ? 'Todas' : 'Todas las dependencias' },
+          ...nodes.map(node => ({ value: node.id, label: node.name }))
+        ],
         selected,
-        'Todas las unidades',
+        '',
         value => {
           state.hierarchyPath = state.hierarchyPath.slice(0, level);
-          if (value) state.hierarchyPath[level] = value;
-          renderHierarchyFilters();
+          if (value) state.hierarchyPath.push(value);
+          renderFilters();
           renderTable();
         }
       );
-      field.dataset.level = String(level);
-      const node = nodes.find(item => item.id === selected);
-      if (node && Array.isArray(node.children) && node.children.length) {
-        appendLevel(node.children, level + 1);
+      const selectedNode = nodes.find(node => node.id === selected);
+      if (selectedNode && Array.isArray(selectedNode.children) && selectedNode.children.length) {
+        appendLevel(selectedNode.children, level + 1);
       }
+      return select;
     }
     appendLevel(roots, 0);
   }
@@ -138,49 +146,79 @@
     if (!container || !state.data) return;
     container.replaceChildren();
 
-    const sites = state.data.sites || [];
-    if (!state.siteId && sites.length === 1) state.siteId = sites[0].id;
-    if (state.siteId && !sites.some(site => site.id === state.siteId)) state.siteId = '';
-
+    // El tipo de documento se presenta antes de la sede.
     appendFilterField(
       container,
-      'Sede',
-      sites.map(site => ({ value: site.id, label: site.name })),
-      state.siteId,
-      'Todas las sedes',
-      value => {
-        state.siteId = value;
-        state.hierarchyPath = [];
-        renderFilters();
-        renderTable();
-      },
-      sites.length <= 1
-    );
-    appendFilterField(
-      container,
+      'normativeDocumentsTypeFilter',
       'Tipo de documento',
-      (state.data.types || []).map(type => ({
-        value: String(type.id),
-        label: type.name
-      })),
+      [
+        { value: '', label: 'Todos los tipos' },
+        ...(state.data.types || []).map(type => ({
+          value: String(type.id),
+          label: type.name
+        }))
+      ],
       state.typeId,
-      'Todos los tipos',
+      '',
       value => {
         state.typeId = value;
         renderTable();
       }
     );
 
-    const hierarchyHost = element('div', 'normative-documents-hierarchy-filters');
-    hierarchyHost.id = 'normativeDocumentsHierarchyFilters';
-    container.appendChild(hierarchyHost);
-    renderHierarchyFilters();
+    const sites = state.data.sites || [];
+    const hasTotalScope = state.hasTotalScope === true;
+    const fixedSingleSede = !hasTotalScope && sites.length === 1;
+    if (state.siteId && !sites.some(site => site.id === state.siteId)) state.siteId = '';
+    if (fixedSingleSede) state.siteId = sites[0].id;
+    const siteSelect = appendFilterField(
+      container,
+      'normativeDocumentsSedeFilter',
+      'Sede',
+      [
+        { value: '', label: hasTotalScope ? 'Seleccione una opción' : 'Seleccione una sede' },
+        ...sites.map(site => ({ value: site.id, label: site.name }))
+      ],
+      state.siteId,
+      '',
+      value => {
+        state.siteId = value;
+        state.hierarchyPath = [];
+        renderFilters();
+        renderTable();
+      },
+      sites.length === 0 || fixedSingleSede
+    );
+    if (fixedSingleSede) siteSelect.value = sites[0].id;
+    const siteWrapper = siteSelect.closest('.sunarp-filter');
+    if (siteWrapper) siteWrapper.hidden = fixedSingleSede;
+
+    // Cada nivel jerárquico se inserta como filtro hermano en la misma barra,
+    // igual que en Información de personal; no se anidan en una segunda columna.
+    renderHierarchyFilters(container);
   }
+
 
   function statusCell(record) {
     return SUNARPUI.createStatusAction({
       active: record.active === true,
-      showAction: false
+      className: 'access-status-cell',
+      canChange: state.data.capabilities.canChangeStatus === true,
+      onChange: async nextActive => {
+        const result = await rpc('setNormativeDocumentStatus', record.id, nextActive);
+        record.active = result && typeof result.active === 'boolean'
+          ? result.active
+          : nextActive;
+        const index = state.data.records.findIndex(item => item.id === record.id);
+        if (index >= 0) state.data.records[index] = record;
+        if (state.table && typeof state.table.setData === 'function') {
+          state.table.setData(filteredRecords());
+        }
+        notify('success', result && result.message ||
+          (record.active ? 'Documento activado correctamente.' : 'Documento desactivado correctamente.'));
+        return Object.assign({}, result, { active: record.active });
+      },
+      onError: error => notify('error', error.message || 'No se pudo cambiar el estado del documento.')
     });
   }
 
@@ -196,6 +234,22 @@
         onClick: record => openForm(record)
       });
     }
+    actions.push({
+      label: 'Historial',
+      icon: 'history',
+      variant: 'primary',
+      title: 'Consultar historial del documento normativo',
+      onClick: record => {
+        if (!window.SUNARPAccessHistory ||
+            typeof window.SUNARPAccessHistory.open !== 'function') {
+          notify('error', 'No está disponible el componente de historial.');
+          return;
+        }
+        window.SUNARPAccessHistory.open(
+          'DOCUMENTO_NORMATIVO', record.id, record.title
+        );
+      }
+    });
     if (state.data.capabilities.canDelete === true) {
       actions.push({
         label: 'Eliminar',
@@ -216,8 +270,7 @@
         { key: 'documentType', label: 'Tipo', searchable: true },
         { key: 'code', label: 'Código', searchable: true },
         { key: 'sede', label: 'Sede', searchable: true },
-        { key: 'organizationPath', label: 'Unidad orgánica', searchable: true },
-        { key: 'approvalDate', label: 'Fecha de aprobación', searchable: true },
+        { key: 'organizationPath', label: 'Órgano / Unidad', searchable: true },
         {
           key: 'active',
           label: 'Estado',
@@ -235,6 +288,7 @@
     if (!state.table) state.table = SUNARPUI.createDataTable(options);
     else state.table.setData(options.data);
   }
+
 
   function setPageActions() {
     if (!window.SUNARPUI || typeof SUNARPUI.setPageActions !== 'function') return;
@@ -271,21 +325,22 @@
         'La sede seleccionada no tiene unidades orgánicas disponibles dentro de tus ámbitos.'));
       return;
     }
-
     let nodes = roots;
     let level = 0;
-    let keepRendering = true;
-    while (nodes.length && keepRendering) {
+    while (nodes.length) {
       const selectedId = selectedIds[level] || '';
       const exists = nodes.some(node => node.id === selectedId);
       if (!exists) selectedIds.splice(level);
       const value = exists ? selectedId : '';
       const field = SUNARPUI.createField({
-        label: 'Unidad orgánica · nivel ' + (level + 1),
+        label: getHierarchyLabel(nodes, level),
         kind: 'select',
         value,
-        placeholder: 'Sin unidad orgánica',
-        options: nodes.map(node => ({ value: node.id, label: node.name }))
+        placeholder: level === 0 ? 'Seleccione un órgano o dependencia' : 'Seleccione una dependencia',
+        options: [
+          { value: '', label: level === 0 ? 'Sin órgano o dependencia' : 'Sin dependencia' },
+          ...nodes.map(node => ({ value: node.id, label: node.name }))
+        ]
       });
       host.appendChild(field.wrapper);
       field.input.addEventListener('change', () => {
@@ -294,12 +349,9 @@
         renderFormOrganizationFields(host, siteId, selectedIds);
       });
       const selectedNode = nodes.find(node => node.id === value);
-      if (selectedNode && selectedNode.children && selectedNode.children.length) {
-        nodes = selectedNode.children;
-        level++;
-      } else {
-        keepRendering = false;
-      }
+      if (!selectedNode || !Array.isArray(selectedNode.children) || !selectedNode.children.length) break;
+      nodes = selectedNode.children;
+      level++;
     }
   }
 
@@ -319,20 +371,11 @@
 
   function openForm(record) {
     const editing = Boolean(record);
-    const form = element('form', 'sunarp-form-grid');
+    const form = element('form', 'sunarp-form-grid normative-documents-form');
     const fields = {};
 
     makeFormField(form, fields, 'title', 'Denominación del documento', editing ? record.title : '', {
       required: true, maxLength: 500
-    });
-    makeFormField(form, fields, 'group', 'Grupo', editing ? record.group : '', { maxLength: 180 });
-    makeFormField(form, fields, 'subgroup', 'Subgrupo', editing ? record.subgroup : '', { maxLength: 180 });
-
-    const siteField = makeFormField(form, fields, 'siteId', 'Sede', editing ? record.siteId : state.siteId, {
-      kind: 'select',
-      required: true,
-      options: (state.data.sites || []).map(site => ({ value: site.id, label: site.name })),
-      placeholder: 'Selecciona una sede'
     });
     makeFormField(form, fields, 'documentTypeId', 'Tipo de documento normativo',
       editing ? String(record.documentTypeId) : '', {
@@ -341,8 +384,15 @@
         options: (state.data.types || []).map(type => ({
           value: String(type.id), label: type.name
         })),
-        placeholder: 'Selecciona un tipo'
+        placeholder: 'Seleccione un tipo de documento'
       });
+
+    const siteField = makeFormField(form, fields, 'siteId', 'Sede', editing ? record.siteId : state.siteId, {
+      kind: 'select',
+      required: true,
+      options: (state.data.sites || []).map(site => ({ value: site.id, label: site.name })),
+      placeholder: 'Seleccione una sede'
+    });
 
     const orgHost = element('div', 'normative-documents-form-hierarchy');
     form.appendChild(orgHost);
@@ -365,27 +415,11 @@
     makeFormField(form, fields, 'description', 'Descripción', editing ? record.description : '', {
       kind: 'textarea', rows: 3, maxLength: 3000
     });
-    makeFormField(form, fields, 'icon', 'Icono (metadato Intranet)', editing ? record.icon : '', { maxLength: 120 });
-    makeFormField(form, fields, 'block', 'Bloque (metadato Intranet)', editing ? record.block : '', { maxLength: 120 });
-    makeFormField(form, fields, 'mode', 'Modo (metadato Intranet)', editing ? record.mode : '', { maxLength: 120 });
-    makeFormField(form, fields, 'presentationType', 'Tipo de presentación (metadato Intranet)', editing ? record.presentationType : '', { maxLength: 120 });
-    makeFormField(form, fields, 'imageName', 'Nombre de imagen (image_name)', editing ? record.imageName : '', { maxLength: 250 });
-    makeFormField(form, fields, 'imageId', 'Identificador de imagen (image_id)', editing ? record.imageId : '', {
-      maxLength: 250,
-      hint: 'Este campo conserva la referencia de imagen de Intranet; no debe utilizarse para almacenar el identificador del PDF.'
-    });
     makeFormField(form, fields, 'urlDestination', 'Enlace del documento', editing ? record.urlDestination : '', {
       inputType: 'url',
       required: true,
       maxLength: 2048,
       placeholder: 'https://...'
-    });
-    makeFormField(form, fields, 'target', 'Destino del enlace (target)', editing ? record.target : '_blank', {
-      maxLength: 255,
-      hint: 'Se conserva el valor de destino utilizado por la Intranet; por ejemplo, _blank.'
-    });
-    makeFormField(form, fields, 'order', 'Orden', editing ? record.order : '', {
-      inputType: 'number', min: 0, step: 1
     });
 
     const footer = element('div', 'access-modal-actions');
@@ -410,8 +444,6 @@
             action: editing ? 'edit' : 'create',
             id: editing ? record.id : '',
             title: fields.title.value.trim(),
-            group: fields.group.value.trim(),
-            subgroup: fields.subgroup.value.trim(),
             siteId: siteField.value,
             structureId,
             documentTypeId: fields.documentTypeId.value,
@@ -421,15 +453,7 @@
             approvalDate: fields.approvalDate.value,
             observations: fields.observations.value.trim(),
             description: fields.description.value.trim(),
-            icon: fields.icon.value.trim(),
-            block: fields.block.value.trim(),
-            mode: fields.mode.value.trim(),
-            presentationType: fields.presentationType.value.trim(),
-            imageName: fields.imageName.value.trim(),
-            imageId: fields.imageId.value.trim(),
-            urlDestination: fields.urlDestination.value.trim(),
-            target: fields.target.value,
-            order: fields.order.value
+            urlDestination: fields.urlDestination.value.trim()
           };
           const result = await rpc('saveNormativeDocument', payload);
           const index = state.data.records.findIndex(item => item.id === result.id);
@@ -456,6 +480,8 @@
       size: 'lg'
     });
   }
+
+
 
   async function deleteRecord(record) {
     const confirmed = await SUNARPUI.confirmAction({
@@ -515,6 +541,7 @@
           );
         }
         state.data = data;
+        state.hasTotalScope = Boolean(data.scopeSummary && data.scopeSummary.total === true);
         state.loaded = true;
         const notice = $('normativeDocumentsScopeNotice');
         if (notice) {
