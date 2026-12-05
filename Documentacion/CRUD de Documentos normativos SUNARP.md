@@ -68,17 +68,21 @@ La migración acordada hace lo siguiente:
 
 1. Cambia el encabezado `state` a `active` en la misma posición.
 2. Convierte los valores heredados reconocidos `Activo`/`Inactivo` y `TRUE`/`FALSE` a booleanos `TRUE`/`FALSE`.
-3. Añade al final, sin desplazar las columnas CSV originales, `tipo_documento_normativo_id`, `sede_id` y `estructura_org_id`.
-4. Resuelve las referencias y sincroniza los campos de nombres con los catálogos: `sede`, `Tipo de documento normativo` y los cuatro niveles organizacionales.
-5. Conserva `page`, `id`, `text`, los metadatos de presentación y el enlace de destino con sus funciones originales.
+3. Inserta `sede_id` inmediatamente después de `sede`.
+4. Inserta `estructura_org_id` inmediatamente después de `estructura_nivel_4`.
+5. Inserta `tipo_documento_normativo_id` inmediatamente después de `Tipo de documento normativo`.
+6. Resuelve las referencias y sincroniza los campos de nombres con los catálogos: `sede`, `Tipo de documento normativo` y los cuatro niveles organizacionales.
+7. Conserva `page`, `id`, `text`, los metadatos de presentación y el enlace de destino con sus funciones originales.
 
-El esquema resultante contiene todos los encabezados originales, con `active` en lugar de `state`, seguidos de:
+El esquema resultante conserva la secuencia original y coloca cada referencia junto a su campo descriptivo:
 
 ```text
-tipo_documento_normativo_id
-sede_id
-estructura_org_id
+sede | sede_id
+estructura_nivel_1 | estructura_nivel_2 | estructura_nivel_3 | estructura_nivel_4 | estructura_org_id
+Tipo de documento normativo | tipo_documento_normativo_id
 ```
+
+La columna `active` reemplaza `state` en la misma posición original. La función inserta físicamente las tres columnas en esos puntos; no se requiere insertarlas manualmente.
 
 No se crean `published`, `local_id`, otro estado textual, ni identificadores redundantes por cada nivel organizacional. El campo `id` sigue identificando cada documento; `page` identifica la página común.
 
@@ -94,7 +98,7 @@ No se crean `published`, `local_id`, otro estado textual, ni identificadores red
 - Instructivo
 - Mapa
 
-Los IDs deben ser numéricos, únicos y persistentes. El servicio expone `assignNormativeDocumentTypeIds()`, protegida por administrador global, que conserva los IDs existentes y asigna valores numéricos a los vacíos una sola vez. No genera IDs a partir de filas, posiciones ni nombres y no vuelve a recalcular IDs existentes.
+Los IDs deben ser numéricos, únicos y persistentes. Para los siete nombres actuales, con todos los IDs vacíos, `assignNormativeDocumentTypeIds()` asignará una sola vez: Directiva = `1`, Lineamiento = `2`, Reglamento = `3`, Procedimiento = `4`, Manual = `5`, Instructivo = `6` y Mapa = `7`. La función está protegida por administrador global, conserva cualquier ID válido que ya exista y asigna los IDs faltantes a partir del máximo existente. No se escriben manualmente.
 
 Después de asignar los IDs maestros, debe esperarse a que la pestaña auxiliar `tipo_documento_normativo` refleje los cambios de `IMPORTRANGE` antes de ejecutar la migración operativa.
 
@@ -145,19 +149,9 @@ Los ámbitos verificables por el esquema son `TOTAL`, `SEDE` y `ESTRUCTURA_ORG`.
 
 El esquema no tiene `local_id`. Por ello, un usuario con ámbito exclusivamente `LOCAL` no puede obtener ni modificar documentos por inferencia de sede o unidad orgánica; Core deniega de forma segura. Un ámbito LOCAL no se amplía a otros ámbitos.
 
-### 4.1. Publicación: definición pendiente
+### 4.1. Operación PUBLICAR
 
-La matriz de permisos y el catálogo de operaciones definen `PUBLICAR` como una operación distinta de `CAMBIAR_ESTADO`. Sin embargo, la documentación vigente no precisa qué dato persistente cambia al publicar ni establece que publicación equivalga a activar un registro.
-
-La columna heredada `state` se migra a `active` booleano. Esa decisión no demuestra que `active` sea el resultado de la operación PUBLICAR. Por tanto:
-
-- No se implementa una transición PUBLICAR → `active = TRUE`.
-- No se incorpora `published`, otro estado textual ni un permiso adicional.
-- La respuesta del servidor informa al administrador cuando posee `DOCUMENTOS_NORMATIVOS_PUBLICAR` de que la semántica persistente aún no está definida.
-- La interfaz no muestra una acción de publicación con efecto supuesto.
-- Los registros nuevos se crean con `active = FALSE`; no existe todavía una operación documentada que permita activar o publicar esos registros dentro de este módulo.
-
-Antes de habilitar publicación o activación, debe actualizarse el contrato funcional y de datos para precisar la diferencia o equivalencia, los valores afectados y la persistencia esperada.
+La operación `PUBLICAR` no forma parte del CRUD implementado en esta etapa. No interviene en la creación, edición ni normalización de la columna `active`. Su eventual incorporación o eliminación del catálogo de operaciones queda pendiente de una decisión funcional separada.
 
 ## 5. Servicios y operaciones
 
@@ -169,7 +163,7 @@ Archivo: `Backend/Gestor de intranet SUNARP/NormativeDocumentsService.js`.
 - `assignNormativeDocumentTypeIds()`: asignación controlada de IDs al catálogo maestro común.
 - `migrateNormativeDocumentsSchema()`: migración estructural controlada del libro operativo.
 
-Las altas/ediciones conservan los metadatos CSV existentes, guardan las referencias canónicas y escriben los nombres correspondientes desde los catálogos. La ruta organizacional más específica se almacena como `estructura_org_id`; las columnas de texto de niveles se sincronizan para Intranet.
+Las altas/ediciones conservan los metadatos CSV existentes, guardan las referencias canónicas y escriben los nombres correspondientes desde los catálogos. Los documentos nuevos nacen con `active = TRUE`, igual que los registros nuevos de los CRUDs de catálogos existentes; al editar se conserva el estado actual. La ruta organizacional más específica se almacena como `estructura_org_id`; las columnas de texto de niveles se sincronizan para Intranet.
 
 Las escrituras CRUD utilizan los métodos públicos de SUNARP Core. La migración del esquema se realiza con `runSourceWriteBatch()`, después de prevalidar todos los registros, y activa la invalidación de generaciones de la fuente. Las operaciones quedan auditadas por el wrapper compartido del Gestor.
 
