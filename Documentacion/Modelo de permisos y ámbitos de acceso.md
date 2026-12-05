@@ -403,6 +403,14 @@ El Gestor incorpora el módulo `AGENTES_SUNARP`. Su catálogo se provisiona de f
 | `AGENTES_SUNARP_CAMBIAR_ESTADO` | CAMBIAR_ESTADO | Activar o desactivar un agente |
 | `AGENTES_SUNARP_ELIMINAR` | ELIMINAR | Eliminar físicamente un agente |
 
+### 2.9. Módulo Documentos normativos — operación PUBLICAR
+
+El módulo utiliza los permisos `DOCUMENTOS_NORMATIVOS_VER`, `CREAR`, `EDITAR`, `PUBLICAR` y `ELIMINAR`. La matriz compartida concede VER/CREAR/EDITAR/PUBLICAR/ELIMINAR a `ROL_ADMIN`, VER/CREAR/EDITAR a `ROL_EDITOR` y VER a `ROL_CONSULTA`. El catálogo de operaciones define `PUBLICAR` como una operación distinta de `CAMBIAR_ESTADO`.
+
+La documentación disponible identifica la acción “Publicar documentos normativos”, pero no define el efecto persistente de esa operación ni una relación entre publicación y el indicador `active`. El esquema operativo documentado solo aporta el estado booleano `active`; no se ha definido una columna `published`, otro estado textual ni un permiso `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO`.
+
+Por tanto, no se debe inferir que publicar equivale a establecer `active = TRUE`. La implementación de la interfaz conserva la capacidad efectiva del permiso para informar al administrador, pero no ejecuta ni ofrece una mutación de publicación hasta que se precise su semántica y persistencia. La activación del registro y la publicación permanecen sin equiparar.
+
 La provisión asigna estas operaciones a `ROL_ADMIN`; `ROL_EDITOR` recibe VER, CREAR, EDITAR y CAMBIAR_ESTADO; `ROL_CONSULTA` recibe VER. La provisión no asigna personas ni ámbitos. La asignación individual se realiza desde Administración de accesos.
 
 La autorización de cada consulta y de cada escritura se comprueba otra vez en el backend. El CRUD no confía en filtros o botones del navegador.
