@@ -244,17 +244,46 @@ test('los filtros jerárquicos de Documentos normativos solo muestran rutas con 
   const sandbox = vm.createContext({ Set, Map, Array, String });
   vm.runInContext(helpers, sandbox, { filename: 'NormativeDocumentsScripts.html hierarchy filters' });
 
+  const comunicacion = {
+    id: 'COMUNICACIONES', name: 'Comunicaciones', sede_id: 'ZR_II',
+    ancestorIds: ['JEFATURA'], children: []
+  };
+  const jefatura = {
+    id: 'JEFATURA', name: 'Jefatura Zonal', sede_id: 'ZR_II',
+    ancestorIds: [], children: [comunicacion]
+  };
+  const catastro = {
+    id: 'CATASTRO_A', name: 'Catastro', sede_id: 'ZR_II',
+    ancestorIds: ['UNIDAD_REGISTRAL', 'AREA_REGISTRAL_A', 'OFICINA_A'], children: []
+  };
+  const oficina = {
+    id: 'OFICINA_A', name: 'Oficina Registral A', sede_id: 'ZR_II',
+    ancestorIds: ['UNIDAD_REGISTRAL', 'AREA_REGISTRAL_A'], children: [catastro]
+  };
+  const areaA = {
+    id: 'AREA_REGISTRAL_A', name: 'Área Registral', sede_id: 'ZR_II',
+    ancestorIds: ['UNIDAD_REGISTRAL'], children: [oficina]
+  };
+  const areaB = {
+    id: 'AREA_REGISTRAL_B', name: 'Área Registral', sede_id: 'ZR_II',
+    ancestorIds: ['UNIDAD_REGISTRAL'], children: []
+  };
+  const unidadRegistral = {
+    id: 'UNIDAD_REGISTRAL', name: 'Unidad Registral', sede_id: 'ZR_II',
+    ancestorIds: [], children: [areaA, areaB]
+  };
+  const catastroSinDocumento = {
+    id: 'CATASTRO_SIN_DOCUMENTOS', name: 'Catastro', sede_id: 'ZR_II',
+    ancestorIds: ['UNIDAD_REGISTRAL', 'AREA_REGISTRAL_B'], children: []
+  };
+  areaB.children.push(catastroSinDocumento);
+  const otraSede = {
+    id: 'OTRA_SEDE', name: 'Unidad ajena', sede_id: 'ZR_I',
+    ancestorIds: [], children: []
+  };
   const hierarchy = [
-    { id: 'ZR_II', name: 'Zona Registral II', sede_id: 'ZR_II', ancestorIds: [], children: [] },
-    { id: 'JEFATURA', name: 'Jefatura Zonal', sede_id: 'ZR_II', ancestorIds: ['ZR_II'], children: [] },
-    { id: 'COMUNICACIONES', name: 'Comunicaciones', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'JEFATURA'], children: [] },
-    { id: 'UNIDAD_REGISTRAL', name: 'Unidad Registral', sede_id: 'ZR_II', ancestorIds: ['ZR_II'], children: [] },
-    { id: 'AREA_REGISTRAL_A', name: 'Área Registral', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL'], children: [] },
-    { id: 'OFICINA_A', name: 'Oficina Registral A', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL', 'AREA_REGISTRAL_A'], children: [] },
-    { id: 'CATASTRO_A', name: 'Catastro', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL', 'AREA_REGISTRAL_A', 'OFICINA_A'], children: [] },
-    { id: 'AREA_REGISTRAL_B', name: 'Área Registral', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL'], children: [] },
-    { id: 'CATASTRO_SIN_DOCUMENTOS', name: 'Catastro', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL'], children: [] },
-    { id: 'OTRA_SEDE', name: 'Unidad ajena', sede_id: 'ZR_I', ancestorIds: [], children: [] }
+    jefatura, comunicacion, unidadRegistral, areaA, oficina, catastro,
+    areaB, catastroSinDocumento, otraSede
   ];
   const records = [
     { siteId: 'ZR_II', structureId: 'COMUNICACIONES' },
@@ -265,24 +294,36 @@ test('los filtros jerárquicos de Documentos normativos solo muestran rutas con 
   const ids = sandbox._normativeBuildHierarchySelectableIds_(records, hierarchy, 'ZR_II');
   assert.deepEqual(Array.from(ids).sort(), [
     'AREA_REGISTRAL_A', 'CATASTRO_A', 'COMUNICACIONES',
-    'JEFATURA', 'OFICINA_A', 'UNIDAD_REGISTRAL', 'ZR_II'
+    'JEFATURA', 'OFICINA_A', 'UNIDAD_REGISTRAL'
   ].sort());
 
   const firstLevel = sandbox._normativeGetSelectableHierarchyNodes_(
-    [hierarchy[1], hierarchy[3], hierarchy[9]],
+    [jefatura, unidadRegistral, otraSede],
     ids,
     'ZR_II'
   );
   assert.deepEqual(Array.from(firstLevel, node => node.id), ['JEFATURA', 'UNIDAD_REGISTRAL']);
 
   const nextLevel = sandbox._normativeGetSelectableHierarchyNodes_(
-    [hierarchy[2], hierarchy[4], hierarchy[5], hierarchy[7], hierarchy[8]],
+    unidadRegistral.children,
     ids,
     'ZR_II'
   );
-  assert.deepEqual(Array.from(nextLevel, node => node.id), [
-    'COMUNICACIONES', 'AREA_REGISTRAL_A', 'OFICINA_A'
-  ]);
+  assert.deepEqual(Array.from(nextLevel, node => node.id), ['AREA_REGISTRAL_A']);
+
+  const followingLevel = sandbox._normativeGetSelectableHierarchyNodes_(
+    areaA.children,
+    ids,
+    'ZR_II'
+  );
+  assert.deepEqual(Array.from(followingLevel, node => node.id), ['OFICINA_A']);
+
+  const finalLevel = sandbox._normativeGetSelectableHierarchyNodes_(
+    oficina.children,
+    ids,
+    'ZR_II'
+  );
+  assert.deepEqual(Array.from(finalLevel, node => node.id), ['CATASTRO_A']);
   assert.equal(ids.has('CATASTRO_SIN_DOCUMENTOS'), false);
 });
 
