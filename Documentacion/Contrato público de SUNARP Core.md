@@ -41,7 +41,7 @@ Las respuestas de lectura suelen utilizar `{ records, total }`; las lecturas pag
 
 ## 2. Inventario de la API pública
 
-En el HEAD auditado se identificaron **32 funciones globales públicas**. La lista siguiente se ha obtenido de las declaraciones de los archivos de Core, excluyendo los auxiliares privados.
+En el HEAD auditado se identificaron **36 funciones globales públicas**. La lista siguiente se ha obtenido de las declaraciones de los archivos de Core, excluyendo los auxiliares privados.
 
 | Módulo | Función pública | Firma |
 |---|---|---|
@@ -76,7 +76,25 @@ En el HEAD auditado se identificaron **32 funciones globales públicas**. La lis
 | Fuentes | `getSourceInfo` | `(source)` |
 | Validación | `validateRecord` | `(record, schema, options)` |
 | Validación | `assertValidRecord` | `(record, schema, options)` |
+| Jerarquía organizacional | `buildOrganizationHierarchy` | `(records, options)` |
+| Jerarquía organizacional | `getOrganizationAncestors` | `(records, nodeId, options)` |
+| Jerarquía organizacional | `getOrganizationDescendants` | `(records, nodeId, options)` |
+| Jerarquía organizacional | `resolveOrganizationPath` | `(records, siteId, names, options)` |
 | Pruebas Apps Script | `runCoreTests` | `()` |
+
+### 2.1 Jerarquía organizacional
+
+Las cuatro funciones de jerarquía operan sobre arreglos de registros de estructura orgánica. No acceden a hojas, no conceden permisos y no sustituyen a `authorizationIsRecordInScope()`. El consumidor carga sus propias fuentes y entrega los registros a Core.
+
+Las opciones comunes aceptan `fields` para adaptar los nombres de `id`, `name`, `parentId`, `siteId`, `order` y `active`. Por defecto corresponden a `id`, `name`, `parent_id`, `sede_id`, `order` y `active`. También puede declararse `sites` para comprobar que cada nodo referencia una sede activa. Cuando existe `active`, solo se incluyen los valores booleanos `true` o el texto `TRUE`; cuando falta la propiedad se conserva la compatibilidad de los catálogos organizacionales existentes.
+
+- `buildOrganizationHierarchy(records, options)` valida IDs únicos, nombres y sedes; comprueba que cada padre exista y esté activo, que padre e hijo pertenezcan a la misma sede y que no haya ciclos. Devuelve `{ roots, nodes, total }`; cada nodo incluye `pathParts`, `path`, `ancestorIds`, `childrenIds` y `descendantIds`. Los hermanos se ordenan por `order` numérico y, cuando no está disponible, por nombre e identificador.
+- `options.rootIds` permite recortar la presentación desde determinadas raíces, sin alterar el `parent_id` de los registros originales ni convertir el algoritmo en una regla de autorización. La aplicación debe determinar previamente qué nodos puede presentar.
+- `getOrganizationAncestors(records, nodeId, options)` devuelve los antecesores desde la raíz hasta el padre. `includeSelf: true` incorpora el propio nodo al final.
+- `getOrganizationDescendants(records, nodeId, options)` devuelve los descendientes en recorrido de profundidad; `includeSelf: true` incorpora el nodo solicitado al inicio.
+- `resolveOrganizationPath(records, siteId, names, options)` resuelve una ruta de nombres exacta dentro de una sede, exige que cada segmento sea hijo directo del anterior y rechaza segmentos ambiguos o inexistentes.
+
+Las funciones anteriores modelan exclusivamente `estructura_org.parent_id`. No utilizan `locales.parent_id` ni la relación `estructura_local`. La comprobación de ámbitos sigue correspondiendo al motor de autorización.
 
 Los métodos públicos no quedan automáticamente garantizados por el número de versión declarado por un consumidor. El proyecto consumidor debe apuntar a una versión de biblioteca realmente creada que contenga estas implementaciones.
 
