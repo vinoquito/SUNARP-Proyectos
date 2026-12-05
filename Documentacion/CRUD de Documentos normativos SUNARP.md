@@ -21,7 +21,7 @@ El libro operativo debe disponer de las siguientes pestañas auxiliares, replica
 | Pestaña local | Fuente maestra |
 |---|---|
 | `tipo_documento_normativo` | `Global parameters.tipo_documento_normativo` |
-| `sedes` | `Global parameters.sede` |
+| `sede` | `Global parameters.sede` |
 | `estructura_org` | `Global parameters.estructura_org` |
 
 Las dependencias se declaran en `INTRANET_SOURCE_DEPENDENCIES.NORMATIVE_DOCUMENTS`. El servicio lee estas réplicas del mismo libro operativo y usa `listRecordsFromSourcesCached()`; Core compone las generaciones de cada réplica y de su maestro.
@@ -174,7 +174,7 @@ Archivos:
 - `Backend/Gestor de intranet SUNARP/ViewNormativeDocuments.html`
 - `Backend/Gestor de intranet SUNARP/NormativeDocumentsScripts.html`
 
-La página se incorpora al shell existente en `AppViews.html`, `Index.html` y a la navegación virtual de `Código.js`, bajo Gestión de contenidos. Requiere `DOCUMENTOS_NORMATIVOS_VER`.
+La página se incorpora al shell existente en `AppViews.html` e `Index.html` y reutiliza la ruta ya registrada en `APP_DATA.Menu`: `CONTENIDOS > NORMATIVA > NORMATIVA_ADMIN` (`normativa-administrativa`). `Código.js` asigna a esa opción el permiso efectivo `DOCUMENTOS_NORMATIVOS_VER`; no crea una segunda opción de menú ni modifica la hoja `Menu`.
 
 La vista utiliza SUNARP UI para tabla, filtros/selectores, campos, botones, modal, confirmación, notificaciones y loader localizado. Los filtros de sede y estructura están dentro de la tarjeta. Los selectores en cascada consumen los nodos del árbol de Core; no reconstruyen la jerarquía. No se añade un renderer de tabla ni un sistema de formularios paralelo.
 
