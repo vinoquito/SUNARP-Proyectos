@@ -498,11 +498,6 @@
           notice.textContent = data.scopeNotice || '';
           notice.hidden = !data.scopeNotice;
         }
-        const publicationNotice = $('normativeDocumentsPublicationNotice');
-        if (publicationNotice) {
-          publicationNotice.textContent = data.publicationNotice || '';
-          publicationNotice.hidden = !data.publicationNotice;
-        }
         renderFilters();
         setPageActions();
         destroyTable();
