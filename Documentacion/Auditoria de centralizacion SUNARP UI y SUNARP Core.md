@@ -189,6 +189,19 @@ permisos, callbacks RPC, reglas de cascada, validaciones referenciales y
 presentación de datos siguen siendo responsabilidad del módulo cuando son
 específicos de su entidad.
 
+## 8.1. Extensión posterior: jerarquía organizacional compartida
+
+En la rama `feat/directorio-personas-datos-asignaciones` se incorpora `Backend/SUNARP Core/CoreOrganizationHierarchy.js`, con estas APIs públicas:
+
+- `buildOrganizationHierarchy(records, options)`
+- `getOrganizationAncestors(records, nodeId, options)`
+- `getOrganizationDescendants(records, nodeId, options)`
+- `resolveOrganizationPath(records, siteId, names, options)`
+
+Core centraliza la validación de identificadores, referencias padre-hijo, sede, nodos inactivos y ciclos; genera rutas y descendientes a partir de `estructura_org.parent_id`. No consulta hojas ni sustituye la autorización. El servicio consumidor resuelve su pestaña auxiliar local, aplica la autorización con `authorizationIsRecordInScope()` y entrega a Core únicamente los nodos que puede presentar. SUNARP UI conserva la construcción visual de los selectores; no implementa el algoritmo de jerarquía.
+
+Documentos normativos es el primer consumidor. La migración progresiva de los árboles locales de Información de personal, Administración de accesos, Agentes SUNARP y demás módulos queda pendiente y fuera de esta etapa.
+
 ## 9. Commits de la etapa
 
 | Fase | Commit | Descripción |
