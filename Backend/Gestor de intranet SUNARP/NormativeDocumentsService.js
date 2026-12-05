@@ -413,9 +413,7 @@ function _normativeAuditEvent_(action, record, before) {
       ? 'Alta de documento normativo.'
       : action === 'EDITAR'
         ? 'Edición de documento normativo.'
-        : action === 'PUBLICAR'
-          ? 'Publicación de documento normativo; active pasa a TRUE.'
-          : 'Eliminación física de documento normativo.',
+        : 'Eliminación física de documento normativo.',
     datos_antes: before || null
   };
 }
@@ -568,6 +566,9 @@ function getNormativeDocumentsData() {
       canPublish: has('PUBLICAR'),
       canDelete: has('ELIMINAR')
     },
+    publicationNotice: has('PUBLICAR')
+      ? 'Tu cuenta tiene DOCUMENTOS_NORMATIVOS_PUBLICAR. Sin embargo, la documentación vigente no define una transición persistente de publicación distinta de active. No se cambiará active ni se ejecutará una publicación hasta que ese contrato se precise.'
+      : '',
     scopeNotice: authorizedCatalogs.scopeNotice,
     scopeSummary: {
       total: authorizedCatalogs.hasTotalScope,
@@ -630,58 +631,10 @@ function saveNormativeDocument(payload) {
           id: next.id,
           record: _normativeToClientRecord_(next, indexes, authorizedCatalogs),
           message: action === 'create'
-            ? 'Documento normativo registrado como inactivo; requiere publicación autorizada.'
+            ? 'Documento normativo registrado como inactivo. La operación PUBLICAR queda pendiente de definición de su efecto persistente.'
             : 'Documento normativo actualizado correctamente.'
         },
         auditAfter: next
-      };
-    }
-  );
-}
-
-/**
- * Publicar es una operación exclusiva: el permiso PUBLICAR habilita la
- * transición del único indicador persistido active de FALSE a TRUE.
- * No se crea un estado textual ni una columna published adicional.
- */
-function publishNormativeDocument(id) {
-  const authorization = _normativeRequirePermission_('DOCUMENTOS_NORMATIVOS_PUBLICAR');
-  const context = _normativeLoadContext_(true);
-  const indexes = _normativeCreateCatalogIndexes_(context);
-  const authorizedCatalogs = _normativeBuildAuthorizedCatalogs_(authorization, context, indexes);
-  const existing = _normativeFindStoredRecord_(
-    authorization, context, indexes, authorizedCatalogs, id
-  );
-  if (existing.active) {
-    return {
-      success: true,
-      id: existing.id,
-      active: true,
-      message: 'El documento normativo ya está activo.'
-    };
-  }
-
-  return _accessRunAudited_(
-    authorization.auth,
-    _normativeAuditEvent_('PUBLICAR', existing.raw, existing.raw),
-    function () {
-      SUNARPCore.setRecordStatus(
-        _normativeSource_(),
-        'id',
-        existing.id,
-        'active',
-        true
-      );
-      const record = Object.assign({}, existing.raw, { active: true });
-      return {
-        value: {
-          success: true,
-          id: existing.id,
-          active: true,
-          record: _normativeToClientRecord_(record, indexes, authorizedCatalogs),
-          message: 'Documento normativo publicado correctamente.'
-        },
-        auditAfter: record
       };
     }
   );
