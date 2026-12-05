@@ -608,8 +608,7 @@ function saveNormativeDocument(payload) {
           _normativeSource_(),
           'id',
           next.id,
-          updates,
-          { uniqueFields: ['sede_id', 'estructura_org_id', 'tipo_documento_normativo_id', 'código', 'versión'] }
+          updates
         );
       }
       return {
