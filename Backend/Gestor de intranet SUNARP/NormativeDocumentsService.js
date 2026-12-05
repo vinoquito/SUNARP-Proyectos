@@ -537,7 +537,7 @@ function _normativeBuildWriteRecord_(payload, context, indexes, authorization, e
     'aprobado por': _normativeText_(payload.approvedBy),
     'fecha de aprobación': _normativeText_(payload.approvalDate),
     observaciones: _normativeText_(payload.observations),
-    description: _normativeText_(payload.description),
+    description: existing ? _normativeText_(existing.raw.description) : '',
     icon: existing ? _normativeText_(existing.raw.icon) : '',
     block: existing ? _normativeText_(existing.raw.block) : '',
     mode: existing ? _normativeText_(existing.raw.mode) : '',
