@@ -236,6 +236,56 @@ test('los selectores usan la denominación del tipo de estructura y comparten la
   assert.doesNotMatch(filters, /normativeDocumentsHierarchyFilters/);
 });
 
+test('los filtros jerárquicos de Documentos normativos solo muestran rutas con documentos de la sede', () => {
+  const start = pageScript.indexOf('function _normativeBuildHierarchySelectableIds_');
+  const end = pageScript.indexOf('function renderHierarchyFilters(', start);
+  assert.ok(start >= 0 && end > start);
+  const helpers = pageScript.slice(start, end);
+  const sandbox = vm.createContext({ Set, Map, Array, String });
+  vm.runInContext(helpers, sandbox, { filename: 'NormativeDocumentsScripts.html hierarchy filters' });
+
+  const hierarchy = [
+    { id: 'ZR_II', name: 'Zona Registral II', sede_id: 'ZR_II', ancestorIds: [], children: [] },
+    { id: 'JEFATURA', name: 'Jefatura Zonal', sede_id: 'ZR_II', ancestorIds: ['ZR_II'], children: [] },
+    { id: 'COMUNICACIONES', name: 'Comunicaciones', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'JEFATURA'], children: [] },
+    { id: 'UNIDAD_REGISTRAL', name: 'Unidad Registral', sede_id: 'ZR_II', ancestorIds: ['ZR_II'], children: [] },
+    { id: 'AREA_REGISTRAL_A', name: 'Área Registral', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL'], children: [] },
+    { id: 'OFICINA_A', name: 'Oficina Registral A', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL', 'AREA_REGISTRAL_A'], children: [] },
+    { id: 'CATASTRO_A', name: 'Catastro', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL', 'AREA_REGISTRAL_A', 'OFICINA_A'], children: [] },
+    { id: 'AREA_REGISTRAL_B', name: 'Área Registral', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL'], children: [] },
+    { id: 'CATASTRO_SIN_DOCUMENTOS', name: 'Catastro', sede_id: 'ZR_II', ancestorIds: ['ZR_II', 'UNIDAD_REGISTRAL'], children: [] },
+    { id: 'OTRA_SEDE', name: 'Unidad ajena', sede_id: 'ZR_I', ancestorIds: [], children: [] }
+  ];
+  const records = [
+    { siteId: 'ZR_II', structureId: 'COMUNICACIONES' },
+    { siteId: 'ZR_II', structureId: 'CATASTRO_A' },
+    { siteId: 'ZR_I', structureId: 'OTRA_SEDE' }
+  ];
+
+  const ids = sandbox._normativeBuildHierarchySelectableIds_(records, hierarchy, 'ZR_II');
+  assert.deepEqual(Array.from(ids).sort(), [
+    'AREA_REGISTRAL_A', 'CATASTRO_A', 'COMUNICACIONES',
+    'JEFATURA', 'OFICINA_A', 'UNIDAD_REGISTRAL', 'ZR_II'
+  ].sort());
+
+  const firstLevel = sandbox._normativeGetSelectableHierarchyNodes_(
+    [hierarchy[1], hierarchy[3], hierarchy[9]],
+    ids,
+    'ZR_II'
+  );
+  assert.deepEqual(Array.from(firstLevel, node => node.id), ['JEFATURA', 'UNIDAD_REGISTRAL']);
+
+  const nextLevel = sandbox._normativeGetSelectableHierarchyNodes_(
+    [hierarchy[2], hierarchy[4], hierarchy[5], hierarchy[7], hierarchy[8]],
+    ids,
+    'ZR_II'
+  );
+  assert.deepEqual(Array.from(nextLevel, node => node.id), [
+    'COMUNICACIONES', 'AREA_REGISTRAL_A', 'OFICINA_A'
+  ]);
+  assert.equal(ids.has('CATASTRO_SIN_DOCUMENTOS'), false);
+});
+
 test('la tabla omite fecha, incorpora estado e historial y no expone metadatos técnicos', () => {
   const tableStart = pageScript.indexOf('function renderTable()');
   const tableEnd = pageScript.indexOf('function setPageActions()', tableStart);
