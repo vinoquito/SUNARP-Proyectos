@@ -6,6 +6,8 @@
 
 Este documento enumera la superficie global que Apps Script expone a los proyectos consumidores, describe los parámetros y las respuestas observables en el código y diferencia expresamente las lecturas completas de las consultas selectivas. Las funciones privadas cuyos nombres empiezan y terminan con guion bajo no forman parte de la API de la biblioteca.
 
+> **Actualización de contrato — 4 de diciembre de 2026.** En la rama `feat/directorio-personas-datos-asignaciones` se añade `CoreOrganizationHierarchy.js` y se exponen cuatro funciones públicas para construir árboles, obtener antecesores/descendientes y resolver rutas. El inventario vigente de este código contiene 36 funciones públicas. El manifiesto del Gestor referencia SUNARP Core versión 16 en modo desarrollo; la integración aún requiere sincronización manual y pruebas en el entorno Apps Script del usuario. No se ha ejecutado `clasp push`, creado una versión de biblioteca ni modificado un despliegue. Las notas posteriores que describen Core v12/v10 deben leerse como antecedentes históricos de etapas anteriores, no como el estado de esta incorporación.
+
 ## 1. Convenciones comunes
 
 ### 1.1 Fuente
