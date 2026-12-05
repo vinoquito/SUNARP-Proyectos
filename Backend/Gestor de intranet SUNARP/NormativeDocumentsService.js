@@ -288,6 +288,40 @@ function _normativeDenyScope_(authorization, record, detail) {
   throw new Error('No tienes ámbito de acceso para operar sobre este documento normativo.');
 }
 
+/**
+ * Determina qué ámbitos orgánicos deben actuar como raíces de presentación
+ * al entregar a Core únicamente nodos autorizados.
+ *
+ * Solo se recorta parent_id cuando el padre directo quedó fuera del conjunto
+ * autorizado. Si el padre está autorizado, se conserva la relación original,
+ * aunque el hijo también tenga un ámbito explícito. Así los ámbitos anidados
+ * no aplanan ramas que ya forman parte de otra rama visible.
+ */
+function _normativeGetHierarchyPresentationRootIds_(scopes, allowedStructureRows) {
+  const structuresById = new Map((allowedStructureRows || []).map(node => [
+    _normativeText_(node && node.id), node
+  ]).filter(entry => entry[0]));
+  const rootIds = [];
+  const seen = new Set();
+
+  (Array.isArray(scopes) ? scopes : []).forEach(scope => {
+    if (!scope || scope.type !== 'ESTRUCTURA_ORG') return;
+    const id = _normativeText_(scope.referenceId);
+    if (!id || seen.has(id)) return;
+
+    const structure = structuresById.get(id);
+    if (!structure) return;
+
+    const parentId = _normativeText_(structure.parent_id);
+    if (parentId && !structuresById.has(parentId)) {
+      rootIds.push(id);
+      seen.add(id);
+    }
+  });
+
+  return rootIds;
+}
+
 function _normativeBuildAuthorizedCatalogs_(authorization, context, indexes) {
   const scopes = _normativeGetScopes_(authorization);
   const activeSites = Array.from(indexes.siteById.values());
@@ -314,18 +348,18 @@ function _normativeBuildAuthorizedCatalogs_(authorization, context, indexes) {
   const allowedStructureRows = allowedStructures
     .map(node => rawStructureById.get(node.id))
     .filter(Boolean);
-  const structureScopeRoots = scopes
-    .filter(scope => scope.type === 'ESTRUCTURA_ORG' && scope.referenceId)
-    .map(scope => scope.referenceId);
   const hasBroadScope = scopes.some(scope =>
     scope.type === 'TOTAL' || scope.type === 'SEDE'
   );
+  const hierarchyRootIds = hasBroadScope
+    ? []
+    : _normativeGetHierarchyPresentationRootIds_(scopes, allowedStructureRows);
   const hierarchy = _normativeDecorateHierarchyTypeNames_(
     SUNARPCore.buildOrganizationHierarchy(
       allowedStructureRows,
       {
         sites,
-        rootIds: hasBroadScope ? [] : structureScopeRoots
+        rootIds: hierarchyRootIds
       }
     ),
     allowedStructureRows,
