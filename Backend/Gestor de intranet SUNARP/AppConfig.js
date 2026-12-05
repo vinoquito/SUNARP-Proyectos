@@ -37,6 +37,12 @@ const INTRANET_DATA_SOURCES = Object.freeze({
   AGENTS_SUNARP: Object.freeze({
     spreadsheetId: '1bMMjklKWjHAM8GfWPFLYmOxz-B20lbsyzeOuOabRh-0',
     label: 'Agentes SUNARP'
+  }),
+
+  // Fuente operativa independiente de Documentos normativos SUNARP.
+  NORMATIVE_DOCUMENTS: Object.freeze({
+    spreadsheetId: '1SSjAgEPPgbk3FWOm1_YFG4aEiaTx4VgVSw5NcmCw8uc',
+    label: 'Documentos normativos SUNARP'
   })
 
 });
@@ -62,6 +68,11 @@ const INTRANET_SOURCE_DEPENDENCIES = Object.freeze({
   SECURITY: Object.freeze({
     Sedes: Object.freeze([['MASTER_DATA', 'sede']]),
     EstructuraOrg: Object.freeze([['MASTER_DATA', 'estructura_org']])
+  }),
+  NORMATIVE_DOCUMENTS: Object.freeze({
+    tipo_documento_normativo: Object.freeze([['MASTER_DATA', 'tipo_documento_normativo']]),
+    sedes: Object.freeze([['MASTER_DATA', 'sede']]),
+    estructura_org: Object.freeze([['MASTER_DATA', 'estructura_org']])
   })
 });
 
