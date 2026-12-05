@@ -202,7 +202,7 @@ test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por
     'createButton', 'openModal', 'closeModal', 'confirmAction',
     'beginSectionLoading', 'notify'
   ].forEach(name => assert.ok(pageScript.includes('SUNARPUI.' + name)));
-  assert.match(pageScript, /node\.children/);
+  assert.match(pageScript, /selectedNode\.children/);
   assert.doesNotMatch(pageScript, /parent_id|function buildHierarchy|function getDescendants/i);
   assert.match(pageScript, /rowActions:\s*actions/);
   assert.doesNotMatch(pageScript, /label:\s*['"]Publicar['"]/);
@@ -236,8 +236,11 @@ test('la tabla omite fecha, incorpora estado e historial y no expone metadatos t
   const table = pageScript.slice(tableStart, tableEnd);
   assert.match(table, /label: 'Historial'/);
   assert.match(table, /DOCUMENTO_NORMATIVO/);
-  assert.match(table, /createStatusAction/);
-  assert.match(table, /canChangeStatus/);
+  const statusStart = pageScript.indexOf('function statusCell(record)');
+  const statusEnd = pageScript.indexOf('function renderTable()', statusStart);
+  const status = pageScript.slice(statusStart, statusEnd);
+  assert.match(status, /createStatusAction/);
+  assert.match(status, /canChangeStatus/);
   assert.doesNotMatch(table, /approvalDate|Fecha de aprobación/);
 
   const formStart = pageScript.indexOf('function openForm(record)');
