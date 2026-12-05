@@ -23,8 +23,9 @@ El libro operativo debe disponer de las siguientes pestañas auxiliares, replica
 | `tipo_documento_normativo` | `Global parameters.tipo_documento_normativo` |
 | `sede` | `Global parameters.sede` |
 | `estructura_org` | `Global parameters.estructura_org` |
+| `tipos_estructura` | `Global parameters.tipos_estructura` |
 
-Las dependencias se declaran en `INTRANET_SOURCE_DEPENDENCIES.NORMATIVE_DOCUMENTS`. El servicio lee estas réplicas del mismo libro operativo y usa `listRecordsFromSourcesCached()`; Core compone las generaciones de cada réplica y de su maestro.
+Las dependencias se declaran en `INTRANET_SOURCE_DEPENDENCIES.NORMATIVE_DOCUMENTS`. El servicio lee estas réplicas del mismo libro operativo y usa `listRecordsFromSourcesCached()`; Core compone las generaciones de cada réplica y de su maestro. La réplica `estructura_org` debe incluir `tipo_estructura_id`; `tipos_estructura` aporta el nombre visible del tipo para que los filtros jerárquicos usen denominaciones reales (por ejemplo, Órgano, Gerencia o Unidad funcional), igual que Información de personal. No se muestran rótulos artificiales de nivel 1, nivel 2, etc.
 
 No se debe sustituir este patrón por consultas directas a otro libro operativo ni por lecturas del maestro cuando corresponde consumir la réplica.
 
@@ -147,6 +148,8 @@ Cada RPC valida el permiso en servidor con `_accessRequirePermission_()`, utiliz
 
 Los ámbitos verificables por el esquema son `TOTAL`, `SEDE` y `ESTRUCTURA_ORG`. Para `ESTRUCTURA_ORG`, la evaluación de Core respeta `incluir_descendientes`.
 
+El cambio del indicador `active` requiere el permiso separado `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO` (`operacion_id = CAMBIAR_ESTADO`). Este código aún no forma parte de los quince permisos de la tabla física documentada ni se ha asignado a roles; hasta que se aprovisione en `Global parameters.permisos` y en `RolPermiso`, la interfaz muestra el estado sin acción y el servidor deniega cualquier intento. No se reutiliza `DOCUMENTOS_NORMATIVOS_PUBLICAR`, porque publicar y activar/desactivar son operaciones distintas. La asignación del nuevo permiso a roles queda pendiente de definición.
+
 El esquema no tiene `local_id`. Por ello, un usuario con ámbito exclusivamente `LOCAL` no puede obtener ni modificar documentos por inferencia de sede o unidad orgánica; Core deniega de forma segura. Un ámbito LOCAL no se amplía a otros ámbitos.
 
 ### 4.1. Operación PUBLICAR
@@ -160,6 +163,7 @@ Archivo: `Backend/Gestor de intranet SUNARP/NormativeDocumentsService.js`.
 - `getNormativeDocumentsData()`: carga catálogos locales, construye la jerarquía autorizada y devuelve documentos que pasan referencias y ámbito.
 - `saveNormativeDocument(payload)`: alta y edición; el servidor resuelve los IDs y los nombres canónicos y comprueba la sede, la estructura, el tipo y el ámbito.
 - `deleteNormativeDocument(id)`: eliminación física autorizada y auditada.
+- `setNormativeDocumentStatus(id, active)`: cambia `active` a booleano `TRUE/FALSE` mediante SUNARP Core, con permiso específico y auditoría.
 - `assignNormativeDocumentTypeIds()`: asignación controlada de IDs al catálogo maestro común.
 - `migrateNormativeDocumentsSchema()`: migración estructural controlada del libro operativo.
 
@@ -176,9 +180,11 @@ Archivos:
 
 La página se incorpora al shell existente en `AppViews.html` e `Index.html` y reutiliza la ruta ya registrada en `APP_DATA.Menu`: `CONTENIDOS > NORMATIVA > NORMATIVA_ADMIN` (`normativa-administrativa`). `Código.js` asigna a esa opción el permiso efectivo `DOCUMENTOS_NORMATIVOS_VER`; no crea una segunda opción de menú ni modifica la hoja `Menu`.
 
-La vista utiliza SUNARP UI para tabla, filtros/selectores, campos, botones, modal, confirmación, notificaciones y loader localizado. Los filtros de sede y estructura están dentro de la tarjeta. Los selectores en cascada consumen los nodos del árbol de Core; no reconstruyen la jerarquía. No se añade un renderer de tabla ni un sistema de formularios paralelo.
+La vista utiliza SUNARP UI para tabla, filtros/selectores, campos, botones, modal, confirmación, notificaciones, estado inline y loader localizado. Los filtros comparten una sola barra: Tipo de documento, Sede y los selectores jerárquicos que correspondan. Los selectores de estructura son hermanos en esa misma barra y toman su etiqueta del `tipo_estructura_name` resuelto mediante `tipos_estructura`; cada selección habilita únicamente sus hijos directos, consumiendo `children` de la jerarquía de Core. No se muestran etiquetas artificiales por número de nivel.
 
-La tabla presenta denominación, tipo, código, sede, unidad orgánica, fecha y `active`. La acción de estado se muestra como indicador sin toggle: la matriz no define `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO`. Editar y Eliminar aparecen únicamente cuando la capacidad efectiva correspondiente está concedida.
+La tabla presenta únicamente denominación, tipo, código, sede, órgano/unidad y estado; no incluye la fecha de aprobación. Incluye las acciones Editar, Historial y Eliminar según corresponda. Historial utiliza el componente compartido y requiere `AUDITORIA_VER`. El estado utiliza `SUNARPUI.createStatusAction()`; su acción Desactivar/Activar queda habilitada únicamente cuando existe el permiso efectivo `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO`.
+
+Los formularios muestran campos comprensibles para el usuario: denominación, tipo, sede, jerarquía orgánica, código, versión, aprobado por, fecha de aprobación, observaciones, descripción y enlace del documento. No exponen `group`, `subgroup`, `icon`, `block`, `mode`, `type`, `image_name`, `image_id`, `target` ni `order`. Al editar, el servicio conserva los metadatos existentes y el orden sin sobrescribirlos desde el formulario; al crear, estos metadatos permanecen vacíos, salvo `target` inicial `_blank`. La fecha se normaliza a `yyyy-MM-dd` para evitar mostrar marcas de tiempo ISO en el formulario.
 
 ## 7. Archivos y enlaces
 
@@ -190,12 +196,12 @@ No se hacen públicos los documentos en Internet ni se conceden permisos general
 
 Orden de ejecución después de sincronizar el código en el entorno de prueba:
 
-1. Confirmar que el libro operativo tiene las pestañas auxiliares y las tres fórmulas `IMPORTRANGE` configuradas.
+1. Confirmar que el libro operativo tiene las cuatro pestañas auxiliares (`tipo_documento_normativo`, `sede`, `estructura_org`, `tipos_estructura`) y sus fórmulas `IMPORTRANGE` configuradas.
 2. Ejecutar con administrador global `assignNormativeDocumentTypeIds()` una sola vez, solo si los IDs siguen vacíos.
 3. Esperar la actualización de la réplica local `tipo_documento_normativo`.
 4. Ejecutar con administrador global `migrateNormativeDocumentsSchema()`. La rutina cancela antes de escribir si detecta estados no reconocidos, IDs duplicados, referencias inexistentes, sede inconsistente, rutas orgánicas ambiguas o jerarquías inválidas.
 5. Comprobar encabezados/valores CSV, las nuevas referencias y las columnas de presentación consumidas por Intranet.
-6. Probar por separado ADMIN, EDITOR y CONSULTA; ámbitos TOTAL, SEDE y ESTRUCTURA_ORG, incluidos descendientes; y denegación segura de ámbito LOCAL exclusivo.
+6. Probar por separado ADMIN, EDITOR y CONSULTA; ámbitos TOTAL, SEDE y ESTRUCTURA_ORG, incluidos descendientes; y denegación segura de ámbito LOCAL exclusivo. Definir y aprovisionar el permiso `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO` y su asignación en `RolPermiso` antes de probar Activar/Desactivar.
 7. Validar los filtros, formularios, tabla, acciones, auditoría e invalidación de caché en Apps Script.
 
 Estas migraciones no se ejecutan durante la edición del repositorio. No se han modificado las hojas de cálculo reales, ejecutado `clasp push`, ni validado visualmente la página en Apps Script.
