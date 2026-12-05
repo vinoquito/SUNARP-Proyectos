@@ -616,7 +616,7 @@ function getNormativeDocumentsData() {
   ) === true;
 
   const response = {
-    contractVersion: 'NORMATIVE_DOCUMENTS_DATA_V1',
+    contractVersion: 'NORMATIVE_DOCUMENTS_DATA_V2',
     records,
     sites: authorizedCatalogs.sites,
     types: Array.from(indexes.typeById.values()),
