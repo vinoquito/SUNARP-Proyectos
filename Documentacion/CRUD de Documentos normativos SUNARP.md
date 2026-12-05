@@ -27,6 +27,14 @@ El libro operativo debe disponer de las siguientes pestañas auxiliares, replica
 
 Las dependencias se declaran en `INTRANET_SOURCE_DEPENDENCIES.NORMATIVE_DOCUMENTS`. El servicio lee estas réplicas del mismo libro operativo y usa `listRecordsFromSourcesCached()`; Core compone las generaciones de cada réplica y de su maestro. La réplica `estructura_org` debe incluir `tipo_estructura_id`; `tipos_estructura` aporta el nombre visible del tipo para que los filtros jerárquicos usen denominaciones reales (por ejemplo, Órgano, Gerencia o Unidad funcional), igual que Información de personal. No se muestran rótulos artificiales de nivel 1, nivel 2, etc.
 
+En particular, el libro operativo debe tener la pestaña local `tipos_estructura` con los encabezados `id`, `name` y `active`, replicada desde `Global parameters.tipos_estructura`. La fórmula de la celda A1 puede ser:
+
+```gs
+=IMPORTRANGE("1oIAWBuSE0SiwINa0v0KybCYiwKZFootQXoccwKDVBIE","tipos_estructura!A:C")
+```
+
+Debe autorizarse `IMPORTRANGE` cuando Google Sheets lo solicite. Esta réplica es necesaria para mostrar los nombres reales de los tipos orgánicos en los selectores.
+
 No se debe sustituir este patrón por consultas directas a otro libro operativo ni por lecturas del maestro cuando corresponde consumir la réplica.
 
 ## 2. Esquema y compatibilidad CSV
