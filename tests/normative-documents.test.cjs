@@ -22,6 +22,8 @@ test('declara una fuente operativa independiente y las tres dependencias maestro
   assert.match(appConfig, /NORMATIVE_DOCUMENTS:\s*Object\.freeze\(\{\s*spreadsheetId:\s*'1SSjAgEPPgbk3FWOm1_YFG4aEiaTx4VgVSw5NcmCw8uc'/);
   assert.match(appConfig, /NORMATIVE_DOCUMENTS:\s*Object\.freeze\(\{[\s\S]*?tipo_documento_normativo:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'tipo_documento_normativo'\]\]\)/);
   assert.match(appConfig, /sede:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'sede'\]\]\)/);
+  assert.match(service, /sites:\s*'sede'/);
+  assert.doesNotMatch(service, /sites:\s*'sedes'/);
   assert.match(appConfig, /estructura_org:\s*Object\.freeze\(\[\['MASTER_DATA',\s*'estructura_org'\]\]\)/);
   assert.doesNotMatch(service, /getIntranetDataSource\(['"]DIRECTORY['"]/);
   assert.doesNotMatch(service, /getIntranetDataSource\(['"]SECURITY['"]/);
