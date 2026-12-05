@@ -340,70 +340,21 @@ function _mergeAgentsSunarpNavigationItems_(sourceItems) {
  */
 function _mergeNormativeDocumentsNavigationItems_(sourceItems) {
   const items = (sourceItems || []).map(item => Object.assign({}, item));
-  const normalize = value => String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim()
-    .toLowerCase();
-
-  let parent = items.find(item =>
-    normalize(item.label) === 'gestion de contenidos'
+  const item = items.find(candidate =>
+    String(candidate.route || '').trim().toLowerCase() === 'normativa-administrativa'
   );
-  const usedIds = new Set(items.map(item => String(item.id || '').toUpperCase()));
-  if (!parent) {
-    let id = 'GESTION_CONTENIDOS';
-    let suffix = 2;
-    while (usedIds.has(id)) id = 'GESTION_CONTENIDOS_' + suffix++;
-    parent = {
-      id,
-      parentId: '',
-      label: 'Gestión de contenidos',
-      description: 'Administración de contenidos y recursos institucionales.',
-      icon: 'article',
-      route: '',
-      order: 20,
-      permissionCode: 'DOCUMENTOS_NORMATIVOS_VER'
-    };
-    items.push(parent);
-    usedIds.add(id);
+
+  // La ruta y su ubicación ya están definidas en APP_DATA.Menu:
+  // CONTENIDOS > NORMATIVA > NORMATIVA_ADMIN.
+  // Solo se incorpora el permiso efectivo del módulo; no se crea otra opción.
+  if (item) {
+    item.permissionCode = 'DOCUMENTOS_NORMATIVOS_VER';
   }
 
-  const agents = items.find(item =>
-    String(item.route || '').trim().toLowerCase() === 'agentes-sunarp'
-  );
-  const info = items.find(item =>
-    String(item.route || '').trim().toLowerCase() === 'informacion-personal'
-  );
-  const order = agents
-    ? Number(agents.order || 1) + 1
-    : info
-      ? Number(info.order || 1) + 2
-      : 3;
-  let item = items.find(candidate =>
-    String(candidate.route || '').trim().toLowerCase() === 'documentos-normativos'
-  );
-  if (!item) {
-    let id = 'GESTION_CONTENIDOS_DOCUMENTOS_NORMATIVOS';
-    let suffix = 2;
-    while (usedIds.has(id)) id = 'GESTION_CONTENIDOS_DOCUMENTOS_NORMATIVOS_' + suffix++;
-    item = { id };
-    items.push(item);
-  }
-
-  Object.assign(item, {
-    parentId: String(parent.id),
-    label: 'Documentos normativos',
-    description: 'Administra la normativa administrativa emitida por SUNARP.',
-    icon: 'article',
-    route: 'documentos-normativos',
-    order,
-    permissionCode: 'DOCUMENTOS_NORMATIVOS_VER'
-  });
   return items.sort((a, b) =>
     Number(a.order || 9999) - Number(b.order || 9999)
   );
 }
-
 
 /**
  * Lee y valida la configuración del menú.
