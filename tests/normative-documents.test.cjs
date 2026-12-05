@@ -161,6 +161,16 @@ test('verifica permiso y ámbito en servidor y usa exclusivamente las referencia
   assert.match(service, /resolveOrganizationPath\(/);
 });
 
+test('el servicio y la interfaz comparten un contrato versionado de datos iniciales', () => {
+  assert.match(service, /contractVersion: 'NORMATIVE_DOCUMENTS_DATA_V1'/);
+  assert.match(service, /invalidContractFields.push('records\[\]')/);
+  assert.match(service, /invalidContractFields.push('sites\[\]')/);
+  assert.match(service, /invalidContractFields.push('types\[\]')/);
+  assert.match(service, /hierarchy.roots/);
+  assert.match(service, /hierarchy.nodes/);
+  assert.match(pageScript, /contractVersion !== 'NORMATIVE_DOCUMENTS_DATA_V1'/);
+  assert.match(pageScript, /Campos incompatibles:/);
+});
 test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por Core', () => {
   [
     'createDataTable', 'createStatusAction', 'createField',
