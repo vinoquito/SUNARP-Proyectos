@@ -130,6 +130,7 @@ test('el alta crea active = TRUE y la edición conserva el estado existente', ()
       group: 'Grupo conservado', subgroup: 'Subgrupo conservado',
       icon: 'gavel', block: 'hero', mode: 'grid', type: 'page',
       image_name: 'normativa.png', image_id: 'IMG_01',
+      description: 'Descripción interna conservada',
       target: '_self', order: 25
     },
     active: false,
@@ -149,6 +150,7 @@ test('el alta crea active = TRUE y la edición conserva el estado existente', ()
   assert.equal(updated.type, 'page');
   assert.equal(updated.image_name, 'normativa.png');
   assert.equal(updated.image_id, 'IMG_01');
+  assert.equal(updated.description, 'Descripción interna conservada');
   assert.equal(updated.target, '_self');
   assert.equal(updated.order, 25);
 });
@@ -225,7 +227,8 @@ test('los selectores usan la denominación del tipo de estructura y comparten la
   assert.match(filters, /Unidad o dependencia/);
   assert.doesNotMatch(filters, /Unidad orgánica · nivel/);
   assert.match(filters, /normativeDocumentsTypeFilter/);
-  assert.ok(filters.indexOf('normativeDocumentsTypeFilter') < filters.indexOf('normativeDocumentsSedeFilter'));
+  assert.ok(filters.indexOf('normativeDocumentsSedeFilter') < filters.indexOf('renderHierarchyFilters(container)'));
+  assert.ok(filters.indexOf('renderHierarchyFilters(container)') < filters.indexOf('normativeDocumentsTypeFilter'));
   assert.match(filters, /renderHierarchyFilters\(container\)/);
   assert.doesNotMatch(filters, /normativeDocumentsHierarchyFilters/);
 });
@@ -240,13 +243,14 @@ test('la tabla omite fecha, incorpora estado e historial y no expone metadatos t
   const statusEnd = pageScript.indexOf('function renderTable()', statusStart);
   const status = pageScript.slice(statusStart, statusEnd);
   assert.match(status, /createStatusAction/);
-  assert.match(status, /canChangeStatus/);
+  assert.doesNotMatch(status, /canChange:/);
   assert.doesNotMatch(table, /approvalDate|Fecha de aprobación/);
 
   const formStart = pageScript.indexOf('function openForm(record)');
   const formEnd = pageScript.indexOf('async function deleteRecord(record)', formStart);
   const form = pageScript.slice(formStart, formEnd);
   assert.match(form, /'Enlace del documento'/);
+  assert.doesNotMatch(form, /Descripción|fields\.description|description:/);
   for (const technicalField of [
     "'group'", "'subgroup'", "'icon'", "'block'", "'mode'",
     "'presentationType'", "'imageName'", "'imageId'", "'target'", "'order'"
@@ -254,6 +258,15 @@ test('la tabla omite fecha, incorpora estado e historial y no expone metadatos t
   assert.doesNotMatch(form, /Unidad orgánica · nivel/);
 });
 
+
+test('la carga inicial reintenta una respuesta nula del primer RPC sin exigir salir y volver a entrar', () => {
+  assert.match(pageScript, /function requestInitialData\(\)/);
+  assert.match(pageScript, /rpc\('getNormativeDocumentsData'\)\.then\(data => \{/);
+  assert.match(pageScript, /El primer intento devolvió una respuesta vacía/);
+  assert.match(pageScript, /window\.setTimeout\(resolve, 250\)/);
+  assert.match(pageScript, /state\.loadPromise = requestInitialData\(\)/);
+  assert.match(pageScript, /respuesta vacía en dos intentos/);
+});
 test('la fecha de aprobación se normaliza para input date y no conserva la hora UTC', () => {
   const sandbox = vm.createContext({
     Utilities: { formatDate: () => '2022-01-28' },
