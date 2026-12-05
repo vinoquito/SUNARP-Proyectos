@@ -854,7 +854,11 @@ function _normativeResolveMigrationRecord_(record, headers, indexes) {
     siteId: site.id,
     siteName: site.name,
     structureId: structure ? structure.id : '',
-    pathParts
+    pathParts,
+    structureLevel1: pathParts[0] || '',
+    structureLevel2: pathParts[1] || '',
+    structureLevel3: pathParts[2] || '',
+    structureLevel4: pathParts[3] || ''
   };
 }
 
@@ -983,6 +987,9 @@ function migrateNormativeDocumentsSchema() {
         const typeValues = [];
         const siteValues = [];
         const structureValues = [];
+        const siteNameValues = [];
+        const typeNameValues = [];
+        const structureLevelValues = [[], [], [], []];
         const processed = new Set();
 
         physicalIds.forEach(id => {
@@ -995,6 +1002,12 @@ function migrateNormativeDocumentsSchema() {
           typeValues.push([item ? item.typeId : '']);
           siteValues.push([item ? item.siteId : '']);
           structureValues.push([item ? item.structureId : '']);
+          siteNameValues.push([item ? item.siteName : '']);
+          typeNameValues.push([item ? item.typeName : '']);
+          structureLevelValues[0].push([item ? item.structureLevel1 : '']);
+          structureLevelValues[1].push([item ? item.structureLevel2 : '']);
+          structureLevelValues[2].push([item ? item.structureLevel3 : '']);
+          structureLevelValues[3].push([item ? item.structureLevel4 : '']);
         });
         if (processed.size !== updates.size) {
           throw new Error('No se pudo reconciliar todas las filas físicas con el snapshot validado.');
@@ -1010,6 +1023,18 @@ function migrateNormativeDocumentsSchema() {
           sheet.getRange(source.headerRow + 1, headerIndex.tipo_documento_normativo_id + 1, rowCount, 1).setValues(typeValues);
           sheet.getRange(source.headerRow + 1, headerIndex.sede_id + 1, rowCount, 1).setValues(siteValues);
           sheet.getRange(source.headerRow + 1, headerIndex.estructura_org_id + 1, rowCount, 1).setValues(structureValues);
+          // Se sincronizan también los nombres que utiliza el consumidor CSV.
+          // Los encabezados originales permanecen en su posición y semántica.
+          sheet.getRange(source.headerRow + 1, headerIndex.sede + 1, rowCount, 1).setValues(siteNameValues);
+          sheet.getRange(source.headerRow + 1, headerIndex['Tipo de documento normativo'] + 1, rowCount, 1).setValues(typeNameValues);
+          NORMATIVE_DOCUMENTS_CONFIG.structureLevelFields.forEach((field, index) => {
+            sheet.getRange(
+              source.headerRow + 1,
+              headerIndex[field] + 1,
+              rowCount,
+              1
+            ).setValues(structureLevelValues[index]);
+          });
         }
         return {
           success: true,
