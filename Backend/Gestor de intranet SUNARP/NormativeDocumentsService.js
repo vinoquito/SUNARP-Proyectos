@@ -16,7 +16,8 @@ const NORMATIVE_DOCUMENTS_CONFIG = Object.freeze({
   referenceSheets: Object.freeze({
     types: 'tipo_documento_normativo',
     sites: 'sede',
-    structures: 'estructura_org'
+    structures: 'estructura_org',
+    structureTypes: 'tipos_estructura'
   }),
   requiredHeaders: Object.freeze([
     'page', 'id', 'text', 'group', 'subgroup', 'sede', 'sede_id',
@@ -114,7 +115,12 @@ function _normativeLoadContext_(includeDocuments) {
     {
       key: 'structures',
       source: _normativeSource_(NORMATIVE_DOCUMENTS_CONFIG.referenceSheets.structures),
-      requiredHeaders: ['id', 'name', 'parent_id', 'sede_id']
+      requiredHeaders: ['id', 'name', 'parent_id', 'sede_id', 'tipo_estructura_id']
+    },
+    {
+      key: 'structureTypes',
+      source: _normativeSource_(NORMATIVE_DOCUMENTS_CONFIG.referenceSheets.structureTypes),
+      requiredHeaders: ['id', 'name']
     }
   );
 
@@ -124,13 +130,29 @@ function _normativeLoadContext_(includeDocuments) {
   );
   if (!Array.isArray(result.types) ||
       !Array.isArray(result.sites) ||
-      !Array.isArray(result.structures)) {
+      !Array.isArray(result.structures) ||
+      !Array.isArray(result.structureTypes)) {
     throw new Error('No se pudieron cargar los catálogos auxiliares del libro Documentos normativos.');
   }
   if (includeDocuments !== false && !Array.isArray(result.documents)) {
     throw new Error('SUNARP Core no devolvió la pestaña operativa de Documentos normativos.');
   }
   return result;
+}
+
+
+function _normativeDecorateHierarchyTypeNames_(hierarchy, structureRecords, structureTypesById) {
+  const recordsById = new Map((structureRecords || []).map(record => [
+    _normativeText_(record && record.id), record
+  ]).filter(entry => entry[0]));
+  (hierarchy && hierarchy.nodes || []).forEach(node => {
+    const source = recordsById.get(_normativeText_(node.id));
+    const typeId = _normativeText_(source && source.tipo_estructura_id);
+    const type = structureTypesById && structureTypesById.get(typeId);
+    node.tipo_estructura_id = typeId;
+    node.tipo_estructura_name = type ? type.name : '';
+  });
+  return hierarchy;
 }
 
 function _normativeCreateCatalogIndexes_(context) {
@@ -167,13 +189,31 @@ function _normativeCreateCatalogIndexes_(context) {
     siteById.set(id, { id, name });
   });
 
-  const hierarchy = SUNARPCore.buildOrganizationHierarchy(
+  const structureTypesById = new Map();
+  (context.structureTypes || []).forEach(item => {
+    if (Object.prototype.hasOwnProperty.call(item, 'active') &&
+        !_normativeParseCatalogActive_(item.active)) return;
+    const id = _normativeText_(item.id);
+    const name = _normativeText_(item.name);
+    if (!id || !name) throw new Error('tipos_estructura requiere id y name no vacíos.');
+    if (structureTypesById.has(id)) throw new Error('tipos_estructura contiene un id duplicado: ' + id + '.');
+    structureTypesById.set(id, { id, name });
+  });
+
+  const hierarchy = _normativeDecorateHierarchyTypeNames_(
+    SUNARPCore.buildOrganizationHierarchy(
+      context.structures || [],
+      { sites: context.sites || [] }
+    ),
     context.structures || [],
-    { sites: context.sites || [] }
+    structureTypesById
   );
   const structureById = new Map(hierarchy.nodes.map(node => [node.id, node]));
 
-  return { typeById, typeNames, siteById, siteNames, hierarchy, structureById };
+  return {
+    typeById, typeNames, siteById, siteNames,
+    structureTypesById, hierarchy, structureById
+  };
 }
 
 function _normativeParseCatalogActive_(value) {
@@ -280,12 +320,16 @@ function _normativeBuildAuthorizedCatalogs_(authorization, context, indexes) {
   const hasBroadScope = scopes.some(scope =>
     scope.type === 'TOTAL' || scope.type === 'SEDE'
   );
-  const hierarchy = SUNARPCore.buildOrganizationHierarchy(
+  const hierarchy = _normativeDecorateHierarchyTypeNames_(
+    SUNARPCore.buildOrganizationHierarchy(
+      allowedStructureRows,
+      {
+        sites,
+        rootIds: hasBroadScope ? [] : structureScopeRoots
+      }
+    ),
     allowedStructureRows,
-    {
-      sites,
-      rootIds: hasBroadScope ? [] : structureScopeRoots
-    }
+    indexes.structureTypesById
   );
 
   const notice = scopes.some(scope => scope.type === 'LOCAL')
@@ -320,6 +364,8 @@ function _normativeNormalizeDate_(value) {
     );
   }
   const text = _normativeText_(value);
+  const isoTimestamp = text.match(/^(\d{4})-(\d{2})-(\d{2})T/);
+  if (isoTimestamp) return isoTimestamp[1] + '-' + isoTimestamp[2] + '-' + isoTimestamp[3];
   const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (iso) return iso[1] + '-' + ('0' + iso[2]).slice(-2) + '-' + ('0' + iso[3]).slice(-2);
   const local = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -470,27 +516,13 @@ function _normativeBuildWriteRecord_(payload, context, indexes, authorization, e
   if (!/^https?:\/\//i.test(url)) {
     throw new Error('El enlace del documento debe ser una URL HTTP o HTTPS válida.');
   }
-  const target = _normativeText_(payload.target) || (existing ? existing.target : '_blank');
-  if (target.length > 255 || /\s/.test(target)) {
-    throw new Error('target debe ser un nombre de destino válido de hasta 255 caracteres.');
-  }
-
-  const orderText = _normativeText_(payload.order);
-  let order = '';
-  if (orderText) {
-    order = Number(orderText);
-    if (!Number.isFinite(order) || order < 0) {
-      throw new Error('order debe ser un número mayor o igual a cero.');
-    }
-  }
-
   const pathParts = structure ? structure.pathParts : [];
   const result = {
     page: existing ? existing.raw.page : NORMATIVE_DOCUMENTS_CONFIG.page,
     id: existing ? existing.id : Utilities.getUuid(),
     text: title,
-    group: _normativeText_(payload.group),
-    subgroup: _normativeText_(payload.subgroup),
+    group: existing ? _normativeText_(existing.raw.group) : '',
+    subgroup: existing ? _normativeText_(existing.raw.subgroup) : '',
     sede: site.name,
     sede_id: site.id,
     estructura_nivel_1: pathParts[0] || '',
@@ -506,15 +538,15 @@ function _normativeBuildWriteRecord_(payload, context, indexes, authorization, e
     'fecha de aprobación': _normativeText_(payload.approvalDate),
     observaciones: _normativeText_(payload.observations),
     description: _normativeText_(payload.description),
-    icon: existing ? _normativeText_(existing.raw.icon) : _normativeText_(payload.icon),
-    block: existing ? _normativeText_(existing.raw.block) : _normativeText_(payload.block),
-    mode: existing ? _normativeText_(existing.raw.mode) : _normativeText_(payload.mode),
-    type: existing ? _normativeText_(existing.raw.type) : _normativeText_(payload.presentationType),
-    image_name: existing ? _normativeText_(existing.raw.image_name) : _normativeText_(payload.imageName),
-    image_id: existing ? _normativeText_(existing.raw.image_id) : _normativeText_(payload.imageId),
+    icon: existing ? _normativeText_(existing.raw.icon) : '',
+    block: existing ? _normativeText_(existing.raw.block) : '',
+    mode: existing ? _normativeText_(existing.raw.mode) : '',
+    type: existing ? _normativeText_(existing.raw.type) : '',
+    image_name: existing ? _normativeText_(existing.raw.image_name) : '',
+    image_id: existing ? _normativeText_(existing.raw.image_id) : '',
     url_destination: url,
-    target,
-    order,
+    target: existing ? (_normativeText_(existing.raw.target) || '_blank') : '_blank',
+    order: existing ? existing.raw.order : '',
     active: existing ? existing.active : true
   };
 
@@ -592,6 +624,7 @@ function getNormativeDocumentsData() {
     capabilities: {
       canCreate: has('CREAR'),
       canEdit: has('EDITAR'),
+      canChangeStatus: has('CAMBIAR_ESTADO'),
       canDelete: has('ELIMINAR')
     },
     scopeNotice: authorizedCatalogs.scopeNotice,
@@ -614,8 +647,9 @@ function getNormativeDocumentsData() {
   if (!response.capabilities ||
       typeof response.capabilities.canCreate !== 'boolean' ||
       typeof response.capabilities.canEdit !== 'boolean' ||
+      typeof response.capabilities.canChangeStatus !== 'boolean' ||
       typeof response.capabilities.canDelete !== 'boolean') {
-    invalidContractFields.push('capabilities{canCreate,canEdit,canDelete}');
+    invalidContractFields.push('capabilities{canCreate,canEdit,canChangeStatus,canDelete}');
   }
   if (invalidContractFields.length) {
     throw new Error(
@@ -710,6 +744,52 @@ function deleteNormativeDocument(id) {
           message: result && result.message || 'Documento normativo eliminado correctamente.'
         },
         auditAfter: null
+      };
+    }
+  );
+}
+
+function setNormativeDocumentStatus(id, active) {
+  if (typeof active !== 'boolean') {
+    throw new Error('El nuevo estado debe ser true o false.');
+  }
+  const authorization = _normativeRequirePermission_('DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO');
+  const context = _normativeLoadContext_(true);
+  const indexes = _normativeCreateCatalogIndexes_(context);
+  const authorizedCatalogs = _normativeBuildAuthorizedCatalogs_(authorization, context, indexes);
+  const existing = _normativeFindStoredRecord_(
+    authorization, context, indexes, authorizedCatalogs, id
+  );
+  const nextRecord = Object.assign({}, existing.raw, { active });
+
+  return _accessRunAudited_(
+    authorization.auth,
+    {
+      accion: active ? 'ACTIVAR_DOCUMENTO_NORMATIVO' : 'DESACTIVAR_DOCUMENTO_NORMATIVO',
+      modulo: NORMATIVE_DOCUMENTS_CONFIG.moduleCode,
+      tipo_entidad: NORMATIVE_DOCUMENTS_CONFIG.entityType,
+      registro_id: existing.id,
+      registro_nombre: existing.title,
+      detalle: active
+        ? 'Activación de documento normativo.'
+        : 'Desactivación de documento normativo.',
+      datos_antes: existing.raw
+    },
+    function () {
+      const result = SUNARPCore.setRecordStatus(
+        _normativeSource_(),
+        'id',
+        existing.id,
+        'active',
+        active
+      );
+      return {
+        value: Object.assign({}, result, {
+          success: true,
+          id: existing.id,
+          active
+        }),
+        auditAfter: nextRecord
       };
     }
   );
