@@ -72,7 +72,8 @@ const INTRANET_SOURCE_DEPENDENCIES = Object.freeze({
   NORMATIVE_DOCUMENTS: Object.freeze({
     tipo_documento_normativo: Object.freeze([['MASTER_DATA', 'tipo_documento_normativo']]),
     sede: Object.freeze([['MASTER_DATA', 'sede']]),
-    estructura_org: Object.freeze([['MASTER_DATA', 'estructura_org']])
+    estructura_org: Object.freeze([['MASTER_DATA', 'estructura_org']]),
+    tipos_estructura: Object.freeze([['MASTER_DATA', 'tipos_estructura']])
   })
 });
 
