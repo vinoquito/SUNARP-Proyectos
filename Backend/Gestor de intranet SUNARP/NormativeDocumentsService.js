@@ -15,7 +15,7 @@ const NORMATIVE_DOCUMENTS_CONFIG = Object.freeze({
   cacheTtlSeconds: 180,
   referenceSheets: Object.freeze({
     types: 'tipo_documento_normativo',
-    sites: 'sedes',
+    sites: 'sede',
     structures: 'estructura_org'
   }),
   requiredHeaders: Object.freeze([
@@ -157,8 +157,8 @@ function _normativeCreateCatalogIndexes_(context) {
   (context.sites || []).forEach(item => {
     const id = _normativeText_(item.id);
     const name = _normativeText_(item.name);
-    if (!id || !name) throw new Error('La réplica sedes contiene un registro sin id o name.');
-    if (siteById.has(id)) throw new Error('La réplica sedes contiene un id duplicado: ' + id + '.');
+    if (!id || !name) throw new Error('La réplica sede contiene un registro sin id o name.');
+    if (siteById.has(id)) throw new Error('La réplica sede contiene un id duplicado: ' + id + '.');
     if (siteNames.has(name)) {
       siteNames.set(name, null);
     } else {
