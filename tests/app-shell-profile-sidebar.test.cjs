@@ -23,6 +23,7 @@ function resolveShellConfig(auth, navigation, permissionCodes = []) {
     getNavigationItems_: () => navigation,
     _mergeMaintenanceNavigationItems_: items => items,
     _mergeAgentsSunarpNavigationItems_: items => items,
+    _mergeNormativeDocumentsNavigationItems_: items => items,
     hasPermission_: (_auth, code) => permissionCodes.includes(code),
     _accessIsGlobalAdministrator_: auth => (auth && auth.moduleAccess || []).some(access =>
       String(access && access.module && access.module.codigo || '').toUpperCase() === 'ACCESOS' &&
