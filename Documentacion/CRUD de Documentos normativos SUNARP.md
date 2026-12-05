@@ -202,7 +202,7 @@ Estas migraciones no se ejecutan durante la edición del repositorio. No se han 
 
 ## 9. Pendientes fuera de esta etapa
 
-- Precisar la semántica y el efecto persistente de PUBLICAR en relación con `active`.
+- Decidir en una etapa posterior si la operación `PUBLICAR` permanece en el catálogo o se elimina. No forma parte del CRUD actual.
 - Definir si existe una operación de activación distinta y qué permiso la autoriza, sin inventar un permiso.
 - Migrar progresivamente los árboles locales de otros módulos a la API compartida.
 - Corregir en una etapa transversal la desviación de Agentes SUNARP que consulta sedes desde `DIRECTORY.sede` en lugar de su propia réplica local.
