@@ -112,7 +112,8 @@ test('la interfaz consume componentes de SUNARP UI y la jerarquía preparada por
   assert.match(pageScript, /node\.children/);
   assert.doesNotMatch(pageScript, /parent_id|function buildHierarchy|function getDescendants/i);
   assert.match(pageScript, /rowActions:\s*actions/);
-  assert.match(pageScript, /visible:\s*record => record\.active !== true/);
+  assert.doesNotMatch(pageScript, /label:\s*['"]Publicar['"]/);
+  assert.match(service, /publicationNotice:[\s\S]*?no se cambiará active/i);
   assert.match(view, /normativeDocumentsFilters/);
   assert.match(view, /normativeDocumentsTable/);
   assert.match(index, /include\('NormativeDocumentsScripts'\)/);
