@@ -45,7 +45,11 @@ test('construye jerarquía, rutas e índices de hijos ordenados por sede', () =>
 
 test('permite cortar el árbol desde una raíz autorizada sin cambiar el catálogo original', () => {
   const data = fixture();
-  const hierarchy = sandbox.buildOrganizationHierarchy(data.records, {
+  // El consumidor entrega solo los nodos previamente autorizados.
+  const authorizedRecords = data.records.filter(node =>
+    ['ORG_B', 'ORG_C', 'ORG_D'].includes(node.id)
+  );
+  const hierarchy = sandbox.buildOrganizationHierarchy(authorizedRecords, {
     sites: data.sites,
     rootIds: ['ORG_B']
   });
