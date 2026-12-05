@@ -31,6 +31,21 @@
     });
   }
 
+  function requestInitialData() {
+    return rpc('getNormativeDocumentsData').then(data => {
+      if (data && typeof data === 'object') return data;
+      console.warn('[NormativeDocumentsPage] El primer intento devolvió una respuesta vacía. Se repetirá la consulta inicial.');
+      return new Promise(resolve => window.setTimeout(resolve, 250))
+        .then(() => rpc('getNormativeDocumentsData'))
+        .then(retryData => {
+          if (!retryData || typeof retryData !== 'object') {
+            throw new Error('El servidor devolvió una respuesta vacía en dos intentos al consultar Documentos normativos.');
+          }
+          return retryData;
+        });
+    });
+  }
+
   function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -146,26 +161,6 @@
     if (!container || !state.data) return;
     container.replaceChildren();
 
-    // El tipo de documento se presenta antes de la sede.
-    appendFilterField(
-      container,
-      'normativeDocumentsTypeFilter',
-      'Tipo de documento',
-      [
-        { value: '', label: 'Todos los tipos' },
-        ...(state.data.types || []).map(type => ({
-          value: String(type.id),
-          label: type.name
-        }))
-      ],
-      state.typeId,
-      '',
-      value => {
-        state.typeId = value;
-        renderTable();
-      }
-    );
-
     const sites = state.data.sites || [];
     const hasTotalScope = state.hasTotalScope === true;
     const fixedSingleSede = !hasTotalScope && sites.length === 1;
@@ -196,6 +191,26 @@
     // Cada nivel jerárquico se inserta como filtro hermano en la misma barra,
     // igual que en Información de personal; no se anidan en una segunda columna.
     renderHierarchyFilters(container);
+
+    // El tipo de documento se presenta al final de los filtros.
+    appendFilterField(
+      container,
+      'normativeDocumentsTypeFilter',
+      'Tipo de documento',
+      [
+        { value: '', label: 'Todos los tipos' },
+        ...(state.data.types || []).map(type => ({
+          value: String(type.id),
+          label: type.name
+        }))
+      ],
+      state.typeId,
+      '',
+      value => {
+        state.typeId = value;
+        renderTable();
+      }
+    );
   }
 
 
@@ -203,7 +218,6 @@
     return SUNARPUI.createStatusAction({
       active: record.active === true,
       className: 'access-status-cell',
-      canChange: state.data.capabilities.canChangeStatus === true,
       onChange: async nextActive => {
         const result = await rpc('setNormativeDocumentStatus', record.id, nextActive);
         record.active = result && typeof result.active === 'boolean'
@@ -412,9 +426,6 @@
     makeFormField(form, fields, 'observations', 'Observaciones', editing ? record.observations : '', {
       kind: 'textarea', rows: 2, maxLength: 1500
     });
-    makeFormField(form, fields, 'description', 'Descripción', editing ? record.description : '', {
-      kind: 'textarea', rows: 3, maxLength: 3000
-    });
     makeFormField(form, fields, 'urlDestination', 'Enlace del documento', editing ? record.urlDestination : '', {
       inputType: 'url',
       required: true,
@@ -452,7 +463,6 @@
             approvedBy: fields.approvedBy.value.trim(),
             approvalDate: fields.approvalDate.value,
             observations: fields.observations.value.trim(),
-            description: fields.description.value.trim(),
             urlDestination: fields.urlDestination.value.trim()
           };
           const result = await rpc('saveNormativeDocument', payload);
@@ -510,7 +520,7 @@
     if (state.loaded && force !== true) return state.data;
     state.loading = true;
     const finish = beginLoading('Consultando documentos normativos...');
-    state.loadPromise = rpc('getNormativeDocumentsData')
+    state.loadPromise = requestInitialData()
       .then(data => {
         const invalidFields = [];
         if (!data || typeof data !== 'object') {
