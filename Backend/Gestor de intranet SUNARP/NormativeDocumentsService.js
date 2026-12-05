@@ -583,7 +583,8 @@ function getNormativeDocumentsData() {
     authorization.moduleId
   ) === true;
 
-  return {
+  const response = {
+    contractVersion: 'NORMATIVE_DOCUMENTS_DATA_V1',
     records,
     sites: authorizedCatalogs.sites,
     types: Array.from(indexes.typeById.values()),
@@ -600,6 +601,30 @@ function getNormativeDocumentsData() {
     },
     diagnostics: { invalidRows }
   };
+
+  const invalidContractFields = [];
+  if (!Array.isArray(response.records)) invalidContractFields.push('records[]');
+  if (!Array.isArray(response.sites)) invalidContractFields.push('sites[]');
+  if (!Array.isArray(response.types)) invalidContractFields.push('types[]');
+  if (!response.hierarchy ||
+      !Array.isArray(response.hierarchy.roots) ||
+      !Array.isArray(response.hierarchy.nodes)) {
+    invalidContractFields.push('hierarchy{roots[],nodes[]}');
+  }
+  if (!response.capabilities ||
+      typeof response.capabilities.canCreate !== 'boolean' ||
+      typeof response.capabilities.canEdit !== 'boolean' ||
+      typeof response.capabilities.canDelete !== 'boolean') {
+    invalidContractFields.push('capabilities{canCreate,canEdit,canDelete}');
+  }
+  if (invalidContractFields.length) {
+    throw new Error(
+      'Contrato de getNormativeDocumentsData incompleto en el servidor: ' +
+      invalidContractFields.join(', ') + '.'
+    );
+  }
+
+  return response;
 }
 
 /**
