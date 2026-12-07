@@ -195,8 +195,8 @@ test('la sede de Agentes usa su réplica local dependiente de Global parameters'
   assert.equal(localSedeSource.dependencies.length, 1);
   assert.equal(localSedeSource.dependencies[0].spreadsheetId, masterSedeSource.spreadsheetId);
   assert.equal(localSedeSource.dependencies[0].sheetName, masterSedeSource.sheetName);
-  assert.match(serviceSource, /getIntranetDataSource\\('AGENTS_SUNARP',\\s*'sede'/);
-  assert.doesNotMatch(serviceSource, /getIntranetDataSource\\('DIRECTORY',\\s*'sede'/);
+  assert.ok(serviceSource.includes("getIntranetDataSource('AGENTS_SUNARP', 'sede', 1)"));
+  assert.ok(!serviceSource.includes("getIntranetDataSource('DIRECTORY', 'sede', 1)"));
 
   const fixture = makeFixture();
   const result = fixture.sandbox.getAgentsSunarpData();
