@@ -58,7 +58,13 @@ function makeFixture(options = {}) {
   const writes = [];
   const audit = [];
   const deniedAudit = [];
-  const source = (sourceKey, sheetName) => ({ sourceKey, sheetName });
+  const source = (sourceKey, sheetName) => ({
+    sourceKey,
+    sheetName,
+    dependencies: sourceKey === 'AGENTS_SUNARP' && sheetName === 'sede'
+      ? [{ sourceKey: 'MASTER_DATA', sheetName: 'sede' }]
+      : []
+  });
 
   const sandbox = {
     console: { log() {}, warn() {}, error() {} },
@@ -79,14 +85,23 @@ function makeFixture(options = {}) {
       listRecordsFromSourcesCached(requests) {
         const result = {};
         requests.forEach(request => {
-          if (request.source.sourceKey === 'AGENTS_SUNARP') {
+          if (request.source.sourceKey === 'AGENTS_SUNARP' &&
+              request.source.sheetName === 'data agentes sunarp') {
             assert.deepEqual(Array.from(request.requiredHeaders), [
               'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
               'distrito_id', 'distrito', 'direccion', 'referencia',
               'url_destination', 'active'
             ]);
             result[request.key] = records.map(row => ({ ...row }));
-          } else if (request.source.sourceKey === 'DIRECTORY' && request.source.sheetName === 'sede') {
+          } else if (request.source.sourceKey === 'AGENTS_SUNARP' &&
+                     request.source.sheetName === 'sede') {
+            assert.deepEqual(Array.from(request.requiredHeaders), ['id', 'name']);
+            assert.deepEqual(
+              Array.from(request.source.dependencies, dependency => [
+                dependency.sourceKey, dependency.sheetName
+              ]),
+              [['MASTER_DATA', 'sede']]
+            );
             result[request.key] = [
               { id: 'SEDE_1', name: 'Zona Registral n.° I', active: true },
               { id: 'SEDE_2', name: 'Zona Registral n.° II', active: true }
@@ -166,6 +181,27 @@ function makeFixture(options = {}) {
   vm.runInContext(serviceSource, sandbox, { filename: 'AgentsSunarpService.js' });
   return { sandbox, records, writes, audit, deniedAudit, auth, permissions };
 }
+
+test('la sede de Agentes usa su réplica local dependiente de Global parameters', () => {
+  const configSandbox = vm.createContext({});
+  vm.runInContext(appConfigSource, configSandbox, { filename: 'AppConfig.js' });
+
+  const agentsDataSource = configSandbox.getIntranetDataSource('AGENTS_SUNARP', 'data agentes sunarp', 1);
+  const localSedeSource = configSandbox.getIntranetDataSource('AGENTS_SUNARP', 'sede', 1);
+  const masterSedeSource = configSandbox.getIntranetDataSource('MASTER_DATA', 'sede', 1);
+
+  assert.equal(localSedeSource.spreadsheetId, agentsDataSource.spreadsheetId);
+  assert.equal(localSedeSource.sheetName, 'sede');
+  assert.equal(localSedeSource.dependencies.length, 1);
+  assert.equal(localSedeSource.dependencies[0].spreadsheetId, masterSedeSource.spreadsheetId);
+  assert.equal(localSedeSource.dependencies[0].sheetName, masterSedeSource.sheetName);
+  assert.match(serviceSource, /getIntranetDataSource\\('AGENTS_SUNARP',\\s*'sede'/);
+  assert.doesNotMatch(serviceSource, /getIntranetDataSource\\('DIRECTORY',\\s*'sede'/);
+
+  const fixture = makeFixture();
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.deepEqual(result.sedes.map(item => item.id), ['SEDE_1']);
+});
 
 test('la consulta devuelve únicamente agentes de las sedes autorizadas', () => {
   const fixture = makeFixture();

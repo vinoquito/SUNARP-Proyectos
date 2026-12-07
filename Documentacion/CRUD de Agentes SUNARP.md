@@ -10,7 +10,11 @@
 - El backend requiere exactamente estas columnas: `id,sede_id,sede,nombre,departamento,provincia,distrito_id,distrito,direccion,referencia,url_destination,active`.
 - `active` se trata como booleano `TRUE/FALSE`. El backend no interpreta `state`, `Activo`, `Inactivo` ni otros valores como sustitutos.
 
-El CRUD persiste únicamente esos doce campos. `sede` se deriva del catálogo `DIRECTORY.sede`; `departamento`, `provincia` y `distrito` se normalizan desde `distrito_id` y el catálogo geográfico maestro. El navegador no puede enviar nombres de sede o distrito arbitrarios para sobreescribir esas referencias.
+El CRUD persiste únicamente esos doce campos. `sede` se deriva de la pestaña auxiliar local `AGENTS_SUNARP.sede` del propio libro Agentes SUNARP; esa réplica utiliza los encabezados `id,name` y depende de `MASTER_DATA.sede` mediante `INTRANET_SOURCE_DEPENDENCIES` en `AppConfig.js`. El libro Agentes SUNARP debe tener esa pestaña local replicada desde Global parameters (por ejemplo, mediante `IMPORTRANGE`); el servicio no consulta el libro `DIRECTORY`. `departamento`, `provincia` y `distrito` se normalizan desde `distrito_id` y el catálogo geográfico maestro. El navegador no puede enviar nombres de sede o distrito arbitrarios para sobreescribir esas referencias.
+
+### Alcance de la jerarquía organizacional
+
+Agentes SUNARP no es un consumidor de la jerarquía `estructura_org.parent_id`: su contrato físico no contiene `estructura_org_id`, `estructura_id`, `local_id` ni `parent_id`. La interfaz utiliza un filtro de sede y la cascada geográfica departamento → provincia → distrito; esta última no es una jerarquía organizacional. Por tanto, no corresponde invocar `buildOrganizationHierarchy()` ni añadir relaciones organizacionales que no existen en el modelo. La autorización se mantiene en SUNARP Core mediante `authorizationIsRecordInScope()`, evaluando exclusivamente `sede_id` y admitiendo solo ámbitos `TOTAL` exclusivo o `SEDE`.
 
 ## Autorización y ámbitos
 

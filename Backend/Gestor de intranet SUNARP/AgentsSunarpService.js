@@ -97,7 +97,7 @@ function _agentsLoadRawData_() {
 function _agentsLoadReferenceCatalogs_() {
   const catalog = SUNARPCore.listRecordsFromSourcesCached([{
     key: 'sedes',
-    source: getIntranetDataSource('DIRECTORY', 'sede', 1),
+    source: getIntranetDataSource('AGENTS_SUNARP', 'sede', 1),
     requiredHeaders: ['id', 'name']
   }], AGENTS_SUNARP_CONFIG.cacheTtlSeconds);
   const sedes = (catalog.sedes || []).filter(_accessCatalogIsActive_).map(item => ({

@@ -200,7 +200,13 @@ En la rama `feat/directorio-personas-datos-asignaciones` se incorpora `Backend/S
 
 Core centraliza la validación de identificadores, referencias padre-hijo, sede, nodos inactivos y ciclos; genera rutas y descendientes a partir de `estructura_org.parent_id`. No consulta hojas ni sustituye la autorización. El servicio consumidor resuelve su pestaña auxiliar local, aplica la autorización con `authorizationIsRecordInScope()` y entrega a Core únicamente los nodos que puede presentar. SUNARP UI conserva la construcción visual de los selectores; no implementa el algoritmo de jerarquía.
 
-Documentos normativos es el primer consumidor. La migración progresiva de los árboles locales de Información de personal, Administración de accesos, Agentes SUNARP y demás módulos queda pendiente y fuera de esta etapa.
+Documentos normativos es el primer consumidor de la jerarquía organizacional centralizada.
+
+**Agentes SUNARP no es un consumidor de un árbol organizacional.** La inspección de `AgentsSunarpService.js`, `AgentsSunarpScripts.html` y su contrato físico confirma que solo dispone de `sede_id`; no contiene una referencia a `estructura_org` ni `locales`, y la interfaz no construye recorridos de `parent_id`. Su cascada departamento → provincia → distrito es geográfica y no debe migrarse a `CoreOrganizationHierarchy`. Añadir artificialmente `estructura_org_id` o `local_id` ampliaría el esquema y cambiaría los ámbitos actualmente verificables. El servicio ya reutiliza `authorizationIsRecordInScope()` de Core para comprobar `TOTAL` exclusivo y `SEDE`.
+
+La migración aplicable a Agentes es de fuentes: su selector de sedes debe leer la réplica local `AGENTS_SUNARP.sede`, cuya dependencia maestra `MASTER_DATA.sede` está declarada en `AppConfig.js`. No debe consultar `DIRECTORY.sede`. Esta alineación queda implementada junto con la prueba de dependencia e invalidación por generaciones.
+
+La migración progresiva de los árboles locales de Información de personal, Administración de accesos y otros módulos que realmente construyen jerarquías organizacionales queda pendiente y fuera de esta etapa.
 
 ## 9. Commits de la etapa
 
