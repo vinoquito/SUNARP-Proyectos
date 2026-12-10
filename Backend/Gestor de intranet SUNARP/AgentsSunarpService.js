@@ -381,24 +381,6 @@ function _agentsAuditEvent_(action, record, before) {
   };
 }
 
-function _agentsApplyConfigurationAfterInsert_(id) {
-  try {
-    const result = AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(
-      _agentsText_(id)
-    );
-    if (result === false || (result && result.success === false)) {
-      throw new Error('El proyecto receptor informó que no pudo aplicar la configuración.');
-    }
-    return { applied: true };
-  } catch (error) {
-    console.error(
-      '[AgentsSunarp] El registro se insertó, pero falló la aplicación de configuración:',
-      error && error.message ? error.message : error
-    );
-    return { applied: false };
-  }
-}
-
 function saveAgentsSunarpRecord(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('No se recibieron los datos del agente SUNARP.');
@@ -426,20 +408,15 @@ function saveAgentsSunarpRecord(payload) {
     function () {
       if (action === 'create') {
         SUNARPCore.insertRecord(_agentsSource_(), next, { idField: 'id', uniqueFields: ['id'] });
-        const configuration = _agentsApplyConfigurationAfterInsert_(next.id);
+        AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(next.id);
         return {
           value: {
             success: true,
             id: next.id,
             record: next,
-            configurationApplied: configuration.applied,
-            message: configuration.applied
-              ? 'Agente SUNARP registrado y configuración aplicada correctamente.'
-              : 'Agente SUNARP registrado, pero no se pudo aplicar su configuración automática. No vuelvas a registrarlo; revisa la configuración del proyecto receptor.'
+            message: 'Agente SUNARP registrado correctamente.'
           },
-          auditAfter: Object.assign({}, next, {
-            configurationApplied: configuration.applied
-          })
+          auditAfter: next
         };
       }
 
