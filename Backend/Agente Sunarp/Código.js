@@ -1,5 +1,14 @@
 /**
  * ============================================================================
+ * CÓDIGO ACTUALIZADO: 10-12-2026
+ * Proyecto independiente: Backend/Agente Sunarp
+ * Este archivo administra exclusivamente los registros de data agentes sunarp
+ * para su consumo por páginas institucionales mediante CSV.
+ * No corresponde al módulo Agentes del Gestor de contenidos de intranet.
+ * ============================================================================
+ */
+/**
+ * ============================================================================
  * PROYECTO INDEPENDIENTE: REGISTRO DE DATOS DE AGENTES SUNARP
  * ============================================================================
  *
