@@ -381,6 +381,24 @@ function _agentsAuditEvent_(action, record, before) {
   };
 }
 
+function _agentsApplyConfigurationAfterInsert_(id) {
+  try {
+    const result = AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(
+      _agentsText_(id)
+    );
+    if (result === false || (result && result.success === false)) {
+      throw new Error('El proyecto receptor informó que no pudo aplicar la configuración.');
+    }
+    return { applied: true };
+  } catch (error) {
+    console.error(
+      '[AgentsSunarp] El registro se insertó, pero falló la aplicación de configuración:',
+      error && error.message ? error.message : error
+    );
+    return { applied: false };
+  }
+}
+
 function saveAgentsSunarpRecord(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('No se recibieron los datos del agente SUNARP.');
@@ -408,17 +426,32 @@ function saveAgentsSunarpRecord(payload) {
     function () {
       if (action === 'create') {
         SUNARPCore.insertRecord(_agentsSource_(), next, { idField: 'id', uniqueFields: ['id'] });
-      } else {
-        const updates = Object.assign({}, next);
-        delete updates.id;
-        SUNARPCore.updateRecord(_agentsSource_(), 'id', next.id, updates);
+        const configuration = _agentsApplyConfigurationAfterInsert_(next.id);
+        return {
+          value: {
+            success: true,
+            id: next.id,
+            record: next,
+            configurationApplied: configuration.applied,
+            message: configuration.applied
+              ? 'Agente SUNARP registrado y configuración aplicada correctamente.'
+              : 'Agente SUNARP registrado, pero no se pudo aplicar su configuración automática. No vuelvas a registrarlo; revisa la configuración del proyecto receptor.'
+          },
+          auditAfter: Object.assign({}, next, {
+            configurationApplied: configuration.applied
+          })
+        };
       }
+
+      const updates = Object.assign({}, next);
+      delete updates.id;
+      SUNARPCore.updateRecord(_agentsSource_(), 'id', next.id, updates);
       return {
         value: {
-          success: true, id: next.id, record: next,
-          message: action === 'create'
-            ? 'Agente SUNARP registrado correctamente.'
-            : 'Agente SUNARP actualizado correctamente.'
+          success: true,
+          id: next.id,
+          record: next,
+          message: 'Agente SUNARP actualizado correctamente.'
         },
         auditAfter: next
       };

@@ -15,6 +15,12 @@
         "libraryId": "1mDzO7uTarQCKYpS5U7pMv5go0Wh76k3JoIh5GvxWPfU0zoUG7Jfp17tD",
         "version": "16",
         "developmentMode": true
+      },
+      {
+        "userSymbol": "AGENTE_SUNARP_RECEIVER",
+        "libraryId": "1E5TpJFmFA6UJXzAn6qLdp6WbQrNongMDSOrpBywKFWeBfGIocepK_xuV",
+        "version": "0",
+        "developmentMode": true
       }
     ]
   },

@@ -12,6 +12,14 @@
 
 El CRUD persiste únicamente esos doce campos. `sede` se deriva de la pestaña auxiliar local `AGENTS_SUNARP.sede` del propio libro Agentes SUNARP; esa réplica utiliza los encabezados `id,name` y depende de `MASTER_DATA.sede` mediante `INTRANET_SOURCE_DEPENDENCIES` en `AppConfig.js`. El libro Agentes SUNARP debe tener esa pestaña local replicada desde Global parameters (por ejemplo, mediante `IMPORTRANGE`); el servicio no consulta el libro `DIRECTORY`. `departamento`, `provincia` y `distrito` se normalizan desde `distrito_id` y el catálogo geográfico maestro. El navegador no puede enviar nombres de sede o distrito arbitrarios para sobreescribir esas referencias.
 
+La pestaña operativa de lectura y escritura es `data agentes sunarp`, declarada en `AGENTS_SUNARP_CONFIG.sheetName`. En el alta se insertan los doce campos. En la edición, `id` permanece como clave primaria inmutable y se actualizan los otros once campos; el estado `active` se conserva desde el registro existente.
+
+### Configuración posterior al alta
+
+Después de que `SUNARPCore.insertRecord()` confirma la inserción en `data agentes sunarp`, el Gestor invoca `AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(id)`. El símbolo de biblioteca `AGENTE_SUNARP_RECEIVER` apunta al proyecto Apps Script `Backend/Agente Sunarp` (script ID declarado en su `.clasp.json`) mediante `appsscript.json` del Gestor. La función receptora debe estar guardada y expuesta como función pública de ese proyecto.
+
+La llamada se ejecuta solo en altas; no se repite al editar. Si el registro queda insertado y la función receptora falla, el CRUD devuelve el alta como persistida con `configurationApplied: false` y una advertencia explícita. No se debe repetir el alta para reintentar la configuración, porque el identificador ya existe.
+
 ### Alcance de la jerarquía organizacional
 
 Agentes SUNARP no es un consumidor de la jerarquía `estructura_org.parent_id`: su contrato físico no contiene `estructura_org_id`, `estructura_id`, `local_id` ni `parent_id`. La interfaz utiliza un filtro de sede y la cascada geográfica departamento → provincia → distrito; esta última no es una jerarquía organizacional. Por tanto, no corresponde invocar `buildOrganizationHierarchy()` ni añadir relaciones organizacionales que no existen en el modelo. La autorización se mantiene en SUNARP Core mediante `authorizationIsRecordInScope()`, evaluando exclusivamente `sede_id` y admitiendo solo ámbitos `TOTAL` exclusivo o `SEDE`.

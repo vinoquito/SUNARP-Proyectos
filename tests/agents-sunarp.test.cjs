@@ -17,6 +17,8 @@ const indexSource = read('Backend/Gestor de intranet SUNARP/Index.html');
 const appViewsSource = read('Backend/Gestor de intranet SUNARP/AppViews.html');
 const agentsViewSource = read('Backend/Gestor de intranet SUNARP/ViewAgentesSunarp.html');
 const agentsUiSource = read('Backend/Gestor de intranet SUNARP/AgentsSunarpScripts.html');
+const agentsManifestSource = read('Backend/Gestor de intranet SUNARP/appsscript.json');
+const receiverClaspSource = read('Backend/Agente Sunarp/.clasp.json');
 const accessUiSource = read('Backend/Gestor de intranet SUNARP/AccessManagementScripts.html');
 const directoryUiSource = read('Backend/Gestor de intranet SUNARP/DirectoryScripts.html');
 const securityUiSource = read('Backend/Gestor de intranet SUNARP/SecurityMaintenanceScripts.html');
@@ -58,6 +60,7 @@ function makeFixture(options = {}) {
   const writes = [];
   const audit = [];
   const deniedAudit = [];
+  const receiverCalls = [];
   const source = (sourceKey, sheetName) => ({
     sourceKey,
     sheetName,
@@ -77,6 +80,15 @@ function makeFixture(options = {}) {
       return outcome && Object.prototype.hasOwnProperty.call(outcome, 'value')
         ? outcome.value
         : outcome;
+    },
+    AGENTE_SUNARP_RECEIVER: {
+      aplicarConfiguracionAgenteSunarp(id) {
+        assert.ok(records.some(record => record.id === id), 'la fila debe existir antes de aplicar la configuración');
+        receiverCalls.push(id);
+        writes.push({ method: 'aplicarConfiguracionAgenteSunarp', id });
+        if (options.receiverError) throw new Error('Error simulado del proyecto receptor.');
+        return { success: true };
+      }
     },
     SUNARPCore: {
       getOrBuildCachedValue(_key, _sources, builder) {
@@ -179,8 +191,31 @@ function makeFixture(options = {}) {
     return auth;
   };
   vm.runInContext(serviceSource, sandbox, { filename: 'AgentsSunarpService.js' });
-  return { sandbox, records, writes, audit, deniedAudit, auth, permissions };
+  return { sandbox, records, writes, audit, deniedAudit, receiverCalls, auth, permissions };
 }
+
+test('el CRUD apunta a data agentes sunarp y declara la biblioteca receptora', () => {
+  const fixture = makeFixture();
+  assert.equal(vm.runInContext('AGENTS_SUNARP_CONFIG.sheetName', fixture.sandbox), 'data agentes sunarp');
+  assert.deepEqual(
+    JSON.parse(vm.runInContext('JSON.stringify(AGENTS_SUNARP_CONFIG.headers)', fixture.sandbox)),
+    [
+      'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
+      'distrito_id', 'distrito', 'direccion', 'referencia',
+      'url_destination', 'active'
+    ]
+  );
+
+  const manifest = JSON.parse(agentsManifestSource);
+  const receiverProject = JSON.parse(receiverClaspSource);
+  const library = manifest.dependencies.libraries.find(item =>
+    item.userSymbol === 'AGENTE_SUNARP_RECEIVER'
+  );
+  assert.ok(library);
+  assert.equal(library.libraryId, receiverProject.scriptId);
+  assert.equal(library.version, '0');
+  assert.equal(library.developmentMode, true);
+});
 
 test('la sede de Agentes usa su réplica local dependiente de Global parameters', () => {
   const configSandbox = vm.createContext({});
@@ -290,7 +325,34 @@ test('el alta genera ID y persiste exclusivamente los doce campos acordados', ()
     'url_destination', 'active'
   ]);
   assert.equal(result.record.active, true);
-  assert.equal(fixture.writes[0].method, 'insertRecord');
+  assert.equal(result.configurationApplied, true);
+  assert.deepEqual(Object.keys(fixture.writes[0].record), [
+    'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
+    'distrito_id', 'distrito', 'direccion', 'referencia',
+    'url_destination', 'active'
+  ]);
+  assert.deepEqual(fixture.writes.map(item => item.method), [
+    'insertRecord', 'aplicarConfiguracionAgenteSunarp'
+  ]);
+  assert.deepEqual(fixture.receiverCalls, ['AGENTE_0003']);
+});
+
+test('si falla el proyecto receptor, el alta persiste y devuelve advertencia sin inducir duplicados', () => {
+  const fixture = makeFixture({ receiverError: true });
+  const result = fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create',
+    sede_id: 'SEDE_1',
+    nombre: 'Municipalidad Distrital de Castilla',
+    distrito_id: '010101'
+  });
+
+  assert.equal(result.success, true);
+  assert.equal(result.configurationApplied, false);
+  assert.match(result.message, /No vuelvas a registrarlo/);
+  assert.equal(fixture.records.some(item => item.id === result.id), true);
+  assert.deepEqual(fixture.writes.map(item => item.method), [
+    'insertRecord', 'aplicarConfiguracionAgenteSunarp'
+  ]);
 });
 
 test('el alta fuera de la sede autorizada se rechaza y se audita en backend', () => {
@@ -311,6 +373,14 @@ test('edición, cambio de estado y eliminación vuelven a validar el ámbito', (
   });
   assert.equal(edited.record.distrito, 'Papayal');
   assert.equal(fixture.writes[fixture.writes.length - 1].method, 'updateRecord');
+  assert.deepEqual(Object.keys(fixture.writes[fixture.writes.length - 1].updates).sort(), [
+    'active', 'departamento', 'direccion', 'distrito', 'distrito_id',
+    'nombre', 'provincia', 'referencia', 'sede', 'sede_id', 'url_destination'
+  ].sort());
+  assert.equal(Object.prototype.hasOwnProperty.call(
+    fixture.writes[fixture.writes.length - 1].updates, 'id'
+  ), false);
+  assert.deepEqual(fixture.receiverCalls, []);
 
   const status = fixture.sandbox.setAgentsSunarpStatus('AGENTE_0001', false);
   assert.equal(status.active, false);
