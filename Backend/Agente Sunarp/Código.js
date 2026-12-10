@@ -1,37 +1,19 @@
 /**
- * ============================================================================
- * CÓDIGO ACTUALIZADO: 10-12-2026
- * Proyecto independiente: Backend/Agente Sunarp
- * Este archivo administra exclusivamente los registros de data agentes sunarp
- * para su consumo por páginas institucionales mediante CSV.
- * No corresponde al módulo Agentes del Gestor de contenidos de intranet.
- * ============================================================================
- */
-/**
- * ============================================================================
- * PROYECTO INDEPENDIENTE: REGISTRO DE DATOS DE AGENTES SUNARP
- * ============================================================================
+ * Backend/Agente Sunarp
  *
- * Este proyecto NO es el módulo "Agentes Sunarp" que forma parte de las
- * interfaces de los gestores de contenidos.
+ * Responsabilidad:
+ * Aplicar los valores de "config agentes" a un registro recién insertado
+ * en "data agentes sunarp".
  *
- * Su responsabilidad es mantener la hoja "data agentes sunarp", que contiene
- * registros de puntos de atención remitidos por el Gestor de contenidos de la
- * intranet. Las páginas web consumen esa hoja mediante publicación CSV.
+ * El proyecto emisor debe llamar a:
+ *   aplicarConfiguracionAgenteSunarp(id)
  *
- * Flujo:
- *   1. Migración única desde la antigua hoja "Agentes Sunarp".
- *   2. En adelante, el Gestor inserta directamente en "data agentes sunarp".
- *   3. Este proyecto completa en los nuevos registros la configuración de
- *      "config agentes", sin volver a copiar ni sincronizar la hoja antigua.
- *
- * No contiene formularios, vistas ni CRUD de agentes.
- * ============================================================================
+ * después de insertar el registro. No se utilizan disparadores ni revisiones
+ * periódicas. La migración histórica de claves ya fue ejecutada y no forma
+ * parte de este flujo.
  */
 
-const AGENTES_SUNARP_CONFIG = Object.freeze({
-
-  HOJA_LEGACY: 'Agentes Sunarp',
+const AGENTES_SUNARP = Object.freeze({
   HOJA_DESTINO: 'data agentes sunarp',
   HOJA_CONFIGURACION: 'config agentes',
 
@@ -67,776 +49,233 @@ const AGENTES_SUNARP_CONFIG = Object.freeze({
     'url_destination',
     'target',
     'active'
-  ]
+  ],
 
+  DISPARADORES_ANTERIORES: [
+    'actualizarDataAgentesSunarpAlEditar',
+    'actualizarDataAgentesSunarpAlCambiar',
+    'verificarCambiosAgentesSunarp',
+    'sincronizarDataAgentesSunarp',
+    'procesarConfiguracionAgentesSunarpAlEditar',
+    'verificarConfiguracionAgentesSunarpPendiente'
+  ]
 });
 
 
-/* ============================================================================
-   UTILIDADES GENERALES
-   ============================================================================ */
-
-
-/**
- * Normaliza nombres de campos e identificadores para compararlos.
- */
-function normalizarClaveAgentes(valor) {
-
-  return String(valor ?? '')
+function normalizarClaveAgente_(valor) {
+  return String(valor == null ? '' : valor)
     .trim()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-
+    .toLowerCase();
 }
 
 
-/**
- * Determina si un valor está vacío.
- */
-function estaVacioAgentes(valor) {
-
+function estaVacioAgente_(valor) {
   return valor === undefined ||
     valor === null ||
     String(valor).trim() === '';
-
 }
 
 
-/**
- * Obtiene un campo tolerando mayúsculas, minúsculas y tildes.
- */
-function obtenerCampoAgentes(registro, nombres) {
+function obtenerIndicesDestinoAgentes_(hoja) {
+  const cantidadColumnas = hoja.getLastColumn();
+  const esperadas = AGENTES_SUNARP.CABECERAS_DESTINO;
 
-  if (!registro) return '';
-
-  const alternativas = Array.isArray(nombres)
-    ? nombres
-    : [nombres];
-
-  const claves = Object.keys(registro);
-
-  for (const nombre of alternativas) {
-
-    const buscada = normalizarClaveAgentes(nombre);
-
-    const encontrada = claves.find(clave =>
-      normalizarClaveAgentes(clave) === buscada
-    );
-
-    if (encontrada !== undefined) {
-      return registro[encontrada];
-    }
-
-  }
-
-  return '';
-
-}
-
-
-/**
- * Lee una hoja como registros usando los valores visibles.
- * Así se conservan los ceros iniciales de los códigos UBIGEO.
- */
-function leerRegistrosAgentes(hoja) {
-
-  const ultimaFila = hoja.getLastRow();
-  const ultimaColumna = hoja.getLastColumn();
-
-  if (ultimaFila < 2 || ultimaColumna === 0) {
-    return [];
-  }
-
-  const valores = hoja
-    .getRange(1, 1, ultimaFila, ultimaColumna)
-    .getDisplayValues();
-
-  const cabeceras = valores[0].map(valor =>
-    String(valor ?? '').trim()
-  );
-
-  return valores.slice(1)
-    .map((fila, indice) => {
-
-      const registro = {
-        _fila: indice + 2
-      };
-
-      cabeceras.forEach((cabecera, index) => {
-        if (cabecera) registro[cabecera] = fila[index];
-      });
-
-      return registro;
-
-    })
-    .filter(registro =>
-      cabeceras.some(cabecera =>
-        !estaVacioAgentes(registro[cabecera])
-      )
-    );
-
-}
-
-
-/**
- * Valida la presencia de los encabezados solicitados.
- */
-function validarCabecerasAgentes(hoja, requeridas) {
-
-  const ultimaColumna = hoja.getLastColumn();
-
-  if (ultimaColumna === 0) {
+  if (cantidadColumnas !== esperadas.length) {
     throw new Error(
-      'La hoja "' + hoja.getName() + '" no tiene encabezados.'
+      'data agentes sunarp debe tener exactamente ' +
+      esperadas.length + ' columnas.'
     );
   }
 
   const cabeceras = hoja
-    .getRange(1, 1, 1, ultimaColumna)
+    .getRange(1, 1, 1, cantidadColumnas)
     .getDisplayValues()[0]
-    .map(valor => String(valor ?? '').trim());
+    .map(valor => normalizarClaveAgente_(valor));
 
-  const normalizadas = cabeceras.map(normalizarClaveAgentes);
-
-  const faltantes = requeridas.filter(campo =>
-    !normalizadas.includes(normalizarClaveAgentes(campo))
-  );
-
-  if (faltantes.length) {
-    throw new Error(
-      'En la hoja "' + hoja.getName() +
-      '" faltan estas columnas: ' + faltantes.join(', ') + '.'
-    );
-  }
-
-  return cabeceras;
-
-}
-
-
-/**
- * Verifica que data agentes sunarp use exactamente el contrato acordado.
- */
-function validarEstructuraDestinoAgentes(hoja) {
-
-  const ultimaColumna = hoja.getLastColumn();
-
-  if (ultimaColumna !== AGENTES_SUNARP_CONFIG.CABECERAS_DESTINO.length) {
-    throw new Error(
-      'La hoja "' + AGENTES_SUNARP_CONFIG.HOJA_DESTINO +
-      '" debe tener exactamente ' +
-      AGENTES_SUNARP_CONFIG.CABECERAS_DESTINO.length +
-      ' columnas, en el orden documentado.'
-    );
-  }
-
-  const cabeceras = hoja
-    .getRange(1, 1, 1, ultimaColumna)
-    .getDisplayValues()[0]
-    .map(valor => String(valor ?? '').trim());
-
-  const esperadas = AGENTES_SUNARP_CONFIG.CABECERAS_DESTINO;
-
-  const coincide = esperadas.every((campo, index) =>
-    normalizarClaveAgentes(campo) ===
-    normalizarClaveAgentes(cabeceras[index])
+  const coincide = esperadas.every((campo, indice) =>
+    cabeceras[indice] === normalizarClaveAgente_(campo)
   );
 
   if (!coincide) {
     throw new Error(
-      'Los encabezados de "' + AGENTES_SUNARP_CONFIG.HOJA_DESTINO +
-      '" no coinciden con el contrato requerido. ' +
-      'Se esperaba: ' + esperadas.join(' | ') + '.'
+      'Los encabezados de data agentes sunarp no coinciden con el contrato establecido.'
     );
   }
 
-  return cabeceras;
+  const indices = {};
+  esperadas.forEach((campo, indice) => {
+    indices[campo] = indice;
+  });
 
+  return indices;
 }
 
 
-/**
- * Convierte el campo active a un booleano real.
- */
-function convertirActivoAgentes(valor, descripcion) {
+function obtenerConfiguracionAgentes_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = ss.getSheetByName(AGENTES_SUNARP.HOJA_CONFIGURACION);
 
-  const normalizado = normalizarClaveAgentes(valor);
-
-  if (['true', '1', 'si', 'sí', 'activo'].includes(normalizado)) {
-    return true;
+  if (!hoja) {
+    throw new Error('No existe la hoja config agentes.');
   }
 
-  if (['false', '0', 'no', 'inactivo'].includes(normalizado)) {
-    return false;
+  const valores = hoja.getDataRange().getDisplayValues();
+
+  if (valores.length < 2) {
+    throw new Error('config agentes no contiene una fila de configuración.');
   }
 
-  throw new Error(
-    'El campo "active" tiene un valor no válido en ' +
-    descripcion + ': "' + valor + '".'
+  const indicesCabecera = {};
+  const cabeceras = valores[0].map(normalizarClaveAgente_);
+
+  AGENTES_SUNARP.CAMPOS_CONFIGURACION.forEach(campo => {
+    const indice = cabeceras.indexOf(normalizarClaveAgente_(campo));
+
+    if (indice === -1) {
+      throw new Error(
+        'Falta la columna "' + campo + '" en config agentes.'
+      );
+    }
+
+    indicesCabecera[campo] = indice;
+  });
+
+  const registros = valores.slice(1).filter(fila =>
+    fila.some(valor => !estaVacioAgente_(valor))
   );
-
-}
-
-
-/* ============================================================================
-   CONFIGURACIÓN DE PUBLICACIÓN
-   ============================================================================ */
-
-
-/**
- * Lee la única fila de valores de "config agentes".
- *
- * Estos campos se aplican a cada registro que llega a data agentes sunarp:
- * template, section, group, subgroup, block, mode, type y target.
- */
-function obtenerConfiguracionAgentes(hoja) {
-
-  validarCabecerasAgentes(
-    hoja,
-    AGENTES_SUNARP_CONFIG.CAMPOS_CONFIGURACION
-  );
-
-  const registros = leerRegistrosAgentes(hoja);
 
   if (registros.length !== 1) {
     throw new Error(
-      'La hoja "config agentes" debe contener exactamente ' +
-      'un registro de configuración.'
+      'config agentes debe contener exactamente una fila de configuración.'
     );
   }
 
-  const registro = registros[0];
+  const fila = registros[0];
   const configuracion = {};
 
-  AGENTES_SUNARP_CONFIG.CAMPOS_CONFIGURACION.forEach(campo => {
-    configuracion[campo] = obtenerCampoAgentes(registro, campo);
+  AGENTES_SUNARP.CAMPOS_CONFIGURACION.forEach(campo => {
+    configuracion[campo] = fila[indicesCabecera[campo]];
   });
 
   return configuracion;
-
-}
-
-
-/* ============================================================================
-   MIGRACIÓN FINAL ÚNICA DE CLAVES
-   ============================================================================ */
-
-
-/**
- * Valida los registros de la antigua hoja "Agentes Sunarp".
- */
-function validarAgentesLegacy(registros) {
-
-  const ids = new Set();
-
-  registros.forEach(agente => {
-
-    const id = obtenerCampoAgentes(agente, 'id');
-
-    if (estaVacioAgentes(id)) {
-      throw new Error(
-        'El registro de la fila ' + agente._fila + ' no tiene ID.'
-      );
-    }
-
-    const clave = normalizarClaveAgentes(id);
-
-    if (ids.has(clave)) {
-      throw new Error(
-        'El ID "' + id + '" está duplicado en la hoja "' +
-        AGENTES_SUNARP_CONFIG.HOJA_LEGACY + '".'
-      );
-    }
-
-    ids.add(clave);
-
-    [
-      'sede_id',
-      'distrito_id'
-    ].forEach(campo => {
-
-      if (estaVacioAgentes(obtenerCampoAgentes(agente, campo))) {
-        throw new Error(
-          'Falta el campo "' + campo + '" en la fila ' +
-          agente._fila + ' (ID ' + id + ').'
-        );
-      }
-
-    });
-
-  });
-
 }
 
 
 /**
- * MIGRACIÓN FINAL ÚNICA DE CLAVES.
+ * Completa la configuración de un único registro.
  *
- * La hoja "data agentes sunarp" ya contiene los registros, nombres,
- * direcciones, referencias, enlaces y estado.
+ * Debe invocarse desde el proyecto que inserta el registro, inmediatamente
+ * después de escribirlo en data agentes sunarp.
  *
- * Esta migración NO reconstruye nombres ni consulta catálogos.
- * Únicamente empareja los registros por id y copia sede_id y distrito_id
- * desde la hoja antigua "Agentes Sunarp" hacia las columnas equivalentes
- * de "data agentes sunarp".
+ * Solo escribe los campos de configuración que estén vacíos. No modifica
+ * los demás datos del agente ni crea, elimina o mueve filas.
  *
- * No inserta ni elimina registros, no limpia filas, no modifica encabezados
- * y no escribe en ninguna otra columna del destino.
- *
- * Los IDs de la hoja antigua que no tengan una fila equivalente en el
- * destino se informan en el registro de ejecución y se dejan sin insertar.
+ * @param {string} id Identificador del registro recién insertado.
+ * @return {{success:boolean, id:string, updatedFields:string[]}}
  */
-function migrarAgentesSunarpADataUnaVez() {
+function aplicarConfiguracionAgenteSunarp(id) {
+  const idBuscado = String(id == null ? '' : id).trim();
 
-  const bloqueo = LockService.getScriptLock();
-
-  if (!bloqueo.tryLock(30000)) {
-    throw new Error(
-      'No se pudo iniciar la migración: existe otra ejecución.'
-    );
+  if (!idBuscado) {
+    throw new Error('Debes indicar el ID del agente.');
   }
-
-  try {
-
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-    if (!ss) {
-      throw new Error('No se encontró el archivo de Google Sheets.');
-    }
-
-    const hojaLegacy = ss.getSheetByName(
-      AGENTES_SUNARP_CONFIG.HOJA_LEGACY
-    );
-
-    const hojaDestino = ss.getSheetByName(
-      AGENTES_SUNARP_CONFIG.HOJA_DESTINO
-    );
-
-    if (!hojaLegacy || !hojaDestino) {
-      throw new Error(
-        'No se encontró la hoja Agentes Sunarp o data agentes sunarp.'
-      );
-    }
-
-    // Validar únicamente las claves que se van a transferir desde el origen.
-    validarCabecerasAgentes(hojaLegacy, [
-      'id',
-      'sede_id',
-      'distrito_id'
-    ]);
-
-    // El destino debe conservar el contrato de 20 columnas ya acordado.
-    const cabecerasDestino = validarEstructuraDestinoAgentes(hojaDestino);
-
-    const agentesLegacy = leerRegistrosAgentes(hojaLegacy);
-    validarAgentesLegacy(agentesLegacy);
-
-    if (!agentesLegacy.length) {
-      throw new Error(
-        'La hoja Agentes Sunarp no contiene registros para migrar.'
-      );
-    }
-
-    const indiceSedeDestino = cabecerasDestino.findIndex(campo =>
-      normalizarClaveAgentes(campo) === 'sede_id'
-    );
-
-    const indiceDistritoDestino = cabecerasDestino.findIndex(campo =>
-      normalizarClaveAgentes(campo) === 'distrito_id'
-    );
-
-    const indiceIdDestino = cabecerasDestino.findIndex(campo =>
-      normalizarClaveAgentes(campo) === 'id'
-    );
-
-    const mapaLegacy = new Map();
-
-    agentesLegacy.forEach(registro => {
-      const id = normalizarClaveAgentes(
-        obtenerCampoAgentes(registro, 'id')
-      );
-
-      mapaLegacy.set(id, {
-        sede_id: String(obtenerCampoAgentes(registro, 'sede_id')).trim(),
-        distrito_id: String(obtenerCampoAgentes(registro, 'distrito_id')).trim()
-      });
-    });
-
-    const ultimaFilaDestino = hojaDestino.getLastRow();
-
-    if (ultimaFilaDestino < 2) {
-      throw new Error(
-        'La hoja data agentes sunarp no contiene registros de destino.'
-      );
-    }
-
-    const filasDestino = hojaDestino
-      .getRange(
-        2,
-        1,
-        ultimaFilaDestino - 1,
-        cabecerasDestino.length
-      )
-      .getDisplayValues();
-
-    const idsDestino = new Set();
-    const idsEncontrados = new Set();
-    const actualizaciones = [];
-
-    filasDestino.forEach((fila, indiceFila) => {
-
-      const idDestino = String(fila[indiceIdDestino] ?? '').trim();
-
-      if (!idDestino) return;
-
-      const clave = normalizarClaveAgentes(idDestino);
-
-      if (idsDestino.has(clave)) {
-        throw new Error(
-          'El ID "' + idDestino +
-          '" está duplicado en data agentes sunarp.'
-        );
-      }
-
-      idsDestino.add(clave);
-
-      const claves = mapaLegacy.get(clave);
-
-      if (!claves) return;
-
-      actualizaciones.push({
-        fila: indiceFila + 2,
-        sede_id: claves.sede_id,
-        distrito_id: claves.distrito_id
-      });
-
-      idsEncontrados.add(clave);
-
-    });
-
-    if (!actualizaciones.length) {
-      throw new Error(
-        'No se encontró ningún ID coincidente entre Agentes Sunarp ' +
-        'y data agentes sunarp. No se modificó el destino.'
-      );
-    }
-
-    // Escribir exclusivamente las dos celdas correspondientes a cada ID
-    // coincidente. No se reescriben otras filas ni otras columnas.
-    actualizaciones.forEach(actualizacion => {
-
-      hojaDestino
-        .getRange(actualizacion.fila, indiceSedeDestino + 1)
-        .setValue(actualizacion.sede_id);
-
-      hojaDestino
-        .getRange(actualizacion.fila, indiceDistritoDestino + 1)
-        .setValue(actualizacion.distrito_id);
-
-    });
-
-    SpreadsheetApp.flush();
-
-    // Retirar los antiguos disparadores de sincronización y activar
-    // el procesamiento de config agentes para registros nuevos.
-    instalarDisparadoresConfiguracionAgentesSunarp_();
-
-    const idsSinDestino = agentesLegacy
-      .filter(registro => !idsEncontrados.has(
-        normalizarClaveAgentes(
-          obtenerCampoAgentes(registro, 'id')
-        )
-      ))
-      .map(registro => obtenerCampoAgentes(registro, 'id'));
-
-    Logger.log(
-      'Migración de claves completada. ' +
-      'Registros actualizados: ' + actualizaciones.length + '.'
-    );
-
-    if (idsSinDestino.length) {
-      Logger.log(
-        'IDs existentes en Agentes Sunarp sin fila equivalente en ' +
-        'data agentes sunarp (no se insertaron): ' +
-        idsSinDestino.join(', ') + '.'
-      );
-    }
-
-    return {
-      success: true,
-      updated: actualizaciones.length,
-      legacyRecords: agentesLegacy.length,
-      unmatchedIds: idsSinDestino
-    };
-
-  } finally {
-    bloqueo.releaseLock();
-  }
-
-}
-
-
-/* ============================================================================
-   APLICACIÓN DE CONFIGURACIÓN A LOS REGISTROS NUEVOS
-   ============================================================================ */
-
-
-/**
- * Completa exclusivamente los campos de configuración que estén vacíos.
- *
- * No crea, elimina, sincroniza ni reemplaza registros de agentes.
- * Los datos propios del registro (incluidos sede_id y distrito_id) no se
- * modifican. Si el Gestor ya incluyó un campo de configuración, se conserva.
- */
-function procesarConfiguracionAgentesSunarpPendiente() {
-
-  const bloqueo = LockService.getScriptLock();
-
-  if (!bloqueo.tryLock(20000)) {
-    return {
-      success: false,
-      message: 'Hay otra ejecución en curso.'
-    };
-  }
-
-  try {
-
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-
-    if (!ss) {
-      throw new Error('No se encontró el archivo de Google Sheets.');
-    }
-
-    const hojaDestino = ss.getSheetByName(
-      AGENTES_SUNARP_CONFIG.HOJA_DESTINO
-    );
-
-    const hojaConfiguracion = ss.getSheetByName(
-      AGENTES_SUNARP_CONFIG.HOJA_CONFIGURACION
-    );
-
-    if (!hojaDestino || !hojaConfiguracion) {
-      throw new Error(
-        'No se encontró data agentes sunarp o config agentes.'
-      );
-    }
-
-    const cabeceras = validarEstructuraDestinoAgentes(hojaDestino);
-    const configuracion = obtenerConfiguracionAgentes(hojaConfiguracion);
-
-    const ultimaFila = hojaDestino.getLastRow();
-
-    if (ultimaFila < 2) {
-      return {
-        success: true,
-        processed: 0,
-        message: 'No hay registros pendientes.'
-      };
-    }
-
-    const indices = {};
-
-    cabeceras.forEach((campo, index) => {
-      indices[campo] = index;
-    });
-
-    const filas = hojaDestino
-      .getRange(
-        2,
-        1,
-        ultimaFila - 1,
-        cabeceras.length
-      )
-      .getValues();
-
-    const campos = AGENTES_SUNARP_CONFIG.CAMPOS_CONFIGURACION;
-    const columnasModificadas = new Set();
-    let registrosCompletados = 0;
-
-    filas.forEach((fila, indiceFila) => {
-
-      const id = fila[indices.id];
-
-      if (estaVacioAgentes(id)) return;
-
-      let modificada = false;
-
-      campos.forEach(campo => {
-
-        const indice = indices[campo];
-        const valorActual = fila[indice];
-        const valorConfigurado = configuracion[campo];
-
-        if (
-          estaVacioAgentes(valorActual) &&
-          !estaVacioAgentes(valorConfigurado)
-        ) {
-          fila[indice] = valorConfigurado;
-          columnasModificadas.add(indice);
-          modificada = true;
-        }
-
-      });
-
-      // Normalizar también active en las filas que inserta directamente el Gestor.
-      const indiceActivo = indices.active;
-      const valorActivo = fila[indiceActivo];
-
-      if (
-        !estaVacioAgentes(valorActivo) &&
-        typeof valorActivo !== 'boolean'
-      ) {
-        fila[indiceActivo] = convertirActivoAgentes(
-          valorActivo,
-          'la fila ' + (indiceFila + 2) +
-          ' (ID ' + id + ')'
-        );
-        columnasModificadas.add(indiceActivo);
-        modificada = true;
-      }
-
-      if (modificada) registrosCompletados++;
-
-    });
-
-    // Escribir solamente las columnas de configuración que tuvieron cambios.
-    columnasModificadas.forEach(indice => {
-
-      const valores = filas.map(fila => [fila[indice]]);
-
-      hojaDestino
-        .getRange(2, indice + 1, valores.length, 1)
-        .setValues(valores);
-
-    });
-
-    if (registrosCompletados > 0) {
-      SpreadsheetApp.flush();
-    }
-
-    Logger.log(
-      'Registros con configuración completada: ' + registrosCompletados
-    );
-
-    return {
-      success: true,
-      processed: registrosCompletados
-    };
-
-  } finally {
-    bloqueo.releaseLock();
-  }
-
-}
-
-
-/**
- * Atiende ediciones manuales en data agentes sunarp.
- *
- * Las escrituras hechas por otro Apps Script no disparan onEdit; por eso
- * también existe el verificador periódico de registros pendientes.
- */
-function procesarConfiguracionAgentesSunarpAlEditar(e) {
-
-  if (!e || !e.range) return;
-
-  const hoja = e.range.getSheet();
-
-  if (
-    hoja.getName() !== AGENTES_SUNARP_CONFIG.HOJA_DESTINO ||
-    e.range.getLastRow() < 2
-  ) {
-    return;
-  }
-
-  procesarConfiguracionAgentesSunarpPendiente();
-
-}
-
-
-/**
- * Busca registros nuevos insertados programáticamente por el Gestor.
- *
- * Se ejecuta cada minuto y solo completa campos de config agentes que estén
- * vacíos. No vuelve a leer la antigua hoja "Agentes Sunarp".
- */
-function verificarConfiguracionAgentesSunarpPendiente() {
-
-  return procesarConfiguracionAgentesSunarpPendiente();
-
-}
-
-
-/**
- * Instala los disparadores de enriquecimiento del destino y elimina los
- * disparadores antiguos de sincronización de la hoja legacy.
- *
- * La migración única llama internamente a esta función al finalizar.
- */
-function instalarDisparadoresConfiguracionAgentesSunarp_() {
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = ss.getSheetByName(AGENTES_SUNARP.HOJA_DESTINO);
 
-  if (!ss) {
+  if (!hoja) {
+    throw new Error('No existe la hoja data agentes sunarp.');
+  }
+
+  const indices = obtenerIndicesDestinoAgentes_(hoja);
+  const ultimaFila = hoja.getLastRow();
+
+  if (ultimaFila < 2) {
+    throw new Error('data agentes sunarp no contiene registros.');
+  }
+
+  const ids = hoja
+    .getRange(2, indices.id + 1, ultimaFila - 1, 1)
+    .getDisplayValues()
+    .flat()
+    .map(valor => String(valor).trim());
+
+  const coincidencias = [];
+
+  ids.forEach((valor, indice) => {
+    if (valor === idBuscado) coincidencias.push(indice + 2);
+  });
+
+  if (coincidencias.length === 0) {
     throw new Error(
-      'No se pudo acceder al archivo de Google Sheets activo.'
+      'No se encontró el ID "' + idBuscado + '" en data agentes sunarp.'
     );
   }
 
-  const funcionesObsoletas = [
-    'actualizarDataAgentesSunarpAlEditar',
-    'actualizarDataAgentesSunarpAlCambiar',
-    'verificarCambiosAgentesSunarp',
-    'sincronizarDataAgentesSunarp'
-  ];
+  if (coincidencias.length > 1) {
+    throw new Error(
+      'El ID "' + idBuscado + '" está duplicado en data agentes sunarp.'
+    );
+  }
 
-  const funcionesNuevas = [
-    'procesarConfiguracionAgentesSunarpAlEditar',
-    'verificarConfiguracionAgentesSunarpPendiente'
-  ];
+  const fila = coincidencias[0];
+  const valoresActuales = hoja
+    .getRange(fila, 1, 1, AGENTES_SUNARP.CABECERAS_DESTINO.length)
+    .getValues()[0];
 
-  const funcionesAdministradas = funcionesObsoletas.concat(funcionesNuevas);
+  const configuracion = obtenerConfiguracionAgentes_();
+  const camposActualizados = [];
 
-  ScriptApp.getProjectTriggers().forEach(trigger => {
+  AGENTES_SUNARP.CAMPOS_CONFIGURACION.forEach(campo => {
+    const indice = indices[campo];
+    const valorActual = valoresActuales[indice];
+    const valorConfigurado = configuracion[campo];
 
-    if (funcionesAdministradas.includes(trigger.getHandlerFunction())) {
-      ScriptApp.deleteTrigger(trigger);
+    if (
+      estaVacioAgente_(valorActual) &&
+      !estaVacioAgente_(valorConfigurado)
+    ) {
+      hoja.getRange(fila, indice + 1).setValue(valorConfigurado);
+      camposActualizados.push(campo);
     }
-
   });
 
-  ScriptApp
-    .newTrigger('procesarConfiguracionAgentesSunarpAlEditar')
-    .forSpreadsheet(ss)
-    .onEdit()
-    .create();
-
-  ScriptApp
-    .newTrigger('verificarConfiguracionAgentesSunarpPendiente')
-    .timeBased()
-    .everyMinutes(1)
-    .create();
-
-  Logger.log(
-    'Disparadores de configuración de data agentes sunarp instalados.'
-  );
-
-}
-
-
-/**
- * Función pública para reinstalar los disparadores si fuera necesario.
- * No ejecuta migraciones ni modifica los registros existentes.
- */
-function instalarDisparadoresConfiguracionAgentesSunarp() {
-
-  instalarDisparadoresConfiguracionAgentesSunarp_();
+  SpreadsheetApp.flush();
 
   return {
     success: true,
-    message: 'Disparadores de configuración instalados.'
+    id: idBuscado,
+    updatedFields: camposActualizados
   };
+}
 
+
+/**
+ * Limpieza de la implementación anterior.
+ *
+ * Ejecutar una sola vez para retirar los disparadores de edición y el
+ * disparador periódico que instalaba la revisión cada minuto.
+ */
+function retirarDisparadoresAgentesSunarpObsoletos() {
+  const funciones = new Set(
+    AGENTES_SUNARP.DISPARADORES_ANTERIORES
+  );
+
+  let eliminados = 0;
+
+  ScriptApp.getProjectTriggers().forEach(trigger => {
+    if (funciones.has(trigger.getHandlerFunction())) {
+      ScriptApp.deleteTrigger(trigger);
+      eliminados++;
+    }
+  });
+
+  Logger.log('Disparadores anteriores retirados: ' + eliminados);
+
+  return {
+    success: true,
+    removed: eliminados
+  };
 }
