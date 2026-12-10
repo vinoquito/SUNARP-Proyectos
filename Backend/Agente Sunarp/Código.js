@@ -35,13 +35,6 @@ const AGENTES_SUNARP_CONFIG = Object.freeze({
   HOJA_DESTINO: 'data agentes sunarp',
   HOJA_CONFIGURACION: 'config agentes',
 
-  HOJAS_AUXILIARES: {
-    SEDES: 'sede',
-    DEPARTAMENTOS: 'departamentos',
-    PROVINCIAS: 'provincias',
-    DISTRITOS: 'distritos'
-  },
-
   CAMPOS_CONFIGURACION: [
     'template',
     'section',
@@ -287,59 +280,6 @@ function convertirActivoAgentes(valor, descripcion) {
 }
 
 
-/**
- * Construye un índice por identificador y rechaza IDs duplicados.
- */
-function crearIndiceAgentes(registros, nombreHoja) {
-
-  const indice = new Map();
-
-  registros.forEach(registro => {
-
-    const id = obtenerCampoAgentes(registro, 'id');
-
-    if (estaVacioAgentes(id)) return;
-
-    const clave = normalizarClaveAgentes(id);
-
-    if (indice.has(clave)) {
-      throw new Error(
-        'El ID "' + id + '" está duplicado en la hoja "' +
-        nombreHoja + '".'
-      );
-    }
-
-    indice.set(clave, registro);
-
-  });
-
-  return indice;
-
-}
-
-
-/**
- * Busca un registro de catálogo por ID.
- */
-function obtenerRegistroPorIdAgentes(indice, id, descripcion) {
-
-  if (estaVacioAgentes(id)) {
-    throw new Error('Falta el ID de ' + descripcion + '.');
-  }
-
-  const registro = indice.get(normalizarClaveAgentes(id));
-
-  if (!registro) {
-    throw new Error(
-      'No se encontró ' + descripcion + ' con ID "' + id + '".'
-    );
-  }
-
-  return registro;
-
-}
-
-
 /* ============================================================================
    CONFIGURACIÓN DE PUBLICACIÓN
    ============================================================================ */
@@ -380,69 +320,8 @@ function obtenerConfiguracionAgentes(hoja) {
 
 
 /* ============================================================================
-   MIGRACIÓN FINAL ÚNICA DESDE LA HOJA LEGACY
+   MIGRACIÓN FINAL ÚNICA DE CLAVES
    ============================================================================ */
-
-
-/**
- * Reconstruye los nombres geográficos y de sede usando sus claves.
- *
- * sede_id -> sede.id
- * distrito_id -> distritos.id -> provincias.id -> departamentos.id
- */
-function reconstruirUbicacionAgente(
-  agente,
-  indiceSedes,
-  indiceDepartamentos,
-  indiceProvincias,
-  indiceDistritos
-) {
-
-  const sedeId = obtenerCampoAgentes(agente, 'sede_id');
-  const distritoId = obtenerCampoAgentes(agente, 'distrito_id');
-
-  const sede = obtenerRegistroPorIdAgentes(
-    indiceSedes,
-    sedeId,
-    'la sede del agente de la fila ' + agente._fila
-  );
-
-  const distrito = obtenerRegistroPorIdAgentes(
-    indiceDistritos,
-    distritoId,
-    'el distrito del agente de la fila ' + agente._fila
-  );
-
-  const provinciaId = obtenerCampoAgentes(
-    distrito,
-    'id_provincia'
-  );
-
-  const provincia = obtenerRegistroPorIdAgentes(
-    indiceProvincias,
-    provinciaId,
-    'la provincia relacionada con el distrito ' + distritoId
-  );
-
-  const departamentoId = obtenerCampoAgentes(
-    provincia,
-    'id_departamento'
-  );
-
-  const departamento = obtenerRegistroPorIdAgentes(
-    indiceDepartamentos,
-    departamentoId,
-    'el departamento relacionado con la provincia ' + provinciaId
-  );
-
-  return {
-    sede: obtenerCampoAgentes(sede, 'name'),
-    departamento: obtenerCampoAgentes(departamento, 'name'),
-    provincia: obtenerCampoAgentes(provincia, 'name'),
-    distrito: obtenerCampoAgentes(distrito, 'name')
-  };
-
-}
 
 
 /**
@@ -475,9 +354,7 @@ function validarAgentesLegacy(registros) {
 
     [
       'sede_id',
-      'nombre',
-      'distrito_id',
-      'active'
+      'distrito_id'
     ].forEach(campo => {
 
       if (estaVacioAgentes(obtenerCampoAgentes(agente, campo))) {
@@ -510,6 +387,23 @@ function validarAgentesLegacy(registros) {
  * Esta función NO instala sincronización de la hoja legacy y NO debe volver
  * a ejecutarse después de que el Gestor inserte directamente en el destino.
  */
+/**
+ * MIGRACIÓN FINAL ÚNICA DE CLAVES.
+ *
+ * La hoja "data agentes sunarp" ya contiene los registros, nombres,
+ * direcciones, referencias, enlaces y estado.
+ *
+ * Esta migración NO reconstruye nombres ni consulta catálogos.
+ * Únicamente empareja los registros por id y copia sede_id y distrito_id
+ * desde la hoja antigua "Agentes Sunarp" hacia las columnas equivalentes
+ * de "data agentes sunarp".
+ *
+ * No inserta ni elimina registros, no limpia filas, no modifica encabezados
+ * y no escribe en ninguna otra columna del destino.
+ *
+ * Los IDs de la hoja antigua que no tengan una fila equivalente en el
+ * destino se informan en el registro de ejecución y se dejan sin insertar.
+ */
 function migrarAgentesSunarpADataUnaVez() {
 
   const bloqueo = LockService.getScriptLock();
@@ -536,197 +430,176 @@ function migrarAgentesSunarpADataUnaVez() {
       AGENTES_SUNARP_CONFIG.HOJA_DESTINO
     );
 
-    const hojaConfiguracion = ss.getSheetByName(
-      AGENTES_SUNARP_CONFIG.HOJA_CONFIGURACION
-    );
-
-    const auxiliares = AGENTES_SUNARP_CONFIG.HOJAS_AUXILIARES;
-
-    const hojaSedes = ss.getSheetByName(auxiliares.SEDES);
-    const hojaDepartamentos = ss.getSheetByName(auxiliares.DEPARTAMENTOS);
-    const hojaProvincias = ss.getSheetByName(auxiliares.PROVINCIAS);
-    const hojaDistritos = ss.getSheetByName(auxiliares.DISTRITOS);
-
-    if (!hojaLegacy || !hojaDestino || !hojaConfiguracion) {
+    if (!hojaLegacy || !hojaDestino) {
       throw new Error(
-        'Falta alguna hoja principal: Agentes Sunarp, ' +
-        'data agentes sunarp o config agentes.'
+        'No se encontró la hoja Agentes Sunarp o data agentes sunarp.'
       );
     }
 
-    if (
-      !hojaSedes ||
-      !hojaDepartamentos ||
-      !hojaProvincias ||
-      !hojaDistritos
-    ) {
-      throw new Error(
-        'Falta alguna hoja auxiliar: sede, departamentos, ' +
-        'provincias o distritos.'
-      );
-    }
-
-    validarCabecerasAgentes(hojaLegacy, [
+    // Validar únicamente las claves que se van a transferir desde el origen.
+    const cabecerasLegacy = validarCabecerasAgentes(hojaLegacy, [
       'id',
       'sede_id',
-      'nombre',
-      'distrito_id',
-      'direccion',
-      'referencia',
-      'url_destination',
-      'active'
+      'distrito_id'
     ]);
 
-    validarCabecerasAgentes(hojaSedes, ['id', 'name']);
-    validarCabecerasAgentes(hojaDepartamentos, ['id', 'name']);
-    validarCabecerasAgentes(
-      hojaProvincias,
-      ['id', 'name', 'id_departamento']
-    );
-    validarCabecerasAgentes(
-      hojaDistritos,
-      ['id', 'name', 'id_provincia']
-    );
+    // El destino debe conservar el contrato de 20 columnas ya acordado.
+    const cabecerasDestino = validarEstructuraDestinoAgentes(hojaDestino);
 
-    const configuracion = obtenerConfiguracionAgentes(hojaConfiguracion);
+    const agentesLegacy = leerRegistrosAgentes(hojaLegacy);
+    validarAgentesLegacy(agentesLegacy);
 
-    const agentes = leerRegistrosAgentes(hojaLegacy);
-    const sedes = leerRegistrosAgentes(hojaSedes);
-    const departamentos = leerRegistrosAgentes(hojaDepartamentos);
-    const provincias = leerRegistrosAgentes(hojaProvincias);
-    const distritos = leerRegistrosAgentes(hojaDistritos);
+    if (!agentesLegacy.length) {
+      throw new Error(
+        'La hoja Agentes Sunarp no contiene registros para migrar.'
+      );
+    }
 
-    validarAgentesLegacy(agentes);
+    const indicesLegacy = {};
+    cabecerasLegacy.forEach((campo, index) => {
+      indicesLegacy[normalizarClaveAgentes(campo)] = index;
+    });
 
-    const indiceSedes = crearIndiceAgentes(sedes, auxiliares.SEDES);
-    const indiceDepartamentos = crearIndiceAgentes(
-      departamentos,
-      auxiliares.DEPARTAMENTOS
-    );
-    const indiceProvincias = crearIndiceAgentes(
-      provincias,
-      auxiliares.PROVINCIAS
-    );
-    const indiceDistritos = crearIndiceAgentes(
-      distritos,
-      auxiliares.DISTRITOS
+    const indiceSedeDestino = cabecerasDestino.findIndex(campo =>
+      normalizarClaveAgentes(campo) === 'sede_id'
     );
 
-    const registros = agentes.map(agente => {
+    const indiceDistritoDestino = cabecerasDestino.findIndex(campo =>
+      normalizarClaveAgentes(campo) === 'distrito_id'
+    );
 
-      const ubicacion = reconstruirUbicacionAgente(
-        agente,
-        indiceSedes,
-        indiceDepartamentos,
-        indiceProvincias,
-        indiceDistritos
+    const indiceIdDestino = cabecerasDestino.findIndex(campo =>
+      normalizarClaveAgentes(campo) === 'id'
+    );
+
+    const mapaLegacy = new Map();
+
+    agentesLegacy.forEach(registro => {
+      const id = normalizarClaveAgentes(
+        obtenerCampoAgentes(registro, 'id')
       );
 
-      return {
-        id: obtenerCampoAgentes(agente, 'id'),
+      mapaLegacy.set(id, {
+        sede_id: String(obtenerCampoAgentes(registro, 'sede_id')).trim(),
+        distrito_id: String(obtenerCampoAgentes(registro, 'distrito_id')).trim()
+      });
+    });
 
-        template: configuracion.template,
-        section: configuracion.section,
-        group: configuracion.group,
-        subgroup: configuracion.subgroup,
-        block: configuracion.block,
-        mode: configuracion.mode,
-        type: configuracion.type,
+    const ultimaFilaDestino = hojaDestino.getLastRow();
 
-        sede_id: obtenerCampoAgentes(agente, 'sede_id'),
-        sede: ubicacion.sede,
-        nombre: obtenerCampoAgentes(agente, 'nombre'),
-        departamento: ubicacion.departamento,
-        provincia: ubicacion.provincia,
-        distrito_id: obtenerCampoAgentes(agente, 'distrito_id'),
-        distrito: ubicacion.distrito,
+    if (ultimaFilaDestino < 2) {
+      throw new Error(
+        'La hoja data agentes sunarp no contiene registros de destino.'
+      );
+    }
 
-        direccion: obtenerCampoAgentes(agente, 'direccion'),
-        referencia: obtenerCampoAgentes(agente, 'referencia'),
-        url_destination: obtenerCampoAgentes(agente, 'url_destination'),
+    const filasDestino = hojaDestino
+      .getRange(
+        2,
+        1,
+        ultimaFilaDestino - 1,
+        cabecerasDestino.length
+      )
+      .getDisplayValues();
 
-        target: configuracion.target,
+    const idsDestino = new Set();
+    const sedeValues = filasDestino.map(fila => [
+      fila[indiceSedeDestino]
+    ]);
+    const distritoValues = filasDestino.map(fila => [
+      fila[indiceDistritoDestino]
+    ]);
 
-        active: convertirActivoAgentes(
-          obtenerCampoAgentes(agente, 'active'),
-          'la fila ' + agente._fila +
-          ' (ID ' + obtenerCampoAgentes(agente, 'id') + ')'
-        )
-      };
+    const idsEncontrados = new Set();
+    let registrosActualizados = 0;
+
+    filasDestino.forEach((fila, indiceFila) => {
+
+      const idDestino = String(fila[indiceIdDestino] ?? '').trim();
+
+      if (!idDestino) return;
+
+      const clave = normalizarClaveAgentes(idDestino);
+
+      if (idsDestino.has(clave)) {
+        throw new Error(
+          'El ID "' + idDestino +
+          '" está duplicado en data agentes sunarp.'
+        );
+      }
+
+      idsDestino.add(clave);
+
+      const claves = mapaLegacy.get(clave);
+
+      if (!claves) return;
+
+      sedeValues[indiceFila][0] = claves.sede_id;
+      distritoValues[indiceFila][0] = claves.distrito_id;
+
+      idsEncontrados.add(clave);
+      registrosActualizados++;
 
     });
 
-    const cabeceras = AGENTES_SUNARP_CONFIG.CABECERAS_DESTINO;
-
-    const filas = registros.map(registro =>
-      cabeceras.map(cabecera => registro[cabecera] ?? '')
-    );
-
-    const columnasNecesarias = cabeceras.length;
-
-    if (hojaDestino.getMaxColumns() < columnasNecesarias) {
-      hojaDestino.insertColumnsAfter(
-        hojaDestino.getMaxColumns(),
-        columnasNecesarias - hojaDestino.getMaxColumns()
+    if (!registrosActualizados) {
+      throw new Error(
+        'No se encontró ningún ID coincidente entre Agentes Sunarp ' +
+        'y data agentes sunarp. No se modificó el destino.'
       );
     }
 
-    if (hojaDestino.getMaxRows() < filas.length + 1) {
-      hojaDestino.insertRowsAfter(
-        hojaDestino.getMaxRows(),
-        filas.length + 1 - hojaDestino.getMaxRows()
-      );
-    }
-
-    const filasAnteriores = Math.max(hojaDestino.getLastRow() - 1, 0);
-    const filasALimpiar = Math.max(filasAnteriores, filas.length);
-    const columnasALimpiar = Math.max(
-      hojaDestino.getLastColumn(),
-      columnasNecesarias
-    );
+    // Escribir únicamente las dos columnas solicitadas.
+    hojaDestino
+      .getRange(
+        2,
+        indiceSedeDestino + 1,
+        sedeValues.length,
+        1
+      )
+      .setValues(sedeValues);
 
     hojaDestino
-      .getRange(1, 1, 1, columnasNecesarias)
-      .setValues([cabeceras]);
-
-    // Retirar encabezados residuales de estructuras anteriores, si existieran.
-    if (columnasALimpiar > columnasNecesarias) {
-      hojaDestino
-        .getRange(
-          1,
-          columnasNecesarias + 1,
-          1,
-          columnasALimpiar - columnasNecesarias
-        )
-        .clearContent();
-    }
-
-    if (filasALimpiar > 0) {
-      hojaDestino
-        .getRange(2, 1, filasALimpiar, columnasALimpiar)
-        .clearContent();
-    }
-
-    if (filas.length > 0) {
-      hojaDestino
-        .getRange(2, 1, filas.length, columnasNecesarias)
-        .setValues(filas);
-    }
+      .getRange(
+        2,
+        indiceDistritoDestino + 1,
+        distritoValues.length,
+        1
+      )
+      .setValues(distritoValues);
 
     SpreadsheetApp.flush();
 
-    // Sustituye los antiguos disparadores de sincronización por los de
-    // aplicación de configuración a nuevas filas del destino.
+    // Retirar los antiguos disparadores de sincronización y activar
+    // el procesamiento de config agentes para registros nuevos.
     instalarDisparadoresConfiguracionAgentesSunarp_();
 
+    const idsSinDestino = agentesLegacy
+      .filter(registro => !idsEncontrados.has(
+        normalizarClaveAgentes(
+          obtenerCampoAgentes(registro, 'id')
+        )
+      ))
+      .map(registro => obtenerCampoAgentes(registro, 'id'));
+
     Logger.log(
-      'Migración única completada. Registros migrados: ' + registros.length
+      'Migración de claves completada. ' +
+      'Registros actualizados: ' + registrosActualizados + '.'
     );
+
+    if (idsSinDestino.length) {
+      Logger.log(
+        'IDs existentes en Agentes Sunarp sin fila equivalente en ' +
+        'data agentes sunarp (no se insertaron): ' +
+        idsSinDestino.join(', ') + '.'
+      );
+    }
 
     return {
       success: true,
-      migrated: registros.length,
-      headers: cabeceras
+      updated: registrosActualizados,
+      legacyRecords: agentesLegacy.length,
+      unmatchedIds: idsSinDestino
     };
 
   } finally {
