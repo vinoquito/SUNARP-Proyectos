@@ -468,6 +468,7 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.match(agentsUiSource, /\.filter\(Boolean\)\.join\(' \/ '\)/);
   assert.doesNotMatch(agentsUiSource, /label: 'Ubigeo'|label: 'Código'|label: 'Referencia'/);
   assert.match(agentsUiSource, /SUNARPUI\.createStatusAction\(/);
+  assert.match(agentsUiSource, /result\.configurationApplied === false \? 'warning' : 'success'/);
   assert.ok(agentsUiSource.includes("className: 'access-status-cell'"));
   assert.ok(agentsUiSource.includes("label: 'Historial'"));
   assert.ok(agentsUiSource.includes('window.SUNARPAccessHistory.open('));
