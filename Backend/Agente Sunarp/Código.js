@@ -372,22 +372,6 @@ function validarAgentesLegacy(registros) {
 
 
 /**
- * MIGRACIÓN FINAL ÚNICA.
- *
- * Ejecutar una sola vez, mientras todavía exista la hoja "Agentes Sunarp".
- * Tras verificar la migración, esa hoja legacy podrá retirarse.
- *
- * Esta función:
- * - conserva sede_id y distrito_id;
- * - reconstruye sede, departamento, provincia y distrito;
- * - incorpora los valores de "config agentes";
- * - transforma active en booleano;
- * - reemplaza el contenido del destino con el conjunto migrado.
- *
- * Esta función NO instala sincronización de la hoja legacy y NO debe volver
- * a ejecutarse después de que el Gestor inserte directamente en el destino.
- */
-/**
  * MIGRACIÓN FINAL ÚNICA DE CLAVES.
  *
  * La hoja "data agentes sunarp" ya contiene los registros, nombres,
@@ -437,7 +421,7 @@ function migrarAgentesSunarpADataUnaVez() {
     }
 
     // Validar únicamente las claves que se van a transferir desde el origen.
-    const cabecerasLegacy = validarCabecerasAgentes(hojaLegacy, [
+    validarCabecerasAgentes(hojaLegacy, [
       'id',
       'sede_id',
       'distrito_id'
@@ -454,11 +438,6 @@ function migrarAgentesSunarpADataUnaVez() {
         'La hoja Agentes Sunarp no contiene registros para migrar.'
       );
     }
-
-    const indicesLegacy = {};
-    cabecerasLegacy.forEach((campo, index) => {
-      indicesLegacy[normalizarClaveAgentes(campo)] = index;
-    });
 
     const indiceSedeDestino = cabecerasDestino.findIndex(campo =>
       normalizarClaveAgentes(campo) === 'sede_id'
@@ -503,15 +482,8 @@ function migrarAgentesSunarpADataUnaVez() {
       .getDisplayValues();
 
     const idsDestino = new Set();
-    const sedeValues = filasDestino.map(fila => [
-      fila[indiceSedeDestino]
-    ]);
-    const distritoValues = filasDestino.map(fila => [
-      fila[indiceDistritoDestino]
-    ]);
-
     const idsEncontrados = new Set();
-    let registrosActualizados = 0;
+    const actualizaciones = [];
 
     filasDestino.forEach((fila, indiceFila) => {
 
@@ -534,39 +506,36 @@ function migrarAgentesSunarpADataUnaVez() {
 
       if (!claves) return;
 
-      sedeValues[indiceFila][0] = claves.sede_id;
-      distritoValues[indiceFila][0] = claves.distrito_id;
+      actualizaciones.push({
+        fila: indiceFila + 2,
+        sede_id: claves.sede_id,
+        distrito_id: claves.distrito_id
+      });
 
       idsEncontrados.add(clave);
-      registrosActualizados++;
 
     });
 
-    if (!registrosActualizados) {
+    if (!actualizaciones.length) {
       throw new Error(
         'No se encontró ningún ID coincidente entre Agentes Sunarp ' +
         'y data agentes sunarp. No se modificó el destino.'
       );
     }
 
-    // Escribir únicamente las dos columnas solicitadas.
-    hojaDestino
-      .getRange(
-        2,
-        indiceSedeDestino + 1,
-        sedeValues.length,
-        1
-      )
-      .setValues(sedeValues);
+    // Escribir exclusivamente las dos celdas correspondientes a cada ID
+    // coincidente. No se reescriben otras filas ni otras columnas.
+    actualizaciones.forEach(actualizacion => {
 
-    hojaDestino
-      .getRange(
-        2,
-        indiceDistritoDestino + 1,
-        distritoValues.length,
-        1
-      )
-      .setValues(distritoValues);
+      hojaDestino
+        .getRange(actualizacion.fila, indiceSedeDestino + 1)
+        .setValue(actualizacion.sede_id);
+
+      hojaDestino
+        .getRange(actualizacion.fila, indiceDistritoDestino + 1)
+        .setValue(actualizacion.distrito_id);
+
+    });
 
     SpreadsheetApp.flush();
 
@@ -584,7 +553,7 @@ function migrarAgentesSunarpADataUnaVez() {
 
     Logger.log(
       'Migración de claves completada. ' +
-      'Registros actualizados: ' + registrosActualizados + '.'
+      'Registros actualizados: ' + actualizaciones.length + '.'
     );
 
     if (idsSinDestino.length) {
@@ -597,7 +566,7 @@ function migrarAgentesSunarpADataUnaVez() {
 
     return {
       success: true,
-      updated: registrosActualizados,
+      updated: actualizaciones.length,
       legacyRecords: agentesLegacy.length,
       unmatchedIds: idsSinDestino
     };
