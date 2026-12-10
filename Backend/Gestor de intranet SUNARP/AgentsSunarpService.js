@@ -401,7 +401,7 @@ function _agentsInsertRecord_(record) {
       throw new Error(
         'No se pudo guardar el agente ' + record.id +
         ' en la pestaña "data agentes sunarp" del libro Agentes SUNARP. ' +
-        'La cuenta efectiva con la que se ejecuta el Gestor necesita permiso Editor ' +
+        'La cuenta que desplegó el Web App Gestor necesita permiso Editor ' +
         'sobre ese documento. Comprueba si el ID ' + record.id +
         ' quedó insertado antes de reintentar. Detalle: ' + detail
       );

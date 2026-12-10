@@ -416,6 +416,7 @@ test('el error de permisos de escritura identifica el agente y la cuenta efectiv
   }), error => {
     assert.match(error.message, /AGENTE_0003/);
     assert.match(error.message, /permiso Editor/);
+    assert.match(error.message, /cuenta que desplegó el Web App Gestor/);
     assert.match(error.message, /Comprueba si el ID/);
     return true;
   });
