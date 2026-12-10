@@ -444,8 +444,12 @@
         renderSedes();
         setPageActions();
         renderTable();
-        if (Number(data.diagnostics && data.diagnostics.invalidRows) > 0) {
-          notify('warning', 'Se omitieron filas con referencias incompletas o datos inválidos. Revisa distrito_id, sede_id y active.');
+        const invalidRows = Number(data.diagnostics && data.diagnostics.invalidRows) || 0;
+        if (invalidRows > 0) {
+          notify(
+            'warning',
+            'Se omitieron ' + invalidRows + ' filas de Agentes SUNARP. Revisa los detalles [AgentsSunarp] en el registro de ejecución.'
+          );
         }
         return data;
       })

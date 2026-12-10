@@ -86,6 +86,7 @@ function makeFixture(options = {}) {
         assert.ok(records.some(record => record.id === id), 'la fila debe existir antes de aplicar la configuración');
         receiverCalls.push(id);
         writes.push({ method: 'aplicarConfiguracionAgenteSunarp', id });
+        if (options.receiverError) throw new Error(options.receiverError);
         return undefined;
       }
     },
@@ -103,6 +104,7 @@ function makeFixture(options = {}) {
               'distrito_id', 'distrito', 'direccion', 'referencia',
               'url_destination', 'active'
             ]);
+            assert.equal(request.valueMode, 'display');
             result[request.key] = records.map(row => ({ ...row }));
           } else if (request.source.sourceKey === 'AGENTS_SUNARP' &&
                      request.source.sheetName === 'sede') {
@@ -140,6 +142,7 @@ function makeFixture(options = {}) {
       insertRecord(_source, record, config) {
         assert.equal(config.idField, 'id');
         assert.deepEqual(Array.from(config.uniqueFields), ['id']);
+        if (options.insertError) throw new Error(options.insertError);
         assert.equal(records.some(item => item.id === record.id), false);
         records.push({ ...record });
         writes.push({ method: 'insertRecord', record: { ...record } });
@@ -267,6 +270,39 @@ test('resuelve sede_id y distrito_id vacíos únicamente por coincidencia inequ�
   assert.equal(result.records[0].distrito_id, '010101');
 });
 
+test('ignora filas vacías cuyo único valor persistido es la casilla active', () => {
+  const fixture = makeFixture({
+    records: [
+      {
+        id: 'AGENTE_0001', sede_id: 'SEDE_1', sede: 'Zona Registral n.° I',
+        nombre: 'Agente válido', departamento: 'Piura', provincia: 'Ayabaca',
+        distrito_id: '010101', distrito: 'Paimas', active: true
+      },
+      {
+        id: '', sede_id: '', sede: '', nombre: '', departamento: '',
+        provincia: '', distrito_id: '', distrito: '', direccion: '',
+        referencia: '', url_destination: '', active: false
+      }
+    ]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 1);
+  assert.equal(result.diagnostics.invalidRows, 0);
+});
+
+test('sigue contabilizando una fila sin ID cuando contiene datos operativos', () => {
+  const fixture = makeFixture({
+    records: [{
+      id: '', sede_id: 'SEDE_1', sede: '', nombre: '', departamento: '',
+      provincia: '', distrito_id: '', distrito: '', direccion: '',
+      referencia: '', url_destination: '', active: false
+    }]
+  });
+  const result = fixture.sandbox.getAgentsSunarpData();
+  assert.equal(result.records.length, 0);
+  assert.equal(result.diagnostics.invalidRows, 1);
+});
+
 test('excluye todas las filas cuando un identificador de agente está duplicado', () => {
   const fixture = makeFixture({
     records: [
@@ -333,6 +369,58 @@ test('el alta genera ID y persiste exclusivamente los doce campos acordados', ()
     'insertRecord', 'aplicarConfiguracionAgenteSunarp'
   ]);
   assert.deepEqual(fixture.receiverCalls, ['AGENTE_0003']);
+});
+
+test('el alta conserva el formato AGENTE_0345 al continuar la secuencia', () => {
+  const fixture = makeFixture({
+    records: [{
+      id: 'AGENTE_0344', sede_id: 'SEDE_1', sede: 'Zona Registral n.° I',
+      nombre: 'Último agente', departamento: 'Piura', provincia: 'Ayabaca',
+      distrito_id: '010101', distrito: 'Paimas', active: true
+    }]
+  });
+  const result = fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create',
+    sede_id: 'SEDE_1',
+    nombre: 'Agente siguiente',
+    distrito_id: '010101'
+  });
+  assert.equal(result.id, 'AGENTE_0345');
+});
+
+test('si falla la configuración complementaria, el alta sigue siendo exitosa y advierte', () => {
+  const fixture = makeFixture({ receiverError: 'Permiso denegado en el proyecto receptor.' });
+  const result = fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create',
+    sede_id: 'SEDE_1',
+    nombre: 'Agente con configuración pendiente',
+    distrito_id: '010101'
+  });
+  assert.equal(result.success, true);
+  assert.equal(result.configurationApplied, false);
+  assert.match(result.message, /No vuelvas a registrarlo/);
+  assert.equal(fixture.records.some(item => item.id === result.id), true);
+  assert.equal(fixture.writes[0].method, 'insertRecord');
+  assert.deepEqual(fixture.receiverCalls, ['AGENTE_0003']);
+});
+
+test('el error de permisos de escritura identifica el agente y la cuenta efectiva', () => {
+  const fixture = makeFixture({
+    insertError: 'SUNARP Core: la operación falló después de iniciar una escritura. Detalle: No tienes permiso para acceder al documento solicitado.'
+  });
+  assert.throws(() => fixture.sandbox.saveAgentsSunarpRecord({
+    action: 'create',
+    sede_id: 'SEDE_1',
+    nombre: 'Agente sin permiso de escritura',
+    distrito_id: '010101'
+  }), error => {
+    assert.match(error.message, /AGENTE_0003/);
+    assert.match(error.message, /permiso Editor/);
+    assert.match(error.message, /Comprueba si el ID/);
+    return true;
+  });
+  assert.equal(fixture.records.some(item => item.id === 'AGENTE_0003'), false);
+  assert.deepEqual(fixture.receiverCalls, []);
 });
 
 test('el alta fuera de la sede autorizada se rechaza y se audita en backend', () => {
@@ -448,7 +536,7 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.match(agentsUiSource, /\.filter\(Boolean\)\.join\(' \/ '\)/);
   assert.doesNotMatch(agentsUiSource, /label: 'Ubigeo'|label: 'Código'|label: 'Referencia'/);
   assert.match(agentsUiSource, /SUNARPUI\.createStatusAction\(/);
-  assert.match(agentsUiSource, /notify\('success', result\.message \|\| 'Agente guardado correctamente\.'\)/);
+  assert.match(agentsUiSource, /result\.configurationApplied === false \? 'warning' : 'success'/);
   assert.ok(agentsUiSource.includes("className: 'access-status-cell'"));
   assert.ok(agentsUiSource.includes("label: 'Historial'"));
   assert.ok(agentsUiSource.includes('window.SUNARPAccessHistory.open('));

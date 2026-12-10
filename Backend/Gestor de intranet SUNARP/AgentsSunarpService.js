@@ -9,7 +9,6 @@ const AGENTS_SUNARP_CONFIG = Object.freeze({
   sourceKey: 'AGENTS_SUNARP',
   moduleCode: 'AGENTES_SUNARP',
   sheetName: 'data agentes sunarp',
-  cacheKey: 'agents-sunarp-records:v1',
   cacheTtlSeconds: 120,
   headers: Object.freeze([
     'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
@@ -75,23 +74,16 @@ function _agentsParseActive_(value, label) {
 }
 
 function _agentsLoadRawData_() {
-  const source = _agentsSource_();
-  const cached = SUNARPCore.getOrBuildCachedValue(
-    AGENTS_SUNARP_CONFIG.cacheKey,
-    [source],
-    function () {
-      return SUNARPCore.listRecordsFromSourcesCached([{
-        key: 'agents',
-        source,
-        requiredHeaders: AGENTS_SUNARP_CONFIG.headers
-      }], AGENTS_SUNARP_CONFIG.cacheTtlSeconds);
-    },
-    AGENTS_SUNARP_CONFIG.cacheTtlSeconds
-  );
-  if (!cached || !cached.value || !Array.isArray(cached.value.agents)) {
+  const result = SUNARPCore.listRecordsFromSourcesCached([{
+    key: 'agents',
+    source: _agentsSource_(),
+    requiredHeaders: AGENTS_SUNARP_CONFIG.headers,
+    valueMode: 'display'
+  }], AGENTS_SUNARP_CONFIG.cacheTtlSeconds);
+  if (!result || !Array.isArray(result.agents)) {
     throw new Error('SUNARP Core no devolvió los registros de Agentes SUNARP.');
   }
-  return cached.value.agents;
+  return result.agents;
 }
 
 function _agentsLoadReferenceCatalogs_() {
@@ -213,6 +205,13 @@ function _agentsGetAuthorizedSedes_(authorization, references) {
   );
 }
 
+function _agentsHasBusinessData_(record) {
+  return AGENTS_SUNARP_CONFIG.headers.some(field => {
+    if (field === 'id' || field === 'active') return false;
+    return _agentsText_(record && record[field]) !== '';
+  });
+}
+
 function _agentsGetAllNormalized_(authorization, references, rawRows) {
   const records = [];
   const raw = Array.isArray(rawRows) ? rawRows : [];
@@ -228,7 +227,15 @@ function _agentsGetAllNormalized_(authorization, references, rawRows) {
 
   raw.forEach(row => {
     const id = _agentsText_(row && row.id);
-    if (!id || duplicatedIds.has(id)) {
+    if (!id) {
+      // Las casillas de verificación pueden devolver FALSE en filas sin agente.
+      // Una fila sin ID y sin datos operativos no representa un registro.
+      if (!_agentsHasBusinessData_(row)) return;
+      invalidRows += 1;
+      console.warn('[AgentsSunarp] Se omitió una fila con datos operativos pero sin identificador.');
+      return;
+    }
+    if (duplicatedIds.has(id)) {
       invalidRows += 1;
       return;
     }
@@ -381,6 +388,50 @@ function _agentsAuditEvent_(action, record, before) {
   };
 }
 
+function _agentsInsertRecord_(record) {
+  try {
+    return SUNARPCore.insertRecord(
+      _agentsSource_(),
+      record,
+      { idField: 'id', uniqueFields: ['id'] }
+    );
+  } catch (error) {
+    const detail = _agentsText_(error && error.message || error);
+    if (/no tienes permiso para acceder al documento solicitado|you do not have permission to access the requested document/i.test(detail)) {
+      throw new Error(
+        'No se pudo guardar el agente ' + record.id +
+        ' en la pestaña "data agentes sunarp" del libro Agentes SUNARP. ' +
+        'La cuenta efectiva con la que se ejecuta el Gestor necesita permiso Editor ' +
+        'sobre ese documento. Comprueba si el ID ' + record.id +
+        ' quedó insertado antes de reintentar. Detalle: ' + detail
+      );
+    }
+    throw error;
+  }
+}
+
+function _agentsApplyConfigurationAfterInsert_(id) {
+  try {
+    if (typeof AGENTE_SUNARP_RECEIVER === 'undefined' ||
+        !AGENTE_SUNARP_RECEIVER ||
+        typeof AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp !== 'function') {
+      throw new Error('El proyecto receptor no expone aplicarConfiguracionAgenteSunarp(id).');
+    }
+    const result = AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(id);
+    if (result === false || (result && result.success === false)) {
+      throw new Error('El proyecto receptor informó que no pudo aplicar la configuración.');
+    }
+    return { applied: true, error: '' };
+  } catch (error) {
+    const message = _agentsText_(error && error.message || error);
+    console.error(
+      '[AgentsSunarp] El agente se guardó, pero falló la configuración complementaria:',
+      message
+    );
+    return { applied: false, error: message };
+  }
+}
+
 function saveAgentsSunarpRecord(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('No se recibieron los datos del agente SUNARP.');
@@ -407,16 +458,21 @@ function saveAgentsSunarpRecord(payload) {
     _agentsAuditEvent_(action === 'create' ? 'CREAR' : 'EDITAR', next, existing && existing.record),
     function () {
       if (action === 'create') {
-        SUNARPCore.insertRecord(_agentsSource_(), next, { idField: 'id', uniqueFields: ['id'] });
-        AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(next.id);
+        _agentsInsertRecord_(next);
+        const configuration = _agentsApplyConfigurationAfterInsert_(next.id);
         return {
           value: {
             success: true,
             id: next.id,
             record: next,
-            message: 'Agente SUNARP registrado correctamente.'
+            configurationApplied: configuration.applied,
+            message: configuration.applied
+              ? 'Agente SUNARP registrado y configuración aplicada correctamente.'
+              : 'Agente SUNARP registrado correctamente, pero no se pudo aplicar la configuración complementaria. No vuelvas a registrarlo; el ID ya fue guardado.'
           },
-          auditAfter: next
+          auditAfter: Object.assign({}, next, {
+            configurationApplied: configuration.applied
+          })
         };
       }
 
