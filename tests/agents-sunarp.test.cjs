@@ -323,14 +323,17 @@ test('excluye todas las filas cuando un identificador de agente está duplicado'
   assert.equal(result.diagnostics.invalidRows, 2);
 });
 
-test('un ámbito ESTRUCTURA_ORG o LOCAL no se amplía a toda una sede', () => {
-  const fixture = makeFixture({
-    scopes: [{ tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'ORG_1', incluir_descendientes: true }]
-  });
-  const result = fixture.sandbox.getAgentsSunarpData();
-  assert.equal(result.records.length, 0);
-  assert.equal(result.sedes.length, 0);
-  assert.match(result.scopeNotice, /TOTAL o SEDE/);
+test('los ámbitos ESTRUCTURA_ORG y LOCAL no se amplían a toda una sede', () => {
+  for (const scope of [
+    { tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'ORG_1', incluir_descendientes: true },
+    { tipo_ambito_id: 'LOCAL', referencia_id: 'LOCAL_1', incluir_descendientes: false }
+  ]) {
+    const result = makeFixture({ scopes: [scope] }).sandbox.getAgentsSunarpData();
+    assert.equal(result.records.length, 0);
+    assert.equal(result.sedes.length, 0);
+    assert.equal(result.scopeSummary && result.scopeSummary.fixedSedeId, '');
+    assert.match(result.scopeNotice, /TOTAL o SEDE/);
+  }
 });
 
 test('el ámbito TOTAL exclusivo permite todas las sedes', () => {
@@ -612,8 +615,10 @@ test('el formulario de Agentes presenta el identificador solo al editar y resuel
   assert.doesNotMatch(formSource, /add\('id',\s*'Identificador'/);
   assert.match(formSource, /if \(editing\) \{[\s\S]*Identificador:/);
   assert.match(agentsUiSource, /function getFixedSede\(\)[\s\S]*scopeSummary\.fixedSedeId/);
+  assert.match(agentsUiSource, /if \(scopeSummary\.total === true\) return null/);
   assert.match(formSource, /sede\.type = 'hidden'/);
   assert.match(formSource, /sede\.name = 'sede_id'/);
+  assert.match(formSource, /if \(fixedSede\) \{[\s\S]*sede\.type = 'hidden'[\s\S]*\} else \{[\s\S]*add\('sede_id', 'Sede'/);
   assert.doesNotMatch(agentsUiSource, /const fixedSingleSede\s*=/);
   assert.match(formSource, /\.\.\.\(editing \? \{ id: record\.id \} : \{\}\)/);
   assert.doesNotMatch(formSource, /id: editing \? record\.id : ''/);
