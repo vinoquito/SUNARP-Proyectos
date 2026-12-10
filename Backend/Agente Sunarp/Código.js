@@ -829,6 +829,23 @@ function procesarConfiguracionAgentesSunarpPendiente() {
 
       });
 
+      // Normalizar también active en las filas que inserta directamente el Gestor.
+      const indiceActivo = indices.active;
+      const valorActivo = fila[indiceActivo];
+
+      if (
+        !estaVacioAgentes(valorActivo) &&
+        typeof valorActivo !== 'boolean'
+      ) {
+        fila[indiceActivo] = convertirActivoAgentes(
+          valorActivo,
+          'la fila ' + (filas.indexOf(fila) + 2) +
+          ' (ID ' + id + ')'
+        );
+        columnasModificadas.add(indiceActivo);
+        modificada = true;
+      }
+
       if (modificada) registrosCompletados++;
 
     });
