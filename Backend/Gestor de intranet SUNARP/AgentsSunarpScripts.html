@@ -340,7 +340,10 @@
         else state.data.records.push(result.record);
         SUNARPUI.closeModal();
         renderTable();
-        notify('success', result.message || 'Agente guardado correctamente.');
+        notify(
+          result.configurationApplied === false ? 'warning' : 'success',
+          result.message || 'Agente guardado correctamente.'
+        );
       } catch (error) {
         notify('error', error.message || 'No se pudo guardar el agente.');
       } finally {
