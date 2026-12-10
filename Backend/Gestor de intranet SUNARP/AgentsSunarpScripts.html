@@ -56,6 +56,13 @@
     return function () {};
   }
 
+  function beginOperationLoading() {
+    if (window.SUNARPUI && typeof SUNARPUI.beginLoading === 'function') {
+      return SUNARPUI.beginLoading({ backdrop: 'translucent' });
+    }
+    return function () {};
+  }
+
   function selectedSedeId() {
     const filter = $('agentsSunarpSedeFilter');
     return filter ? filter.value : '';
@@ -86,18 +93,32 @@
     return SUNARPUI.createStatusAction({
       active: record.active === true,
       className: 'access-status-cell',
+      confirm: nextActive => ({
+        title: nextActive ? '¿Activar agente SUNARP?' : '¿Desactivar agente SUNARP?',
+        text: nextActive
+          ? 'El agente volverá a estar disponible.'
+          : 'El agente dejará de estar disponible.',
+        icon: 'warning',
+        confirmButtonText: nextActive ? 'Sí, activar agente' : 'Sí, desactivar agente',
+        cancelButtonText: 'Cancelar'
+      }),
       onChange: async nextActive => {
-        const result = await rpc('setAgentsSunarpStatus', record.id, nextActive);
-        record.active = result && typeof result.active === 'boolean'
-          ? result.active
-          : nextActive;
-        if (state.table && typeof state.table.setData === 'function') {
-          state.table.setData(filteredRecords());
-        } else {
-          renderTable();
+        const finish = beginOperationLoading();
+        try {
+          const result = await rpc('setAgentsSunarpStatus', record.id, nextActive);
+          record.active = result && typeof result.active === 'boolean'
+            ? result.active
+            : nextActive;
+          if (state.table && typeof state.table.setData === 'function') {
+            state.table.setData(filteredRecords());
+          } else {
+            renderTable();
+          }
+          notify('success', result && result.message || 'Estado actualizado correctamente.');
+          return Object.assign({}, result, { active: record.active });
+        } finally {
+          finish();
         }
-        notify('success', result && result.message || 'Estado actualizado correctamente.');
-        return Object.assign({}, result, { active: record.active });
       },
       onError: error => notify('error', error.message || 'No se pudo cambiar el estado.')
     });
@@ -126,7 +147,9 @@
             notify('error', 'No está disponible el componente de historial.');
             return;
           }
-          window.SUNARPAccessHistory.open('AGENTE_SUNARP', record.id, record.nombre);
+          return window.SUNARPAccessHistory.open('AGENTE_SUNARP', record.id, record.nombre, {
+            beginLoading: () => beginOperationLoading()
+          });
         }
       },
       {
@@ -179,17 +202,23 @@
       option.value = sede.id;
       select.appendChild(option);
     });
-    const fixedSingleSede = state.hasTotalScope !== true &&
-      (state.data.sedes || []).length === 1;
-    const soleSede = fixedSingleSede ? state.data.sedes[0] : null;
+    const fixedSede = getFixedSede();
     const selectionStillExists = Array.from(select.options).some(option =>
       option.value === previous
     );
-    select.value = fixedSingleSede
-      ? soleSede.id
+    select.value = fixedSede
+      ? fixedSede.id
       : selectionStillExists ? previous : '';
     select.disabled = (state.data.sedes || []).length === 0;
-    if (wrapper) wrapper.hidden = fixedSingleSede;
+    if (wrapper) wrapper.hidden = Boolean(fixedSede);
+  }
+
+  function getFixedSede() {
+    const scopeSummary = state.data && state.data.scopeSummary || {};
+    if (scopeSummary.total === true) return null;
+    const id = String(scopeSummary.fixedSedeId || '').trim();
+    if (!id) return null;
+    return (state.data.sedes || []).find(item => item.id === id) || null;
   }
 
   function makeField(labelText, value, config) {
@@ -243,18 +272,32 @@
       return field.input;
     };
 
-    add('id', 'Identificador', editing ? record.id : 'Se genera automáticamente al guardar', {
-      readOnly: true,
-      hint: 'El identificador del agente es inmutable.'
-    });
-    const sede = add('sede_id', 'Sede', editing ? record.sede_id : '', {
-      kind: 'select',
-      required: true,
-      options: [
-        { value: '', label: 'Selecciona una sede' },
-        ...(state.data.sedes || []).map(item => ({ value: item.id, label: item.name }))
-      ]
-    });
+    if (editing) {
+      const identifier = element('div', 'sunarp-form-field sunarp-form-field--full');
+      const identifierLabel = element('span', '', 'Identificador: ');
+      identifierLabel.appendChild(element('strong', '', record.id));
+      identifier.appendChild(identifierLabel);
+      form.appendChild(identifier);
+    }
+
+    const fixedSede = getFixedSede();
+    let sede;
+    if (fixedSede) {
+      sede = element('input');
+      sede.type = 'hidden';
+      sede.name = 'sede_id';
+      sede.value = fixedSede.id;
+      form.appendChild(sede);
+    } else {
+      sede = add('sede_id', 'Sede', editing ? record.sede_id : '', {
+        kind: 'select',
+        required: true,
+        options: [
+          { value: '', label: 'Selecciona una sede' },
+          ...(state.data.sedes || []).map(item => ({ value: item.id, label: item.name }))
+        ]
+      });
+    }
     add('nombre', 'Nombre del agente', editing ? record.nombre : '',
       { required: true, maxLength: 180 });
 
@@ -309,8 +352,20 @@
     add('direccion', 'Dirección', editing ? record.direccion : '', { maxLength: 300 });
     add('referencia', 'Referencia', editing ? record.referencia : '',
       { kind: 'textarea', rows: 2, maxLength: 300 });
-    add('url_destination', 'URL de ubicación', editing ? record.url_destination : '',
-      { type: 'url', maxLength: 2048, placeholder: 'https://maps.app.goo.gl/...' });
+    const locationField = makeField(
+      'URL de ubicación',
+      editing ? record.url_destination : '',
+      { type: 'url', maxLength: 2048, placeholder: 'https://maps.app.goo.gl/...' }
+    );
+    fields.url_destination = locationField.input;
+    const mapsHelp = element('small', 'access-field-hint');
+    const mapsLink = element('a', '', 'Encuentra la ubicación en Google Maps');
+    mapsLink.href = 'https://www.google.com/maps';
+    mapsLink.target = '_blank';
+    mapsLink.rel = 'noopener noreferrer';
+    mapsHelp.appendChild(mapsLink);
+    locationField.wrapper.appendChild(mapsHelp);
+    form.appendChild(locationField.wrapper);
 
     const footer = element('div', 'access-modal-actions');
     const cancel = element('button', 'sunarp-btn sunarp-btn--outline', 'Cancelar');
@@ -323,11 +378,11 @@
     save.addEventListener('click', async () => {
       if (!form.reportValidity() || save.disabled) return;
       save.disabled = true;
-      const finish = beginLoading('Guardando agente SUNARP...');
+      const finish = beginOperationLoading();
       try {
         const result = await rpc('saveAgentsSunarpRecord', {
           action: editing ? 'edit' : 'create',
-          id: editing ? record.id : '',
+          ...(editing ? { id: record.id } : {}),
           sede_id: sede.value,
           nombre: fields.nombre.value.trim(),
           distrito_id: district.value,
@@ -369,6 +424,7 @@
       cancelButtonText: 'Cancelar'
     });
     if (!confirmed) return;
+    const finish = beginOperationLoading();
     try {
       await rpc('deleteAgentsSunarpRecord', record.id);
       state.data.records = state.data.records.filter(item => item.id !== record.id);
@@ -380,6 +436,8 @@
       notify('success', 'Agente SUNARP eliminado correctamente.');
     } catch (error) {
       notify('error', error.message || 'No se pudo eliminar el agente.');
+    } finally {
+      finish();
     }
   }
 

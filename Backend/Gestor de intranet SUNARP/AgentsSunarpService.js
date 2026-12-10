@@ -271,10 +271,21 @@ function getAgentsSunarpData() {
   const hasExclusiveTotal = scopes.length === 1 &&
     totalScopes.length === 1 &&
     !_accessText_(totalScopes[0].referencia_id);
-  const hasSiteScope = scopes.some(scope =>
-    _accessUpper_(scope.tipo_ambito_id || scope.tipo_ambito) === 'SEDE' &&
-    _accessText_(scope.referencia_id)
+  const siteScopes = scopes.filter(scope =>
+    _accessUpper_(scope.tipo_ambito_id || scope.tipo_ambito) === 'SEDE'
   );
+  const siteScopeIds = Array.from(new Set(siteScopes.map(scope =>
+    _accessText_(scope.referencia_id)
+  ).filter(Boolean)));
+  const hasSiteScope = siteScopeIds.length > 0;
+  const sedes = _agentsGetAuthorizedSedes_(authorization, references);
+  const hasSingleEffectiveSede = totalScopes.length === 0 &&
+    siteScopes.length > 0 &&
+    siteScopes.every(scope => Boolean(_accessText_(scope.referencia_id))) &&
+    siteScopeIds.length === 1 &&
+    sedes.length === 1 &&
+    sedes[0].id === siteScopeIds[0];
+  const fixedSedeId = hasSingleEffectiveSede ? siteScopeIds[0] : '';
   const scopeNotice = hasExclusiveTotal || hasSiteScope
     ? ''
     : 'Agentes SUNARP solo puede comprobar ámbitos TOTAL o SEDE con el esquema actual. Tus ámbitos orgánicos/locales no se ampliarán a una sede completa; solicita un ámbito de sede en Administración de accesos.';
@@ -286,7 +297,7 @@ function getAgentsSunarpData() {
 
   return {
     records: result.records,
-    sedes: _agentsGetAuthorizedSedes_(authorization, references),
+    sedes,
     departments: references.departments,
     provinces: references.provinces,
     districts: references.districts,
@@ -297,7 +308,7 @@ function getAgentsSunarpData() {
       canChangeStatus: has('CAMBIAR_ESTADO')
     },
     scopeNotice,
-    scopeSummary: { total: hasExclusiveTotal },
+    scopeSummary: { total: hasExclusiveTotal, fixedSedeId },
     diagnostics: { invalidRows: result.invalidRows }
   };
 }

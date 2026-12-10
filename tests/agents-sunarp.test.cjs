@@ -567,13 +567,98 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.ok(uiStylesSource.includes('.sunarp-select {'));
 });
 
-test('Agentes distingue el ámbito TOTAL de una sede fija en el bootstrap', () => {
+test('Agentes resuelve una sede fija solo desde referencias SEDE efectivas', () => {
   const total = makeFixture({
     scopes: [{ tipo_ambito_id: 'TOTAL', referencia_id: '' }]
   }).sandbox.getAgentsSunarpData();
   const site = makeFixture().sandbox.getAgentsSunarpData();
+  const repeatedSite = makeFixture({
+    scopes: [
+      { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1' },
+      { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1' }
+    ]
+  }).sandbox.getAgentsSunarpData();
+  const multipleSites = makeFixture({
+    scopes: [
+      { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1' },
+      { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_2' }
+    ]
+  }).sandbox.getAgentsSunarpData();
+  const structureOnly = makeFixture({
+    scopes: [{ tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'ORG_1' }]
+  }).sandbox.getAgentsSunarpData();
+  const explicitSiteAndOrg = makeFixture({
+    scopes: [
+      { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1' },
+      { tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'ORG_1' }
+    ]
+  }).sandbox.getAgentsSunarpData();
+
   assert.equal(total.scopeSummary && total.scopeSummary.total, true);
+  assert.equal(total.scopeSummary && total.scopeSummary.fixedSedeId, '');
   assert.equal(site.scopeSummary && site.scopeSummary.total, false);
+  assert.equal(site.scopeSummary && site.scopeSummary.fixedSedeId, 'SEDE_1');
+  assert.equal(repeatedSite.scopeSummary && repeatedSite.scopeSummary.fixedSedeId, 'SEDE_1');
+  assert.equal(multipleSites.scopeSummary && multipleSites.scopeSummary.fixedSedeId, '');
+  assert.equal(structureOnly.scopeSummary && structureOnly.scopeSummary.fixedSedeId, '');
+  assert.equal(explicitSiteAndOrg.scopeSummary && explicitSiteAndOrg.scopeSummary.fixedSedeId, 'SEDE_1');
+});
+
+test('el formulario de Agentes presenta el identificador solo al editar y resuelve sede fija', () => {
+  const formSource = agentsUiSource.slice(
+    agentsUiSource.indexOf('function openForm'),
+    agentsUiSource.indexOf('async function deleteRecord')
+  );
+  assert.doesNotMatch(formSource, /add\('id',\s*'Identificador'/);
+  assert.match(formSource, /if \(editing\) \{[\s\S]*Identificador:/);
+  assert.match(agentsUiSource, /function getFixedSede\(\)[\s\S]*scopeSummary\.fixedSedeId/);
+  assert.match(formSource, /sede\.type = 'hidden'/);
+  assert.match(formSource, /sede\.name = 'sede_id'/);
+  assert.doesNotMatch(agentsUiSource, /const fixedSingleSede\s*=/);
+  assert.match(formSource, /\.\.\.\(editing \? \{ id: record\.id \} : \{\}\)/);
+  assert.doesNotMatch(formSource, /id: editing \? record\.id : ''/);
+});
+
+test('Agentes agrega el enlace de Google Maps sin alterar url_destination', () => {
+  const formSource = agentsUiSource.slice(
+    agentsUiSource.indexOf('function openForm'),
+    agentsUiSource.indexOf('async function deleteRecord')
+  );
+  assert.match(formSource, /Encuentra la ubicación en Google Maps/);
+  assert.match(formSource, /mapsLink\.href = 'https:\/\/www\.google\.com\/maps'/);
+  assert.match(formSource, /mapsLink\.target = '_blank'/);
+  assert.match(formSource, /mapsLink\.rel = 'noopener noreferrer'/);
+  assert.match(formSource, /locationField\.wrapper\.appendChild\(mapsHelp\)/);
+  assert.match(formSource, /url_destination: fields\.url_destination\.value\.trim\(\)/);
+});
+
+test('las operaciones CRUD e historial usan el loader global translúcido', () => {
+  const statusSource = agentsUiSource.slice(
+    agentsUiSource.indexOf('function statusCell'),
+    agentsUiSource.indexOf('function renderTable')
+  );
+  const formSource = agentsUiSource.slice(
+    agentsUiSource.indexOf('function openForm'),
+    agentsUiSource.indexOf('async function deleteRecord')
+  );
+  const deleteSource = agentsUiSource.slice(
+    agentsUiSource.indexOf('async function deleteRecord'),
+    agentsUiSource.indexOf('function isCurrentPage')
+  );
+  assert.match(agentsUiSource, /SUNARPUI\.beginLoading\(\{ backdrop: 'translucent' \}\)/);
+  assert.match(agentsUiSource, /function beginOperationLoading\(\)/);
+  assert.match(statusSource, /confirm: nextActive =>[\s\S]*beginOperationLoading\(\)[\s\S]*finally \{[\s\S]*finish\(\)/);
+  assert.match(formSource, /const finish = beginOperationLoading\(\)/);
+  assert.match(formSource, /finally \{[\s\S]*finish\(\)/);
+  assert.match(formSource, /save\.disabled = true/);
+  assert.match(deleteSource, /const finish = beginOperationLoading\(\)/);
+  assert.match(deleteSource, /finally \{[\s\S]*finish\(\)/);
+  assert.match(agentsUiSource, /beginLoading: \(\) => beginOperationLoading\(\)/);
+  assert.match(accessUiSource, /function openEntityHistory\(entityType, recordId, displayName, options\)/);
+  assert.match(accessUiSource, /settings\.beginLoading\(\)/);
+  assert.match(accessUiSource, /if \(typeof finishLoading === 'function'\) finishLoading\(\)/);
+  assert.match(accessUiSource, /return loadNextPage\(\)/);
+  assert.match(agentsUiSource, /beginSectionLoading/);
 });
 
 test('Agentes SUNARP conserva el cierre del script incluido por la vista', () => {

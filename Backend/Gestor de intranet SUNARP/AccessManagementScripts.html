@@ -2596,7 +2596,8 @@ function createAccessStatusCell(row, method, id, entityLabel) {
  * Utiliza la hoja Auditoria y permite consultar
  * los eventos paginados del registro seleccionado.
  */
-function openEntityHistory(entityType, recordId, displayName) {
+function openEntityHistory(entityType, recordId, displayName, options) {
+  const settings = options && typeof options === 'object' ? options : {};
   const content = document.createElement('div');
 
   content.className = 'access-history';
@@ -2772,7 +2773,11 @@ function openEntityHistory(entityType, recordId, displayName) {
     message.hidden = false;
     message.textContent = 'Consultando historial...';
 
+    let finishLoading = null;
     try {
+      if (typeof settings.beginLoading === 'function') {
+        finishLoading = settings.beginLoading();
+      }
       const result = await rpc(
         'getAccessEntityHistory',
         {
@@ -2810,11 +2815,12 @@ function openEntityHistory(entityType, recordId, displayName) {
     } finally {
       loading = false;
       loadMore.disabled = false;
+      if (typeof finishLoading === 'function') finishLoading();
     }
   }
 
 
-  loadNextPage();
+  return loadNextPage();
 }
 
 
