@@ -804,7 +804,7 @@ function procesarConfiguracionAgentesSunarpPendiente() {
     const columnasModificadas = new Set();
     let registrosCompletados = 0;
 
-    filas.forEach(fila => {
+    filas.forEach((fila, indiceFila) => {
 
       const id = fila[indices.id];
 
@@ -839,7 +839,7 @@ function procesarConfiguracionAgentesSunarpPendiente() {
       ) {
         fila[indiceActivo] = convertirActivoAgentes(
           valorActivo,
-          'la fila ' + (filas.indexOf(fila) + 2) +
+          'la fila ' + (indiceFila + 2) +
           ' (ID ' + id + ')'
         );
         columnasModificadas.add(indiceActivo);
