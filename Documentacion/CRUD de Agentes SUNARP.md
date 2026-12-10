@@ -16,9 +16,9 @@ La pestaña operativa de lectura y escritura es `data agentes sunarp`, declarada
 
 ### Configuración posterior al alta
 
-Después de que `SUNARPCore.insertRecord()` confirma la inserción en `data agentes sunarp`, el Gestor invoca `AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(id)`. El símbolo de biblioteca `AGENTE_SUNARP_RECEIVER` apunta al proyecto Apps Script `Backend/Agente Sunarp` (script ID declarado en su `.clasp.json`) mediante `appsscript.json` del Gestor. La función receptora debe estar guardada y expuesta como función pública de ese proyecto.
+Después de que `SUNARPCore.insertRecord()` inserta el agente en `data agentes sunarp`, el Gestor invoca directamente `AGENTE_SUNARP_RECEIVER.aplicarConfiguracionAgenteSunarp(id)`, pasando el identificador recién generado. El símbolo de biblioteca `AGENTE_SUNARP_RECEIVER` apunta al proyecto Apps Script `Backend/Agente Sunarp` mediante la dependencia declarada en `appsscript.json`.
 
-La llamada se ejecuta solo en altas; no se repite al editar. Si el registro queda insertado y la función receptora falla, el CRUD devuelve el alta como persistida con `configurationApplied: false` y una advertencia explícita. No se debe repetir el alta para reintentar la configuración, porque el identificador ya existe.
+La función receptora agrega únicamente la configuración técnica indicada por su contrato: `template=card-default`, `section=main`, `group` vacío, `subgroup` vacío, `block=locations`, `mode=collection`, `type=card` y `target=_blank`. El CRUD de Agentes SUNARP no manipula esos datos técnicos. La invocación se ejecuta solo después de un alta; la lectura, edición, cambio de estado y eliminación de los agentes continúan realizándose mediante las funciones propias de este CRUD.
 
 ### Alcance de la jerarquía organizacional
 
