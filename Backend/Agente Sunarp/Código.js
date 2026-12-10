@@ -680,6 +680,18 @@ function migrarAgentesSunarpADataUnaVez() {
       .getRange(1, 1, 1, columnasNecesarias)
       .setValues([cabeceras]);
 
+    // Retirar encabezados residuales de estructuras anteriores, si existieran.
+    if (columnasALimpiar > columnasNecesarias) {
+      hojaDestino
+        .getRange(
+          1,
+          columnasNecesarias + 1,
+          1,
+          columnasALimpiar - columnasNecesarias
+        )
+        .clearContent();
+    }
+
     if (filasALimpiar > 0) {
       hojaDestino
         .getRange(2, 1, filasALimpiar, columnasALimpiar)
