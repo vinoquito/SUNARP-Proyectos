@@ -2,7 +2,7 @@
 
 ## Responsabilidad
 
-Este proyecto aplica los valores de **config agentes** a un registro de **data agentes sunarp**. No administra formularios, vistas ni el CRUD del Gestor de contenidos.
+Este proyecto aplica los valores de **config agentes** a un registro de **data agentes sunarp**. Abre explícitamente el archivo de datos mediante el ID configurado, por lo que no depende de una hoja activa en el proyecto que lo invoca. No administra formularios, vistas ni el CRUD del Gestor de contenidos.
 
 ## Funcionamiento
 
@@ -14,7 +14,7 @@ El proyecto que registra un agente debe:
 
 La función procesa únicamente el ID recibido. No recorre todos los registros, no sobrescribe valores ya informados y no modifica los demás campos del agente.
 
-La llamada debe efectuarse desde el proyecto emisor mediante el mecanismo de integración que se configure entre ambos proyectos (por ejemplo, una biblioteca de Apps Script). La inserción y el completado quedan dentro del mismo flujo de guardado del emisor; no existe una revisión cada minuto.
+La llamada debe efectuarse desde el proyecto emisor mediante la integración entre ambos proyectos. La función abre el archivo de datos por su ID explícito y no depende de getActiveSpreadsheet() del proyecto que la invoca. La inserción y el completado quedan dentro del mismo flujo de guardado del emisor; no existe una revisión cada minuto.
 
 ## Hojas utilizadas
 
