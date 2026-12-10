@@ -14,6 +14,7 @@
  */
 
 const AGENTES_SUNARP = Object.freeze({
+  ID_HOJA_CALCULO: '1bMMjklKWjHAM8GfWPFLYmOxz-B20lbsyzeOuOabRh-0',
   HOJA_DESTINO: 'data agentes sunarp',
   HOJA_CONFIGURACION: 'config agentes',
 
@@ -114,7 +115,7 @@ function obtenerIndicesDestinoAgentes_(hoja) {
 
 
 function obtenerConfiguracionAgentes_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = SpreadsheetApp.openById(AGENTES_SUNARP.ID_HOJA_CALCULO);
   const hoja = ss.getSheetByName(AGENTES_SUNARP.HOJA_CONFIGURACION);
 
   if (!hoja) {
@@ -182,7 +183,7 @@ function aplicarConfiguracionAgenteSunarp(id) {
     throw new Error('Debes indicar el ID del agente.');
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = SpreadsheetApp.openById(AGENTES_SUNARP.ID_HOJA_CALCULO);
   const hoja = ss.getSheetByName(AGENTES_SUNARP.HOJA_DESTINO);
 
   if (!hoja) {
