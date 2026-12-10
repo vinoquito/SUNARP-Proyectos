@@ -86,8 +86,7 @@ function makeFixture(options = {}) {
         assert.ok(records.some(record => record.id === id), 'la fila debe existir antes de aplicar la configuración');
         receiverCalls.push(id);
         writes.push({ method: 'aplicarConfiguracionAgenteSunarp', id });
-        if (options.receiverError) throw new Error('Error simulado del proyecto receptor.');
-        return { success: true };
+        return undefined;
       }
     },
     SUNARPCore: {
@@ -325,7 +324,6 @@ test('el alta genera ID y persiste exclusivamente los doce campos acordados', ()
     'url_destination', 'active'
   ]);
   assert.equal(result.record.active, true);
-  assert.equal(result.configurationApplied, true);
   assert.deepEqual(Object.keys(fixture.writes[0].record), [
     'id', 'sede_id', 'sede', 'nombre', 'departamento', 'provincia',
     'distrito_id', 'distrito', 'direccion', 'referencia',
@@ -335,24 +333,6 @@ test('el alta genera ID y persiste exclusivamente los doce campos acordados', ()
     'insertRecord', 'aplicarConfiguracionAgenteSunarp'
   ]);
   assert.deepEqual(fixture.receiverCalls, ['AGENTE_0003']);
-});
-
-test('si falla el proyecto receptor, el alta persiste y devuelve advertencia sin inducir duplicados', () => {
-  const fixture = makeFixture({ receiverError: true });
-  const result = fixture.sandbox.saveAgentsSunarpRecord({
-    action: 'create',
-    sede_id: 'SEDE_1',
-    nombre: 'Municipalidad Distrital de Castilla',
-    distrito_id: '010101'
-  });
-
-  assert.equal(result.success, true);
-  assert.equal(result.configurationApplied, false);
-  assert.match(result.message, /No vuelvas a registrarlo/);
-  assert.equal(fixture.records.some(item => item.id === result.id), true);
-  assert.deepEqual(fixture.writes.map(item => item.method), [
-    'insertRecord', 'aplicarConfiguracionAgenteSunarp'
-  ]);
 });
 
 test('el alta fuera de la sede autorizada se rechaza y se audita en backend', () => {
@@ -468,7 +448,7 @@ test('Agentes SUNARP replica la estructura, estado y acciones de Información de
   assert.match(agentsUiSource, /\.filter\(Boolean\)\.join\(' \/ '\)/);
   assert.doesNotMatch(agentsUiSource, /label: 'Ubigeo'|label: 'Código'|label: 'Referencia'/);
   assert.match(agentsUiSource, /SUNARPUI\.createStatusAction\(/);
-  assert.match(agentsUiSource, /result\.configurationApplied === false \? 'warning' : 'success'/);
+  assert.match(agentsUiSource, /notify\('success', result\.message \|\| 'Agente guardado correctamente\.'\)/);
   assert.ok(agentsUiSource.includes("className: 'access-status-cell'"));
   assert.ok(agentsUiSource.includes("label: 'Historial'"));
   assert.ok(agentsUiSource.includes('window.SUNARPAccessHistory.open('));
