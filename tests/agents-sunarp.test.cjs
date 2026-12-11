@@ -613,7 +613,7 @@ test('el formulario de Agentes presenta el identificador solo al editar y resuel
     agentsUiSource.indexOf('async function deleteRecord')
   );
   assert.doesNotMatch(formSource, /add\('id',\s*'Identificador'/);
-  assert.match(formSource, /if \(editing\) \{[\s\S]*Identificador:/);
+  assert.match(formSource, /if \(editing\) \{[\s\S]*agentFieldLabel\('id'\)/);
   assert.match(agentsUiSource, /function getFixedSede\(\)[\s\S]*scopeSummary\.fixedSedeId/);
   assert.match(agentsUiSource, /if \(scopeSummary\.total === true\) return null/);
   assert.match(formSource, /sede\.type = 'hidden'/);
