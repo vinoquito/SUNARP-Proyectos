@@ -371,6 +371,12 @@
       mode: config.mode || 'client',
       loadData: config.loadData,
       initialState: config.initialState,
+      externalFilters: config.externalFilters || [],
+      onClearFilters: config.onClearFilters,
+      exportData: config.exportData,
+      exportFileName: config.exportFileName,
+      detailTitle: config.detailTitle,
+      detailFields: config.detailFields,
       search: config.search !== false,
 
       searchPlaceholder:
@@ -1716,6 +1722,34 @@ function createAccessStatusCell(row, method, id, entityLabel) {
         }] : [])
       ],
       initialState: state.userListParams,
+      externalFilters: [
+        { element: siteSelect, resetValue: '' },
+        { element: roleSelect, resetValue: '' }
+      ],
+      onClearFilters: () => loadFilteredUsers(),
+      exportFileName: 'usuarios',
+      exportData: async params => {
+        const allSitesSelected = appliedSedeId === '__ALL__' || appliedRoleId === '__ALL__';
+        const request = {
+          sede_id: appliedSedeId === '__ALL__' ? '' : appliedSedeId,
+          rol_id: appliedRoleId === '__ALL__' ? '' : appliedRoleId,
+          all_sedes: allSitesSelected,
+          search: String(params && params.search || ''),
+          page: 1,
+          pageSize: 100
+        };
+        if (!request.sede_id && !request.rol_id && !request.all_sedes) return [];
+        const firstPage = await rpc('getAccessUsers', request);
+        const totalPages = Math.max(1, Number(firstPage && firstPage.totalPages) || 1);
+        const rows = Array.isArray(firstPage && firstPage.items)
+          ? firstPage.items.slice()
+          : [];
+        for (let page = 2; page <= totalPages; page++) {
+          const result = await rpc('getAccessUsers', Object.assign({}, request, { page }));
+          if (Array.isArray(result && result.items)) rows.push(...result.items);
+        }
+        return rows;
+      },
       searchPlaceholder: 'Buscar por nombre o correo institucional...',
       emptyMessage: appliedSedeId || appliedRoleId
         ? 'No existen usuarios para los filtros seleccionados.'
@@ -2238,6 +2272,11 @@ function createAccessStatusCell(row, method, id, entityLabel) {
           onClick: row => openEntityHistory('PERMISO', row.permiso_id, row.codigo)
         }] : [])
       ],
+      externalFilters: [
+        { element: moduleSelect, resetValue: '__ALL__' }
+      ],
+      onClearFilters: () => renderPermissionTable(),
+      exportFileName: 'permisos',
       searchPlaceholder: 'Buscar permiso...',
       emptyMessage: selectedModule === '__ALL__'
         ? 'No hay permisos registrados.'
@@ -2994,7 +3033,7 @@ window.SUNARPAccessHistory = Object.freeze({
 
       rowActions: [
         {
-          label: 'Ver detalle',
+          label: 'Ver',
           icon: 'visibility',
           variant: 'outline',
           onClick: row => openAuditDetail(row)

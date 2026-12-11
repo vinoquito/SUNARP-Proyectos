@@ -48,26 +48,28 @@ function getAppShellConfig() {
     const requiredCode = String(item.permissionCode || '')
       .trim()
       .toUpperCase();
-
     const route = String(item.route || '')
       .trim()
       .toLowerCase();
 
+    // Solo Inicio es una ruta pública sin permiso. Los nodos sin ruta son
+    // contenedores y se validan por sus descendientes visibles.
+    if (!requiredCode) {
+      return !route || ['inicio', 'home', 'dashboard'].includes(route);
+    }
+
+    if (!_isRegisteredNavigationModule_(auth, item)) return false;
+
     if (route === 'seguridad') {
       return _accessIsGlobalAdministrator_(auth);
     }
-
-    if (!requiredCode) return true;
 
     if (!route && requiredCode === 'MANTENIMIENTOS_VER') {
       return hasPermission_(auth, requiredCode) ||
         _accessIsGlobalAdministrator_(auth);
     }
 
-    if (
-      requiredCode === 'ACCESOS_ADMINISTRAR' ||
-      route === 'accesos'
-    ) {
+    if (requiredCode === 'ACCESOS_ADMINISTRAR' || route === 'accesos') {
       return (
         _accessIsGlobalAdministrator_(auth) ||
         hasPermission_(auth, 'AUDITORIA_VER')
@@ -77,13 +79,31 @@ function getAppShellConfig() {
     return hasPermission_(auth, requiredCode);
   });
 
-  const allowedIds = new Set(
-    allowedItems.map(item => String(item.id).toUpperCase())
+  // Añade contenedores solo cuando contienen una ruta autorizada.
+  const visibleIds = new Set(
+    allowedItems
+      .filter(item => String(item.route || '').trim())
+      .map(item => String(item.id || '').toUpperCase())
   );
+  let hasNewVisibleParent = true;
+  while (hasNewVisibleParent) {
+    hasNewVisibleParent = false;
+    allowedItems.forEach(item => {
+      const id = String(item.id || '').toUpperCase();
+      if (!item.route && !visibleIds.has(id) &&
+          allowedItems.some(child =>
+            String(child.parentId || '').toUpperCase() === id &&
+            visibleIds.has(String(child.id || '').toUpperCase())
+          )) {
+        visibleIds.add(id);
+        hasNewVisibleParent = true;
+      }
+    });
+  }
 
   const visibleItems = allowedItems.filter(item =>
-    !item.parentId ||
-    allowedIds.has(String(item.parentId).toUpperCase())
+    visibleIds.has(String(item.id || '').toUpperCase()) &&
+    (!item.parentId || visibleIds.has(String(item.parentId).toUpperCase()))
   );
   const user = {
     name: String(auth && auth.name || '').trim(),
@@ -98,6 +118,39 @@ function getAppShellConfig() {
     user,
     navigation
   };
+}
+
+/**
+ * Exige que cada ruta de módulo esté vinculada con un permiso activo y con
+ * un módulo registrado/activo en el snapshot ya resuelto por SUNARP Core.
+ */
+function _isRegisteredNavigationModule_(auth, item) {
+  const route = String(item && item.route || '').trim().toLowerCase();
+  const permissionCode = String(item && item.permissionCode || '').trim().toUpperCase();
+  const modules = auth && Array.isArray(auth.modules) ? auth.modules : [];
+  let module = null;
+
+  if (route === 'accesos' || route === 'seguridad') {
+    module = modules.find(candidate =>
+      String(candidate && candidate.codigo || '').trim().toUpperCase() === 'ACCESOS'
+    ) || null;
+  } else {
+    if (!permissionCode) return false;
+    const permissions = auth && Array.isArray(auth.permissionsCatalog)
+      ? auth.permissionsCatalog
+      : [];
+    const matches = permissions.filter(permission =>
+      String(permission && permission.codigo || '').trim().toUpperCase() === permissionCode &&
+      _accessIsActive_(permission && permission.active)
+    );
+    if (matches.length !== 1) return false;
+    module = modules.find(candidate =>
+      String(candidate && candidate.modulo_id || '').trim() ===
+      String(matches[0].modulo_id || '').trim()
+    ) || null;
+  }
+
+  return Boolean(module && _accessIsActive_(module.active));
 }
 
 /**

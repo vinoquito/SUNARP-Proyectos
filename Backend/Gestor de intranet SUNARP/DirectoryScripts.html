@@ -1307,7 +1307,33 @@ const DirectoryPage = (() => {
           title: 'Eliminar servidor',
           onClick: record => deleteDirectoryEntry(record)
         }
-      ]
+      ],
+      externalFilters: () => {
+        const current = getElements();
+        return [
+          current.sedeFilter,
+          current.localFilter,
+          current.cargoFilter,
+          ...(current.hierarchyFilters
+            ? Array.from(current.hierarchyFilters.querySelectorAll('select'))
+            : [])
+        ].filter(control => control && !control.disabled).map(element => ({
+          element,
+          resetValue: ''
+        }));
+      },
+      onClearFilters: () => {
+        const current = getElements();
+        state.hierarchyPath = [];
+        const selectedSedeId = key(current.sedeFilter && current.sedeFilter.value);
+        if (!selectedSedeId) {
+          return loadSelectedSede('');
+        }
+        populateLocalFilter();
+        populateCargoFilter();
+        renderHierarchyFilters();
+        renderTable();
+      }
     };
 
     const tableUpdateStartedAt = performance.now();

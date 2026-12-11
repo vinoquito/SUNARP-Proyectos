@@ -17,13 +17,30 @@ const uiSource = read(uiRoot, 'UIScripts.html')
 const stylesSource = read(uiRoot, 'UIStyles.html');
 
 function resolveShellConfig(auth, navigation, permissionCodes = []) {
+  const moduleMap = new Map();
+  const catalogPermissions = [];
+  (auth.moduleAccess || []).forEach(access => {
+    const module = access && access.module || {};
+    const moduleId = String(module.modulo_id || module.codigo || '').trim();
+    if (moduleId) {
+      moduleMap.set(moduleId, Object.assign({ modulo_id: moduleId, active: true }, module));
+    }
+    (access.permissionCodes || []).forEach(code => {
+      catalogPermissions.push({ codigo: code, modulo_id: moduleId, active: true });
+    });
+  });
+  const authContext = Object.assign({}, auth, {
+    modules: auth.modules || Array.from(moduleMap.values()),
+    permissionsCatalog: auth.permissionsCatalog || catalogPermissions
+  });
   const sandbox = vm.createContext({
     INTRANET_CONFIG: { APP_NAME: 'Pruebas del shell' },
-    getAuthContext_: () => auth,
+    getAuthContext_: () => authContext,
     getNavigationItems_: () => navigation,
     _mergeMaintenanceNavigationItems_: items => items,
     _mergeAgentsSunarpNavigationItems_: items => items,
     _mergeNormativeDocumentsNavigationItems_: items => items,
+    _accessIsActive_: value => value === true || String(value || '').trim().toUpperCase() === 'TRUE',
     hasPermission_: (_auth, code) => permissionCodes.includes(code),
     _accessIsGlobalAdministrator_: auth => (auth && auth.moduleAccess || []).some(access =>
       String(access && access.module && access.module.codigo || '').toUpperCase() === 'ACCESOS' &&
@@ -297,4 +314,41 @@ test('los estilos colapsan el sidebar solo en escritorio y ocultan el control du
   assert.match(stylesSource, /@media \(max-width: 767\.98px\)[\s\S]*?\.sunarp-sidebar-toggle-button\s*\{\s*display:\s*none !important;/);
   assert.match(uiSource, /window\.localStorage\.setItem\(\s*SIDEBAR_PREFERENCE_KEY/);
   assert.match(uiSource, /sidebar\.inert = collapsedOnDesktop/);
+});
+
+
+test('el menú excluye módulos no registrados, rutas sin permiso y contenedores vacíos', () => {
+  const auth = {
+    name: 'Persona de prueba',
+    moduleAccess: [{
+      module: { codigo: 'MOD_INFO', modulo_id: 'MOD_INFO' },
+      role: { nombre: 'Consulta' },
+      permissionCodes: ['INFO_VER', 'MISSING_VER']
+    }],
+    modules: [
+      { modulo_id: 'MOD_INFO', codigo: 'MOD_INFO', active: true }
+    ],
+    permissionsCatalog: [
+      { codigo: 'INFO_VER', modulo_id: 'MOD_INFO', active: true },
+      { codigo: 'MISSING_VER', modulo_id: 'MOD_NOT_REGISTERED', active: true },
+      { codigo: 'INACTIVE_VER', modulo_id: 'MOD_INACTIVE', active: true }
+    ]
+  };
+  const navigation = [
+    { id: 'CONTENT', route: '', label: 'Gestión de contenidos', permissionCode: '' },
+    { id: 'CONTENT_CHILD', parentId: 'CONTENT', route: 'contenido', label: 'Contenido', permissionCode: 'INFO_VER' },
+    { id: 'MISSING', parentId: 'CONTENT', route: 'missing', label: 'Módulo sin registrar', permissionCode: 'MISSING_VER' },
+    { id: 'NO_PERMISSION', parentId: 'CONTENT', route: 'sin-permiso', label: 'Sin permiso', permissionCode: '' },
+    { id: 'EMPTY', parentId: 'CONTENT', route: '', label: 'Contenedor vacío', permissionCode: '' },
+    { id: 'HOME', route: 'inicio', label: 'Inicio', permissionCode: '' },
+    { id: 'INACTIVE', route: 'inactivo', label: 'Módulo inactivo', permissionCode: 'INACTIVE_VER' }
+  ];
+
+  const result = resolveShellConfig(auth, navigation, ['INFO_VER', 'MISSING_VER', 'INACTIVE_VER']);
+  const ids = result.navigation.map(item => item.id).sort();
+  assert.deepEqual(ids, ['CONTENT', 'CONTENT_CHILD', 'HOME']);
+  assert.equal(result.navigation.some(item => item.id === 'MISSING'), false);
+  assert.equal(result.navigation.some(item => item.id === 'NO_PERMISSION'), false);
+  assert.equal(result.navigation.some(item => item.id === 'EMPTY'), false);
+  assert.equal(result.navigation.some(item => item.id === 'INACTIVE'), false);
 });

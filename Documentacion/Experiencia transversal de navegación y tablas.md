@@ -16,7 +16,7 @@ El DataTable compartido incorpora «Limpiar filtros» después del buscador. Res
 El resumen, el tamaño de página y la paginación se presentan antes de la tabla. La selección de formato de descarga se ubica a la derecha.
 
 ## Exportación
-El DataTable ofrece Excel y PDF. En modo cliente, exporta todos los registros que cumplen la búsqueda y los filtros, aunque estén en páginas distintas. En modo servidor, utiliza `options.exportData({ search, filters, page, pageSize })` cuando el módulo proporciona una consulta de exportación; si no la proporciona, exporta la página que ya fue consultada, sin solicitar ni asumir registros adicionales.
+El DataTable ofrece Excel y PDF. En modo cliente, exporta todos los registros que cumplen la búsqueda y los filtros, aunque estén en páginas distintas. En modo servidor, utiliza `options.exportData({ search, filters, page, pageSize })` cuando el módulo proporciona una consulta de exportación; si no la proporciona, exporta la página que ya fue consultada, sin solicitar ni asumir registros adicionales. El listado de Usuarios de Administración de accesos recorre las páginas del servicio autorizado (hasta 100 registros por página) y exporta el conjunto completo filtrado.
 
 Los datos exportados usan las columnas de la tabla, en el mismo orden, excluyendo las que declaren `exportable: false`. `exportValue` o `exportFormat` permiten presentar un valor específico; en su defecto se aplica `format` o el valor funcional de la columna. SUNARP UI carga SheetJS para archivos XLSX y jsPDF con AutoTable para PDF.
 

@@ -353,7 +353,29 @@
       search: true,
       searchPlaceholder: 'Buscar por denominación, tipo, código, sede o unidad orgánica...',
       pageSize: 10,
-      pageSizeOptions: [10, 25, 50]
+      pageSizeOptions: [10, 25, 50],
+      externalFilters: () => {
+        const filterContainer = $('normativeDocumentsFilters');
+        const controls = filterContainer
+          ? Array.from(filterContainer.querySelectorAll('select'))
+          : [];
+        return controls.map(element => ({
+          element,
+          resetValue: element.id === 'normativeDocumentsSedeFilter' && element.disabled
+            ? String(element.value || '')
+            : ''
+        }));
+      },
+      onClearFilters: () => {
+        const siteSelect = $('normativeDocumentsSedeFilter');
+        state.siteId = siteSelect && siteSelect.disabled
+          ? String(siteSelect.value || '')
+          : '';
+        state.typeId = '';
+        state.hierarchyPath = [];
+        renderFilters();
+        renderTable();
+      }
     };
     if (!state.table) state.table = SUNARPUI.createDataTable(options);
     else state.table.setData(options.data);
