@@ -98,15 +98,17 @@ test('la ficha de detalle excluye identificadores técnicos y sus arreglos', () 
 
 
 test('Anterior/Siguiente permanecen debajo de la tabla y el tamaño de página arriba', () => {
-  const tableBody = dataTable.indexOf('data-dt-body');
-  const tableEnd = dataTable.indexOf('</table>', tableBody);
-  const previous = dataTable.indexOf('data-dt-prev', tableEnd);
-  const next = dataTable.indexOf('data-dt-next', previous);
-  const pageSize = dataTable.indexOf('data-dt-page-size');
-  assert.ok(tableBody >= 0 && tableEnd > tableBody);
-  assert.ok(previous > tableEnd && next > previous);
-  assert.ok(pageSize >= 0 && pageSize < tableBody);
-  assert.doesNotMatch(dataTable, /root\\.insertBefore\\(footer,\\s*tableWrap\\)/);
+  const tableMarkup = dataTable.indexOf('<div class="sunarp-datatable-wrap">');
+  const mainFooterMarkup = dataTable.indexOf('<div class="sunarp-datatable-footer">');
+  const paginationFooterMarkup = dataTable.indexOf('<div class="sunarp-datatable-pagination-footer">');
+  const previousButton = dataTable.indexOf('data-dt-prev', paginationFooterMarkup);
+  const nextButton = dataTable.indexOf('data-dt-next', previousButton);
+  assert.ok(tableMarkup >= 0 && mainFooterMarkup > tableMarkup);
+  assert.ok(paginationFooterMarkup > mainFooterMarkup);
+  assert.ok(previousButton > paginationFooterMarkup && nextButton > previousButton);
+  assert.ok(dataTable.includes('root.insertBefore(footer, tableWrap);'));
+  assert.ok(dataTable.includes("const footerPageSize = root.querySelector('.sunarp-datatable-page-size');"));
+  assert.doesNotMatch(dataTable, /footerPagination/);
 });
 
 test('Ver, Excel y PDF comparten los campos que se muestran al editar Agentes SUNARP', () => {
