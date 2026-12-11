@@ -36,6 +36,10 @@ const normativeScripts = fs.readFileSync(
   path.join(root, 'Backend/Gestor de intranet SUNARP/NormativeDocumentsScripts.html'),
   'utf8'
 );
+const agentsScripts = fs.readFileSync(
+  path.join(root, 'Backend/Gestor de intranet SUNARP/AgentsSunarpScripts.html'),
+  'utf8'
+);
 
 test('DataTable centraliza Ver, Limpiar filtros y exportación', () => {
   assert.match(dataTable, /label: 'Ver'/);
@@ -71,6 +75,7 @@ test('las páginas integran filtros externos y exportación paginada de usuarios
   assert.match(accessScripts, /exportData: async params/);
   assert.match(directoryScripts, /externalFilters: \\(\\) =>/);
   assert.match(normativeScripts, /externalFilters: \\(\\) =>/);
+  assert.match(agentsScripts, /externalFilters: \\(\\) =>/);
 });
 
 test('el menú requiere módulos registrados y activos en el contexto de Core', () => {

@@ -48,7 +48,8 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
   const hasCustomViewAction = suppliedRowActions.some(action => {
     const label = typeof action.label === 'string' ? action.label.trim().toLowerCase() : '';
     const icon = typeof action.icon === 'string' ? action.icon.toLowerCase() : '';
-    return label === 'ver' || ['visibility', 'preview'].includes(icon);
+    return label === 'ver' || /^ver\\s/.test(label) ||
+      ['visibility', 'preview', 'eye', 'eye-open'].includes(icon);
   });
 
   const defaultViewAction = {
@@ -1147,7 +1148,10 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
       if (control) control.value = '';
     });
 
-    (Array.isArray(options.externalFilters) ? options.externalFilters : [])
+    const externalFilterSource = typeof options.externalFilters === 'function'
+      ? options.externalFilters()
+      : options.externalFilters;
+    (Array.isArray(externalFilterSource) ? externalFilterSource : [])
       .forEach(configuration => {
         const control = configuration && configuration.element
           ? configuration.element
@@ -1178,7 +1182,7 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
      7. EVENTOS DEL BUSCADOR
      ========================================================== */
 
-  const searchInput = root.querySelector('[data-dt-search]');
+
 
   if (searchInput) {
 

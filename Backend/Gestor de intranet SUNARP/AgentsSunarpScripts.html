@@ -193,7 +193,17 @@
       search: true,
       searchPlaceholder: 'Buscar por agente, sede, departamento, provincia o distrito...',
       pageSize: 10,
-      pageSizeOptions: [10, 25, 50]
+      pageSizeOptions: [10, 25, 50],
+      externalFilters: () => {
+        const sedeFilter = $('agentsSunarpSedeFilter');
+        if (!sedeFilter) return [];
+        const fixedSede = getFixedSede();
+        return [{
+          element: sedeFilter,
+          resetValue: fixedSede ? String(fixedSede.id) : ''
+        }];
+      },
+      onClearFilters: () => renderTable()
     };
     if (!state.table) state.table = SUNARPUI.createDataTable(options);
     else state.table.setData(options.data);
