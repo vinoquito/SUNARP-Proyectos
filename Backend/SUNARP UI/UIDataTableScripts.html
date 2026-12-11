@@ -250,26 +250,29 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         aria-live="polite">
       </p>
 
+      <label class="sunarp-datatable-page-size">
+        <span>Mostrar</span>
+
+        <select
+          class="sunarp-select"
+          data-dt-page-size
+          aria-label="Registros por página">
+
+          ${pageSizeOptions.map(size => `
+            <option
+              value="${size}"
+              ${size === state.pageSize ? 'selected' : ''}>
+              ${size}
+            </option>
+          `).join('')}
+
+        </select>
+      </label>
+
+    </div>
+
+    <div class="sunarp-datatable-pagination-footer">
       <div class="sunarp-datatable-pagination">
-
-        <label class="sunarp-datatable-page-size">
-          <span>Mostrar</span>
-
-          <select
-            class="sunarp-select"
-            data-dt-page-size
-            aria-label="Registros por página">
-
-            ${pageSizeOptions.map(size => `
-              <option
-                value="${size}"
-                ${size === state.pageSize ? 'selected' : ''}>
-                ${size}
-              </option>
-            `).join('')}
-
-          </select>
-        </label>
 
         <span
           data-dt-page-info
@@ -291,23 +294,22 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         </button>
 
       </div>
-
     </div>
   `;
 
   container.replaceChildren(root);
 
-  // Coloca el resumen y la paginación antes de la tabla, agrupados a la izquierda.
+  // Coloca el resumen y el tamaño de página antes de la tabla.
   const footer = root.querySelector('.sunarp-datatable-footer');
   const tableWrap = root.querySelector('.sunarp-datatable-wrap');
   if (footer && tableWrap) root.insertBefore(footer, tableWrap);
 
   const footerSummary = root.querySelector('[data-dt-summary]');
-  const footerPagination = root.querySelector('.sunarp-datatable-pagination');
+  const footerPageSize = root.querySelector('.sunarp-datatable-page-size');
   const footerLeft = document.createElement('div');
   footerLeft.className = 'sunarp-datatable-footer-left';
   if (footerSummary) footerLeft.appendChild(footerSummary);
-  if (footerPagination) footerLeft.appendChild(footerPagination);
+  if (footerPageSize) footerLeft.appendChild(footerPageSize);
 
   const exportLabel = document.createElement('label');
   exportLabel.className = 'sunarp-datatable-export';
@@ -549,6 +551,30 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
       .replace(/^./, character => character.toUpperCase());
   }
 
+  function resolveRecordFields() {
+    const configured = typeof options.recordFields === 'function'
+      ? options.recordFields()
+      : options.recordFields;
+
+    if (!Array.isArray(configured)) return null;
+
+    return configured
+      .map(field => typeof field === 'string' ? { key: field } : field)
+      .filter(field =>
+        field &&
+        field.key !== undefined &&
+        field.key !== null &&
+        field.visible !== false
+      );
+  }
+
+  function getRecordFieldValue(field, row) {
+    return typeof field.value === 'function'
+      ? field.value(row)
+      : getValue(row, field.key);
+  }
+
+
   function openRecordDetails(row) {
     if (!row || typeof row !== 'object') {
       notify('warning', 'El registro no contiene información para mostrar.');
@@ -559,14 +585,15 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
     const definitionList = document.createElement('dl');
     definitionList.className = 'sunarp-record-details-list';
     const seen = new Set();
+    const recordFields = resolveRecordFields();
     const explicitFields = Array.isArray(options.detailFields)
       ? options.detailFields
       : null;
 
-    function appendField(key, label, rawValue, column) {
-      if (!key || isTechnicalDetailField(key) || seen.has(String(key))) return;
+    function appendField(key, label, rawValue, column, allowTechnicalField = false) {
+      if (!key || (!allowTechnicalField && isTechnicalDetailField(key)) || seen.has(String(key))) return;
       if (column && column.detailVisible === false) return;
-      if (explicitFields && !explicitFields.some(field =>
+      if (!allowTechnicalField && explicitFields && !explicitFields.some(field =>
         String(field && typeof field === 'object' ? field.key : field) === String(key)
       )) return;
       const value = column && typeof column.detailFormat === 'function'
@@ -583,28 +610,41 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
       seen.add(String(key));
     }
 
-    columns.forEach(column => {
-      const key = String(column.key);
-      const rawValue = getValue(row, key);
-      if (rawValue === undefined) return;
-      appendField(key, column.detailLabel || column.label || detailLabel(key, column), rawValue, column);
-    });
+    if (recordFields) {
+      recordFields.forEach(field => {
+        const key = String(field.key);
+        appendField(
+          key,
+          field.label || detailLabel(key, field),
+          getRecordFieldValue(field, row),
+          field,
+          true
+        );
+      });
+    } else {
+      columns.forEach(column => {
+        const key = String(column.key);
+        const rawValue = getValue(row, key);
+        if (rawValue === undefined) return;
+        appendField(key, column.detailLabel || column.label || detailLabel(key, column), rawValue, column);
+      });
 
-    Object.keys(row).forEach(key => {
-      if (seen.has(key) || isTechnicalDetailField(key)) return;
-      const explicit = explicitFields && explicitFields.find(field =>
-        String(field && typeof field === 'object' ? field.key : field) === key
-      );
-      if (explicit && typeof explicit === 'object' && explicit.visible === false) return;
-      appendField(
-        key,
-        explicit && typeof explicit === 'object' && explicit.label
-          ? explicit.label
-          : detailLabel(key, null),
-        row[key],
-        null
-      );
-    });
+      Object.keys(row).forEach(key => {
+        if (seen.has(key) || isTechnicalDetailField(key)) return;
+        const explicit = explicitFields && explicitFields.find(field =>
+          String(field && typeof field === 'object' ? field.key : field) === key
+        );
+        if (explicit && typeof explicit === 'object' && explicit.visible === false) return;
+        appendField(
+          key,
+          explicit && typeof explicit === 'object' && explicit.label
+            ? explicit.label
+            : detailLabel(key, null),
+          row[key],
+          null
+        );
+      });
+    }
 
     if (!definitionList.children.length) {
       const empty = document.createElement('p');
@@ -1029,16 +1069,20 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
 
 
   function getExportValue(column, row) {
+    const rawValue = getRecordFieldValue(column, row);
     if (typeof column.exportValue === 'function') {
-      return column.exportValue(getValue(row, column.key), row);
+      return column.exportValue(rawValue, row);
     }
     if (typeof column.exportFormat === 'function') {
-      return column.exportFormat(getValue(row, column.key), row);
+      return column.exportFormat(rawValue, row);
     }
     if (typeof column.format === 'function') {
-      return column.format(getValue(row, column.key), row);
+      return column.format(rawValue, row);
     }
-    return formatDetailValue(getValue(row, column.key), column.key);
+    if (typeof column.detailFormat === 'function') {
+      return column.detailFormat(rawValue, row);
+    }
+    return formatDetailValue(rawValue, column.key);
   }
 
   async function exportTable(format) {
@@ -1073,7 +1117,11 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         exportRows = data;
       }
 
-      const exportColumns = columns.filter(column => column.exportable !== false);
+      const configuredRecordFields = resolveRecordFields();
+      const exportColumns = configuredRecordFields || columns.filter(column => column.exportable !== false);
+      if (!exportColumns.length) {
+        throw new Error('No hay campos configurados para exportar.');
+      }
       const headers = exportColumns.map(column => String(column.exportLabel || column.label || column.key));
       const rows = exportRows.map(row => exportColumns.map(column => {
         const value = getExportValue(column, row);
