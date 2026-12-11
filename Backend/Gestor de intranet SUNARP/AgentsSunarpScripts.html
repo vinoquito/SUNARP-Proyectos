@@ -15,29 +15,29 @@
   };
 
   const AGENT_RECORD_FIELD_DEFINITIONS = [
-    { key: 'id', label: 'Identificador', displayOnly: true },
-    { key: 'sede', formKey: 'sede_id', label: 'Sede', hideWhenSedeFixed: true },
-    { key: 'nombre', formKey: 'nombre', label: 'Nombre del agente' },
-    { key: 'departamento', formKey: 'department', label: 'Departamento' },
-    { key: 'provincia', formKey: 'province', label: 'Provincia' },
-    { key: 'distrito', formKey: 'distrito_id', label: 'Distrito' },
-    { key: 'direccion', formKey: 'direccion', label: 'Dirección' },
-    { key: 'referencia', formKey: 'referencia', label: 'Referencia' },
-    { key: 'url_destination', formKey: 'url_destination', label: 'URL de ubicación' }
+    { key: 'id', fieldLabel: 'Identificador', displayOnly: true },
+    { key: 'sede', formKey: 'sede_id', fieldLabel: 'Sede', hideWhenSedeFixed: true },
+    { key: 'nombre', formKey: 'nombre', fieldLabel: 'Nombre del agente' },
+    { key: 'departamento', formKey: 'department', fieldLabel: 'Departamento' },
+    { key: 'provincia', formKey: 'province', fieldLabel: 'Provincia' },
+    { key: 'distrito', formKey: 'distrito_id', fieldLabel: 'Distrito' },
+    { key: 'direccion', formKey: 'direccion', fieldLabel: 'Dirección' },
+    { key: 'referencia', formKey: 'referencia', fieldLabel: 'Referencia' },
+    { key: 'url_destination', formKey: 'url_destination', fieldLabel: 'URL de ubicación' }
   ];
 
   function getAgentRecordFields() {
     const fixedSede = Boolean(getFixedSede());
     return AGENT_RECORD_FIELD_DEFINITIONS
       .filter(field => !field.hideWhenSedeFixed || !fixedSede)
-      .map(field => ({ key: field.key, label: field.label }));
+      .map(field => ({ key: field.key, label: field.fieldLabel }));
   }
 
   function agentFieldLabel(key) {
     const field = AGENT_RECORD_FIELD_DEFINITIONS.find(item =>
       item.key === key || item.formKey === key
     );
-    return field ? field.label : String(key || '');
+    return field ? field.fieldLabel : String(key || '');
   }
 
   const $ = id => document.getElementById(id);
