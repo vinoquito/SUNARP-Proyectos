@@ -112,13 +112,13 @@ test('Anterior/Siguiente permanecen debajo de la tabla y el tamaño de página a
 });
 
 test('Ver, Excel y PDF comparten los campos que se muestran al editar Agentes SUNARP', () => {
-  assert.match(dataTable, /function resolveRecordFields\\(\\)/);
-  assert.match(dataTable, /const recordFields = resolveRecordFields\\(\\)/);
-  assert.match(dataTable, /const configuredRecordFields = resolveRecordFields\\(\\)/);
-  assert.match(dataTable, /getRecordFieldValue\\(column, row\\)/);
+  assert.match(dataTable, /function resolveRecordFields\(\)/);
+  assert.match(dataTable, /const recordFields = resolveRecordFields\(\)/);
+  assert.match(dataTable, /const configuredRecordFields = resolveRecordFields\(\)/);
+  assert.match(dataTable, /getRecordFieldValue\(column, row\)/);
   assert.match(agentsScripts, /recordFields: getAgentRecordFields/);
-  assert.match(agentsScripts, /agentFieldLabel\\('id'\\)/);
-  assert.match(agentsScripts, /agentFieldLabel\\('url_destination'\\)/);
+  assert.match(agentsScripts, /agentFieldLabel\('id'\)/);
+  assert.match(agentsScripts, /agentFieldLabel\('url_destination'\)/);
 
   const schemaStart = agentsScripts.indexOf('const AGENT_RECORD_FIELD_DEFINITIONS = [');
   const schemaEnd = agentsScripts.indexOf('];', schemaStart);
@@ -130,5 +130,5 @@ test('Ver, Excel y PDF comparten los campos que se muestran al editar Agentes SU
     "key: 'referencia'", "key: 'url_destination'"
   ].forEach(field => assert.ok(schema.includes(field), 'Falta ' + field));
   assert.doesNotMatch(schema, /active/);
-  assert.match(agentsScripts, /agentFieldLabel\\(key\\)/);
+  assert.match(agentsScripts, /agentFieldLabel\(key\)/);
 });
