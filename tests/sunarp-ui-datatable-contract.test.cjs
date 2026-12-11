@@ -69,23 +69,23 @@ test('el encabezado no tiene monograma y SUNARP UI carga los exportadores', () =
 
 
 test('las páginas integran filtros externos y exportación paginada de usuarios', () => {
-  assert.match(accessScripts, /externalFilters: config\\.externalFilters/);
-  assert.match(accessScripts, /onClearFilters: config\\.onClearFilters/);
-  assert.match(accessScripts, /externalFilters: \\[/);
-  assert.match(accessScripts, /exportData: async params/);
-  assert.match(directoryScripts, /externalFilters: \\(\\) =>/);
-  assert.match(normativeScripts, /externalFilters: \\(\\) =>/);
-  assert.match(agentsScripts, /externalFilters: \\(\\) =>/);
+  assert.ok(accessScripts.includes('externalFilters: config.externalFilters || []'));
+  assert.ok(accessScripts.includes('onClearFilters: config.onClearFilters'));
+  assert.ok(accessScripts.includes('externalFilters: ['));
+  assert.ok(accessScripts.includes('exportData: async params => {'));
+  assert.ok(directoryScripts.includes('externalFilters: () => {'));
+  assert.ok(normativeScripts.includes('externalFilters: () => {'));
+  assert.ok(agentsScripts.includes('externalFilters: () => {'));
 });
 
 test('el menú requiere módulos registrados y activos en el contexto de Core', () => {
-  assert.match(appShell, /function _isRegisteredNavigationModule_\\(auth, item\\)/);
-  assert.match(appShell, /auth\\.permissionsCatalog/);
-  assert.match(appShell, /auth\\.modules/);
-  assert.match(appShell, /hasNewVisibleParent/);
+  assert.ok(appShell.includes('function _isRegisteredNavigationModule_(auth, item)'));
+  assert.ok(appShell.includes('auth.permissionsCatalog'));
+  assert.ok(appShell.includes('auth.modules'));
+  assert.ok(appShell.includes('hasNewVisibleParent'));
 });
 
 test('DataTable resuelve selectores externos dinámicos cuando se limpian filtros en cascada', () => {
-  assert.match(dataTable, /typeof options\\.externalFilters === 'function'/);
-  assert.match(dataTable, /externalFilterSource/);
+  assert.ok(dataTable.includes("typeof options.externalFilters === 'function'"));
+  assert.ok(dataTable.includes('externalFilterSource'));
 });

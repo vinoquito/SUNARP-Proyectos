@@ -277,8 +277,22 @@ test('el shell conserva el control de permiso MANTENIMIENTOS_VER para padre e hi
     { id: 'DIRECTORIO_TELEFONICO', parentId: 'MANTENIMIENTOS', label: 'Directorio telefónico', route: 'directorio-telefonico', order: 30, permissionCode: '' }
   ];
 
-  sandbox.getAuthContext_ = () => ({ authenticated: true });
+  sandbox.getAuthContext_ = () => ({
+    authenticated: true,
+    modules: [{
+      modulo_id: 'MOD_MANTENIMIENTOS',
+      codigo: 'MANTENIMIENTOS',
+      active: true
+    }],
+    permissionsCatalog: [{
+      codigo: 'MANTENIMIENTOS_VER',
+      modulo_id: 'MOD_MANTENIMIENTOS',
+      active: true
+    }]
+  });
   sandbox.getNavigationItems_ = () => sourceItems.map(item => ({ ...item }));
+  sandbox._accessIsActive_ = value =>
+    value === true || String(value || '').trim().toUpperCase() === 'TRUE';
   sandbox._accessIsGlobalAdministrator_ = () => false;
   sandbox.hasPermission_ = (_auth, code) => code === 'MANTENIMIENTOS_VER';
 
