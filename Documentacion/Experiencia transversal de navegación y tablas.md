@@ -6,7 +6,7 @@
 El encabezado compartido muestra únicamente «Gestor de contenidos Sunarp». El nombre proviene de `INTRANET_CONFIG.APP_NAME`; el componente de encabezado no agrega un monograma.
 
 ## Acciones de tablas
-Todas las tablas que utilizan `SUNARPUI.createDataTable` reciben la acción de consulta «Ver» cuando el módulo no proporciona ya su propia acción de detalle. La vista es de solo lectura y muestra campos de negocio como texto, excluyendo identificadores técnicos, metadatos internos y valores de auditoría no destinados a la ficha funcional. Cada columna puede personalizar su etiqueta, presentación o exclusión mediante `detailLabel`, `detailFormat` y `detailVisible`; un módulo puede definir `detailFields` para restringir y ordenar la ficha.
+Todas las tablas que utilizan `SUNARPUI.createDataTable` reciben la acción de consulta «Ver» cuando el módulo no proporciona ya su propia acción de detalle. La vista es de solo lectura y muestra campos de negocio como texto, excluyendo identificadores técnicos simples, compuestos o en arreglos (por ejemplo, `id`, `persona_id`, `sede_ids`), metadatos internos y valores de auditoría no destinados a la ficha funcional. Cada columna puede personalizar su etiqueta, presentación o exclusión mediante `detailLabel`, `detailFormat` y `detailVisible`; un módulo puede definir `detailFields` para restringir y ordenar la ficha.
 
 El rol efectivo se obtiene de la ruta activa del shell, cuyo `roleName` fue resuelto desde `auth.moduleAccess`. En las tablas de una ruta cuyo rol efectivo sea Editor se ocultan las acciones de fila Historial y Eliminar. Esta regla de presentación no sustituye la autorización de backend: cada servicio debe seguir validando permisos, ámbito y auditoría.
 

@@ -89,3 +89,9 @@ test('DataTable resuelve selectores externos dinámicos cuando se limpian filtro
   assert.ok(dataTable.includes("typeof options.externalFilters === 'function'"));
   assert.ok(dataTable.includes('externalFilterSource'));
 });
+
+test('la ficha de detalle excluye identificadores técnicos y sus arreglos', () => {
+  assert.ok(dataTable.includes('id_.*'));
+  assert.ok(dataTable.includes('.*_ids'));
+  assert.ok(dataTable.includes('sede_ids') === false);
+});

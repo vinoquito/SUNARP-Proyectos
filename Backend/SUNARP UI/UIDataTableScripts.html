@@ -501,7 +501,7 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
   function isTechnicalDetailField(key) {
     const name = String(key || '');
     return /^_/.test(name) ||
-      /^(id|.*_id|.*Id|uuid|.*_uuid|.*token|password|secret|.*hash|metadata|raw|row_number|sheet_row|created_at|updated_at|deleted_at|created_by|updated_by|datos_antes|datos_despues)$/i.test(name);
+      /^(id|id_.*|.*_id|.*_ids|.*Id|uuid|.*_uuid|.*token|password|secret|.*hash|metadata|raw|row_number|sheet_row|created_at|updated_at|deleted_at|created_by|updated_by|createdAt|updatedAt|deletedAt|createdBy|updatedBy|datos_antes|datos_despues)$/i.test(name);
   }
 
   function formatDetailValue(value, key) {
