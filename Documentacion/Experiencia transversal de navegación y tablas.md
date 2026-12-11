@@ -1,0 +1,26 @@
+# Experiencia transversal de navegación y tablas
+
+**Ámbito:** Gestor de intranet SUNARP, SUNARP UI y resolución de autorización de SUNARP Core.
+
+## Identidad visual
+El encabezado compartido muestra únicamente «Gestor de contenidos Sunarp». El nombre proviene de `INTRANET_CONFIG.APP_NAME`; el componente de encabezado no agrega un monograma.
+
+## Acciones de tablas
+Todas las tablas que utilizan `SUNARPUI.createDataTable` reciben la acción de consulta «Ver» cuando el módulo no proporciona ya su propia acción de detalle. La vista es de solo lectura y muestra campos de negocio como texto, excluyendo identificadores técnicos, metadatos internos y valores de auditoría no destinados a la ficha funcional. Cada columna puede personalizar su etiqueta, presentación o exclusión mediante `detailLabel`, `detailFormat` y `detailVisible`; un módulo puede definir `detailFields` para restringir y ordenar la ficha.
+
+El rol efectivo se obtiene de la ruta activa del shell, cuyo `roleName` fue resuelto desde `auth.moduleAccess`. En las tablas de una ruta cuyo rol efectivo sea Editor se ocultan las acciones de fila Historial y Eliminar. Esta regla de presentación no sustituye la autorización de backend: cada servicio debe seguir validando permisos, ámbito y auditoría.
+
+## Búsqueda, filtros y paginación
+El DataTable compartido incorpora «Limpiar filtros» después del buscador. Restablece la búsqueda, los filtros internos y los filtros externos declarados en `externalFilters`; `onReset` y `onClearFilters` permiten sincronizar el estado de filtros que pertenecen al módulo.
+
+El resumen, el tamaño de página y la paginación se presentan antes de la tabla. La selección de formato de descarga se ubica a la derecha.
+
+## Exportación
+El DataTable ofrece Excel y PDF. En modo cliente, exporta todos los registros que cumplen la búsqueda y los filtros, aunque estén en páginas distintas. En modo servidor, utiliza `options.exportData({ search, filters, page, pageSize })` cuando el módulo proporciona una consulta de exportación; si no la proporciona, exporta la página que ya fue consultada, sin solicitar ni asumir registros adicionales.
+
+Los datos exportados usan las columnas de la tabla, en el mismo orden, excluyendo las que declaren `exportable: false`. `exportValue` o `exportFormat` permiten presentar un valor específico; en su defecto se aplica `format` o el valor funcional de la columna. SUNARP UI carga SheetJS para archivos XLSX y jsPDF con AutoTable para PDF.
+
+## Navegación y módulos autorizados
+El menú se filtra en el servidor antes de entregarse al shell. Una ruta de módulo debe estar asociada a un permiso activo cuyo `modulo_id` corresponda a un módulo registrado y activo en el catálogo que ya viene en el contexto de autorización. Las únicas rutas sin permiso son las rutas públicas de inicio configuradas expresamente; los nodos contenedores se conservan solo cuando tienen descendientes visibles. No se muestran opciones deshabilitadas como sustituto de una autorización denegada.
+
+La lógica reutiliza `auth.modules`, `auth.permissionsCatalog`, `auth.moduleAccess` y `hasPermission_` del Gestor/Core. No se agrega una consulta paralela ni una nueva API pública a SUNARP Core.

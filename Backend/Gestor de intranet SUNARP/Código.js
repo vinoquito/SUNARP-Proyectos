@@ -2,7 +2,7 @@ const INTRANET_CONFIG = Object.freeze({
   DATA_SPREADSHEET_ID: '19_hmffEafIne-TfDEin9zLg1eOtSbJXkwk7__A6X64A',
   DIRECTORY_SPREADSHEET_ID: '1voZ8scqmrhy06J18cS1_rCPrxQADRXUq49x8Owxbg6E',
   NAVIGATION_SHEET_NAME: 'Menu',
-  APP_NAME: 'Gestor de contenidos intranet SUNARP'
+  APP_NAME: 'Gestor de contenidos Sunarp'
 });
 
 /**

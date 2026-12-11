@@ -222,7 +222,7 @@
   .sunarp-topbar-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 0;
     min-width: 0;
   }
 
@@ -709,7 +709,88 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 14px;
-    padding-top: 16px;
+    padding: 0 0 14px;
+  }
+
+  .sunarp-datatable-footer-left {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .sunarp-datatable-export {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .sunarp-datatable-export select {
+    min-width: 165px;
+    min-height: 34px;
+  }
+
+  .sunarp-datatable-clear-filters {
+    align-self: flex-end;
+    min-height: 38px;
+    white-space: nowrap;
+  }
+
+  .sunarp-record-details-list {
+    display: grid;
+    grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.6fr);
+    margin: 0;
+    gap: 0;
+  }
+
+  .sunarp-record-details-list dt,
+  .sunarp-record-details-list dd {
+    margin: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    overflow-wrap: anywhere;
+  }
+
+  .sunarp-record-details-list dt {
+    color: var(--ui-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .sunarp-record-details-list dd {
+    color: var(--ui-ink);
+    font-size: 13px;
+  }
+
+  @media (max-width: 520px) {
+    .sunarp-datatable-footer-left {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sunarp-datatable-export {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .sunarp-record-details-list {
+      grid-template-columns: 1fr;
+    }
+
+    .sunarp-record-details-list dt {
+      padding-bottom: 2px;
+      border-bottom: 0;
+    }
+
+    .sunarp-record-details-list dd {
+      padding-top: 4px;
+    }
   }
 
   .sunarp-datatable-summary {
@@ -865,12 +946,6 @@
 
     .sunarp-topbar-brand strong {
       font-size: 13px;
-    }
-
-    .sunarp-brand-mark {
-      flex-basis: 28px;
-      width: 28px;
-      height: 28px;
     }
 
     .sunarp-user-profile {

@@ -575,6 +575,13 @@
     if (submenu) submenu.hidden = !expanded;
   }
 
+  function getCurrentRoleName() {
+    const current = state.navigation.find(entry =>
+      entry.route === String(state.currentRoute || '')
+    );
+    return String(current && current.roleName || state.user.roleName || '');
+  }
+
   function navigate(route) {
     const item = state.navigation.find(entry =>
       entry.route === String(route)
@@ -1785,6 +1792,7 @@
     createTabs,
 
     createSelect,
+    getCurrentRoleName,
 
     createDataTable(options) {
       if (typeof window.SUNARPUIDataTable !== 'function') {
@@ -1793,7 +1801,8 @@
 
       return window.SUNARPUIDataTable(options, {
         escapeHtml,
-        notify
+        notify,
+        getCurrentRoleName
       });
     },
 
