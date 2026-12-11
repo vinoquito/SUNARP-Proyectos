@@ -13,6 +13,33 @@
     hasTotalScope: false,
     pageActionsActive: false
   };
+
+  const AGENT_RECORD_FIELD_DEFINITIONS = [
+    { key: 'id', label: 'Identificador', displayOnly: true },
+    { key: 'sede', formKey: 'sede_id', label: 'Sede', hideWhenSedeFixed: true },
+    { key: 'nombre', formKey: 'nombre', label: 'Nombre del agente' },
+    { key: 'departamento', formKey: 'department', label: 'Departamento' },
+    { key: 'provincia', formKey: 'province', label: 'Provincia' },
+    { key: 'distrito', formKey: 'distrito_id', label: 'Distrito' },
+    { key: 'direccion', formKey: 'direccion', label: 'Dirección' },
+    { key: 'referencia', formKey: 'referencia', label: 'Referencia' },
+    { key: 'url_destination', formKey: 'url_destination', label: 'URL de ubicación' }
+  ];
+
+  function getAgentRecordFields() {
+    const fixedSede = Boolean(getFixedSede());
+    return AGENT_RECORD_FIELD_DEFINITIONS
+      .filter(field => !field.hideWhenSedeFixed || !fixedSede)
+      .map(field => ({ key: field.key, label: field.label }));
+  }
+
+  function agentFieldLabel(key) {
+    const field = AGENT_RECORD_FIELD_DEFINITIONS.find(item =>
+      item.key === key || item.formKey === key
+    );
+    return field ? field.label : String(key || '');
+  }
+
   const $ = id => document.getElementById(id);
 
   function rpc(method, ...args) {
@@ -172,6 +199,9 @@
       mode: 'client',
       data: filteredRecords(),
       emptyMessage: 'No se encontraron agentes SUNARP para los filtros seleccionados.',
+      recordFields: getAgentRecordFields,
+      detailTitle: 'Detalle del agente SUNARP',
+      exportFileName: 'agentes-sunarp',
       columns: [
         { key: 'nombre', label: 'Agente', searchable: true },
         { key: 'sede', label: 'Sede', searchable: true },
@@ -285,7 +315,13 @@
     form.addEventListener('submit', event => event.preventDefault());
     const fields = {};
     const add = (key, label, value, options) => {
-      const field = makeField(label, value, options);
+      const field = makeField(
+        AGENT_RECORD_FIELD_DEFINITIONS.some(item => item.formKey === key || item.key === key)
+          ? agentFieldLabel(key)
+          : label,
+        value,
+        options
+      );
       fields[key] = field.input;
       form.appendChild(field.wrapper);
       return field.input;
@@ -293,7 +329,7 @@
 
     if (editing) {
       const identifier = element('div', 'sunarp-form-field sunarp-form-field--full');
-      const identifierLabel = element('span', '', 'Identificador: ');
+      const identifierLabel = element('span', '', agentFieldLabel('id') + ': ');
       identifierLabel.appendChild(element('strong', '', record.id));
       identifier.appendChild(identifierLabel);
       form.appendChild(identifier);
@@ -372,7 +408,7 @@
     add('referencia', 'Referencia', editing ? record.referencia : '',
       { kind: 'textarea', rows: 2, maxLength: 300 });
     const locationField = makeField(
-      'URL de ubicación',
+      agentFieldLabel('url_destination'),
       editing ? record.url_destination : '',
       { type: 'url', maxLength: 2048, placeholder: 'https://maps.app.goo.gl/...' }
     );
