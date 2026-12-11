@@ -95,3 +95,38 @@ test('la ficha de detalle excluye identificadores técnicos y sus arreglos', () 
   assert.ok(dataTable.includes('.*_ids'));
   assert.ok(dataTable.includes('sede_ids') === false);
 });
+
+
+test('Anterior/Siguiente permanecen debajo de la tabla y el tamaño de página arriba', () => {
+  const tableBody = dataTable.indexOf('data-dt-body');
+  const tableEnd = dataTable.indexOf('</table>', tableBody);
+  const previous = dataTable.indexOf('data-dt-prev', tableEnd);
+  const next = dataTable.indexOf('data-dt-next', previous);
+  const pageSize = dataTable.indexOf('data-dt-page-size');
+  assert.ok(tableBody >= 0 && tableEnd > tableBody);
+  assert.ok(previous > tableEnd && next > previous);
+  assert.ok(pageSize >= 0 && pageSize < tableBody);
+  assert.doesNotMatch(dataTable, /root\\.insertBefore\\(footer,\\s*tableWrap\\)/);
+});
+
+test('Ver, Excel y PDF comparten los campos que se muestran al editar Agentes SUNARP', () => {
+  assert.match(dataTable, /function resolveRecordFields\\(\\)/);
+  assert.match(dataTable, /const recordFields = resolveRecordFields\\(\\)/);
+  assert.match(dataTable, /const configuredRecordFields = resolveRecordFields\\(\\)/);
+  assert.match(dataTable, /getRecordFieldValue\\(column, row\\)/);
+  assert.match(agentsScripts, /recordFields: getAgentRecordFields/);
+  assert.match(agentsScripts, /agentFieldLabel\\('id'\\)/);
+  assert.match(agentsScripts, /agentFieldLabel\\('url_destination'\\)/);
+
+  const schemaStart = agentsScripts.indexOf('const AGENT_RECORD_FIELD_DEFINITIONS = [');
+  const schemaEnd = agentsScripts.indexOf('];', schemaStart);
+  assert.ok(schemaStart >= 0 && schemaEnd > schemaStart);
+  const schema = agentsScripts.slice(schemaStart, schemaEnd);
+  [
+    "key: 'id'", "key: 'sede'", "key: 'nombre'", "key: 'departamento'",
+    "key: 'provincia'", "key: 'distrito'", "key: 'direccion'",
+    "key: 'referencia'", "key: 'url_destination'"
+  ].forEach(field => assert.ok(schema.includes(field), 'Falta ' + field));
+  assert.doesNotMatch(schema, /active/);
+  assert.match(agentsScripts, /agentFieldLabel\\(key\\)/);
+});
