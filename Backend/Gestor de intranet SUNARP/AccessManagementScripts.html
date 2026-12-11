@@ -2776,7 +2776,7 @@ function openEntityHistory(entityType, recordId, displayName, options) {
     let finishLoading = null;
     try {
       if (typeof settings.beginLoading === 'function') {
-        finishLoading = settings.beginLoading();
+        finishLoading = settings.beginLoading(content);
       }
       const result = await rpc(
         'getAccessEntityHistory',

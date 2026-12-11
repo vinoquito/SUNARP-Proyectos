@@ -45,8 +45,8 @@
 
   function beginLoading(message) {
     const table = $('agentsSunarpTable');
-    // La tabla se reconstruye al terminar la consulta; el overlay vive en
-    // la tarjeta estable para no desaparecer durante el renderizado.
+    // La tabla se reconstruye al terminar la consulta inicial; el overlay
+    // permanece en su tarjeta estable durante el primer renderizado.
     const target = table && typeof table.closest === 'function'
       ? table.closest('.sunarp-card') || table
       : table;
@@ -56,11 +56,18 @@
     return function () {};
   }
 
-  function beginOperationLoading() {
-    if (window.SUNARPUI && typeof SUNARPUI.beginLoading === 'function') {
-      return SUNARPUI.beginLoading({ backdrop: 'translucent' });
+  function beginContextLoading(target, message) {
+    if (window.SUNARPUI && typeof SUNARPUI.beginSectionLoading === 'function') {
+      return SUNARPUI.beginSectionLoading(target, { message: message || '' });
     }
     return function () {};
+  }
+
+  function beginTableOperationLoading(message) {
+    return beginContextLoading(
+      $('agentsSunarpTable'),
+      message || 'Actualizando agentes SUNARP...'
+    );
   }
 
   function selectedSedeId() {
@@ -103,7 +110,9 @@
         cancelButtonText: 'Cancelar'
       }),
       onChange: async nextActive => {
-        const finish = beginOperationLoading();
+        const finish = beginTableOperationLoading(
+          nextActive ? 'Activando agente SUNARP...' : 'Desactivando agente SUNARP...'
+        );
         try {
           const result = await rpc('setAgentsSunarpStatus', record.id, nextActive);
           record.active = result && typeof result.active === 'boolean'
@@ -148,7 +157,7 @@
             return;
           }
           return window.SUNARPAccessHistory.open('AGENTE_SUNARP', record.id, record.nombre, {
-            beginLoading: () => beginOperationLoading()
+            beginLoading: target => beginContextLoading(target, 'Consultando historial...')
           });
         }
       },
@@ -378,7 +387,7 @@
     save.addEventListener('click', async () => {
       if (!form.reportValidity() || save.disabled) return;
       save.disabled = true;
-      const finish = beginOperationLoading();
+      const finish = beginContextLoading(form, 'Guardando agente SUNARP...');
       try {
         const result = await rpc('saveAgentsSunarpRecord', {
           action: editing ? 'edit' : 'create',
@@ -424,7 +433,7 @@
       cancelButtonText: 'Cancelar'
     });
     if (!confirmed) return;
-    const finish = beginOperationLoading();
+    const finish = beginTableOperationLoading('Eliminando agente SUNARP...');
     try {
       await rpc('deleteAgentsSunarpRecord', record.id);
       state.data.records = state.data.records.filter(item => item.id !== record.id);

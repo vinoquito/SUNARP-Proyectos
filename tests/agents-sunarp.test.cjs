@@ -637,7 +637,7 @@ test('Agentes agrega el enlace de Google Maps sin alterar url_destination', () =
   assert.match(formSource, /url_destination: fields\.url_destination\.value\.trim\(\)/);
 });
 
-test('las operaciones CRUD e historial usan el loader global translúcido', () => {
+test('las operaciones del CRUD usan loaders localizados en el formulario o tabla', () => {
   const statusSource = agentsUiSource.slice(
     agentsUiSource.indexOf('function statusCell'),
     agentsUiSource.indexOf('function renderTable')
@@ -650,20 +650,21 @@ test('las operaciones CRUD e historial usan el loader global translúcido', () =
     agentsUiSource.indexOf('async function deleteRecord'),
     agentsUiSource.indexOf('function isCurrentPage')
   );
-  assert.match(agentsUiSource, /SUNARPUI\.beginLoading\(\{ backdrop: 'translucent' \}\)/);
-  assert.match(agentsUiSource, /function beginOperationLoading\(\)/);
-  assert.match(statusSource, /confirm: nextActive =>[\s\S]*beginOperationLoading\(\)[\s\S]*finally \{[\s\S]*finish\(\)/);
-  assert.match(formSource, /const finish = beginOperationLoading\(\)/);
+  assert.match(agentsUiSource, /function beginContextLoading\(target, message\)[\s\S]*SUNARPUI\.beginSectionLoading\(target/);
+  assert.match(agentsUiSource, /function beginTableOperationLoading\(message\)[\s\S]*\$\('agentsSunarpTable'\)/);
+  assert.match(statusSource, /confirm: nextActive =>[\s\S]*beginTableOperationLoading\([\s\S]*finally \{[\s\S]*finish\(\)/);
+  assert.match(formSource, /beginContextLoading\(form, 'Guardando agente SUNARP\.\.\.'\)/);
   assert.match(formSource, /finally \{[\s\S]*finish\(\)/);
   assert.match(formSource, /save\.disabled = true/);
-  assert.match(deleteSource, /const finish = beginOperationLoading\(\)/);
+  assert.match(deleteSource, /beginTableOperationLoading\('Eliminando agente SUNARP\.\.\.'\)/);
   assert.match(deleteSource, /finally \{[\s\S]*finish\(\)/);
-  assert.match(agentsUiSource, /beginLoading: \(\) => beginOperationLoading\(\)/);
+  assert.match(agentsUiSource, /beginLoading: target => beginContextLoading\(target, 'Consultando historial\.\.\.'\)/);
   assert.match(accessUiSource, /function openEntityHistory\(entityType, recordId, displayName, options\)/);
-  assert.match(accessUiSource, /settings\.beginLoading\(\)/);
+  assert.match(accessUiSource, /settings\.beginLoading\(content\)/);
   assert.match(accessUiSource, /if \(typeof finishLoading === 'function'\) finishLoading\(\)/);
   assert.match(accessUiSource, /return loadNextPage\(\)/);
-  assert.match(agentsUiSource, /beginSectionLoading/);
+  assert.match(agentsUiSource, /SUNARPUI\.beginSectionLoading/);
+  assert.doesNotMatch(agentsUiSource, /SUNARPUI\.beginLoading\(/);
 });
 
 test('Agentes SUNARP conserva el cierre del script incluido por la vista', () => {
