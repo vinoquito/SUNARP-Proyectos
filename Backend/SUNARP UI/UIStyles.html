@@ -721,6 +721,18 @@
     min-width: 0;
   }
 
+  .sunarp-datatable-pagination-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: 12px;
+  }
+
+  .sunarp-datatable-pagination-footer .sunarp-datatable-pagination {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
   .sunarp-datatable-export {
     display: flex;
     align-items: center;
@@ -772,6 +784,11 @@
       align-items: flex-start;
       flex-direction: column;
       gap: 10px;
+    }
+
+    .sunarp-datatable-pagination-footer,
+    .sunarp-datatable-pagination-footer .sunarp-datatable-pagination {
+      justify-content: flex-start;
     }
 
     .sunarp-datatable-export {
