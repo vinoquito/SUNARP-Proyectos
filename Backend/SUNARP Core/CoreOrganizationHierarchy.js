@@ -57,6 +57,8 @@ function _coreOrganizationCompareNodes_(left, right, orderField) {
  * options:
  * - fields: nombres de columnas id, name, parentId, siteId, order y active.
  * - sites: catálogo opcional de sedes activas para validar sede_id.
+ * - includeInactive: incluye también nodos inactivos; úsese solo para resolver
+ *   rutas históricas, nunca para poblar selectores o catálogos operativos.
  * - siteIdField / siteActiveField: columnas del catálogo de sedes.
  * - rootIds: nodos que se convierten en raíces de navegación sin cambiar
  *   parent_id en la fuente. Útil para presentar un subárbol autorizado.
@@ -90,7 +92,9 @@ function _coreOrganizationBuildIndex_(records, options) {
     }
     allIds.add(id);
 
-    if (!_coreOrganizationIsActive_(record, fields.active)) return;
+    // includeInactive permite construir rutas de referencia históricas sin
+    // habilitar esos nodos como opciones activas de selección.
+    if (options.includeInactive !== true && !_coreOrganizationIsActive_(record, fields.active)) return;
 
     const name = _coreOrganizationText_(record[fields.name]);
     const siteId = _coreOrganizationText_(record[fields.siteId]);
@@ -179,7 +183,16 @@ function _coreOrganizationBuildIndex_(records, options) {
 
   function serializeNode(node, ancestors) {
     const ancestorIds = ancestors.map(item => item.id);
-    const pathParts = ancestors.map(item => item.name).concat([node.name]);
+    const pathNodes = ancestors.concat([node]);
+    const pathParts = pathNodes.map(item => item.name);
+    const orderPath = pathNodes.map(item => {
+      const rawOrder = _coreOrganizationText_(item.record[fields.order]);
+      const order = rawOrder === '' ? NaN : Number(rawOrder);
+      return {
+        order: Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER,
+        name: item.name
+      };
+    });
     const childNodes = childrenByParent.get(node.id) || [];
     const children = childNodes.map(child => serializeNode(child, ancestors.concat([node])));
     const descendantIds = [];
@@ -196,6 +209,7 @@ function _coreOrganizationBuildIndex_(records, options) {
       depth: ancestors.length,
       pathParts,
       path: pathParts.join(' / '),
+      orderPath,
       ancestorIds,
       childrenIds: childNodes.map(child => child.id),
       descendantIds,
