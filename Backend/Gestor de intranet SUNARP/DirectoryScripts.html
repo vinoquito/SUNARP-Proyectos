@@ -1376,12 +1376,37 @@ function appendDirectoryDetailFields(list, fields) {
     });
     const modalBody = document.getElementById('sunarpModalBody');
     const finishLoading = beginDirectorySectionLoading(modalBody || loadingContent, {
-      message: 'Consultando los datos personales y las asignaciones autorizadas...'
+      message: 'Consultando los datos personales...'
     });
     try {
-      const detail = await callServer('getDirectoryPersonViewById', record.persona_id);
-      if (!detail) throw new Error('No se encontró la ficha dentro del ámbito autorizado.');
+      const personaId = key(record.persona_id);
+      const sedeId = key(state.activeSedeId || record.sede_id);
+      const assignments = (state.records || [])
+        .filter(item => key(item.persona_id) === personaId)
+        .map(item => Object.assign({}, item));
+      if (!sedeId || !assignments.length) {
+        throw new Error('No se encontraron asignaciones de esta persona en la sede cargada.');
+      }
+      const personalDataResult = await callServer(
+        'getDirectoryPersonPersonalDataBySite',
+        personaId,
+        sedeId
+      );
+      if (!personalDataResult) {
+        throw new Error('No se encontró la ficha dentro del ámbito autorizado.');
+      }
+      const detail = Object.assign({}, record, {
+        assignments,
+        personalData: personalDataResult.personalData || null,
+        photoBaseUrl: personalDataResult.photoBaseUrl || state.photoBaseUrl || ''
+      });
       const content = buildDirectoryPersonViewContent(detail);
+      console.info('[DirectoryPage] Detalle Ver reutiliza asignaciones de la sede:', {
+        personaId,
+        sedeId,
+        assignmentsReused: assignments.length,
+        serverDiagnostics: personalDataResult.diagnostics || null
+      });
       const closeButton = SUNARPUI.createButton({
         label: 'Cerrar',
         variant: 'outline',
