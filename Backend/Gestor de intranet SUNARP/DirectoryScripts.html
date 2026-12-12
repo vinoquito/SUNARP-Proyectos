@@ -220,7 +220,6 @@ const DirectoryPage = (() => {
     activeSedeId: '',
     authorizationCacheFingerprint: '',
     siteDataCache: new Map(),
-    contextWarmupPromise: null,
     siteRequestId: 0,
     siteLoading: false,
     loading: false,
@@ -299,11 +298,7 @@ const DirectoryPage = (() => {
     if (!force && state.formBootstrapPromise) return state.formBootstrapPromise;
 
     const requestStartedAt = performance.now();
-    const contextReady = state.contextWarmupPromise
-      ? state.contextWarmupPromise.catch(() => null)
-      : Promise.resolve(null);
-    const request = contextReady
-      .then(() => callServer('getDirectoryFormBootstrap'))
+    const request = callServer('getDirectoryFormBootstrap')
       .then(result => {
         if (!result || !result.catalogs || !Array.isArray(result.scopes) || !result.capabilities) {
           throw new Error('El servidor devolvió catálogos incompletos para el formulario.');
@@ -328,18 +323,6 @@ const DirectoryPage = (() => {
 
     state.formBootstrapPromise = request;
     return request;
-  }
-
-
-  function startDirectoryFormBootstrap() {
-    // Primero se deja terminar la carga del contexto que ya requiere la tabla.
-    // Así la precarga comparte su snapshot y no compite por leer las mismas fuentes.
-    const contextReady = state.contextWarmupPromise
-      ? state.contextWarmupPromise.catch(() => null)
-      : Promise.resolve(null);
-    contextReady.then(() => getDirectoryFormBootstrap()).catch(error => {
-      console.warn('[DirectoryPage] No se pudo precargar el formulario:', error.message || error);
-    });
   }
 
 
@@ -1523,10 +1506,7 @@ function appendDirectoryDetailFields(list, fields) {
       // Su endpoint exige EDITAR y vuelve a comprobar los ámbitos en el servidor.
       const detailPromise=editing?(()=>{
         const detailStartedAt=performance.now();
-        const contextReady=state.contextWarmupPromise
-          ?state.contextWarmupPromise.catch(()=>null)
-          :Promise.resolve(null);
-        return contextReady.then(()=>callServer('getDirectoryPersonById',record.persona_id)).then(result=>{
+        return callServer('getDirectoryPersonById',record.persona_id).then(result=>{
           personRoundTripMs=performance.now()-detailStartedAt;
           if(!result)throw new Error('No se encontró la ficha de la persona.');
           return result;
@@ -2242,29 +2222,6 @@ async function deleteDirectoryEntry(record) {
   }
 
 
-  function startDirectoryContextWarmup() {
-    if (state.contextWarmupPromise || !state.authorizedSedes.length) return;
-    const startedAt = performance.now();
-    state.contextWarmupPromise = callServer('warmDirectoryContextCache')
-      .then(result => {
-        console.info('[DirectoryPage] Contexto preparado:', {
-          warmupClientMs: Math.round(performance.now() - startedAt),
-          warmupServerMs: result ? result.serverMs : null,
-          authorizationMs: result ? result.authorizationMs : null,
-          contextMs: result ? result.contextMs : null,
-          peopleRowsLoaded: result ? result.peopleRowsLoaded : null
-        });
-        return result;
-      })
-      .catch(error => {
-        // El precalentamiento es oportunista. La carga de sede mantiene su
-        // propia ruta autorizada y puede construir el contexto si falla.
-        console.warn('[DirectoryPage] No se pudo precalentar el contexto:', error.message || error);
-        return null;
-      });
-  }
-
-
   async function loadSelectedSede(sedeId, force = false) {
     const selectedSedeId = key(sedeId);
     const elements = getElements();
@@ -2327,13 +2284,7 @@ async function deleteDirectoryEntry(record) {
       const useClientCache = Boolean(cachedData);
       let result = useClientCache ? cachedData : null;
       let roundTripMs = 0;
-      let contextWarmupWaitMs = 0;
       if (!result) {
-        if (state.contextWarmupPromise) {
-          const warmupWaitStartedAt = performance.now();
-          await state.contextWarmupPromise;
-          contextWarmupWaitMs = performance.now() - warmupWaitStartedAt;
-        }
         if (requestId !== state.siteRequestId) return;
         const requestStartedAt = performance.now();
         result = await callServer('getDirectorySiteData', selectedSedeId);
@@ -2381,7 +2332,6 @@ async function deleteDirectoryEntry(record) {
         source: useClientCache ? 'session-cache' : 'server',
         serverMs,
         roundTripMs: Math.round(roundTripMs),
-        contextWarmupWaitMs: Math.round(contextWarmupWaitMs),
         roundTripResidualMs: serverMs === null || useClientCache
           ? null
           : Math.round(Math.max(0, roundTripMs - serverMs)),
@@ -2475,16 +2425,7 @@ async function deleteDirectoryEntry(record) {
       state.loaded = true;
       setPageActions();
 
-      // La sede y el formulario comparten el contexto autorizado. Prepararlo
-      // antes de la carga de la sede evita una lectura paralela al abrir Nuevo/Editar.
-      if (!state.hasTotalScope && state.authorizedSedes.length) {
-        startDirectoryContextWarmup();
-      }
-      if (state.formAccessCapabilities.canCreate === true ||
-          state.formAccessCapabilities.canEdit === true) {
-        startDirectoryFormBootstrap();
-      }
-
+      // Los catálogos de formulario se recuperan bajo demanda al abrir Nuevo/Editar.
       const clientSetupMs = performance.now() - clientSetupStartedAt;
       const diagnostics = result.diagnostics || {};
       const serverMs = Number.isFinite(Number(diagnostics.serverMs))
