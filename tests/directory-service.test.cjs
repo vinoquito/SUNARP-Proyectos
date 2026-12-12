@@ -300,7 +300,7 @@ vm.runInContext(
     'normalizeDocument: _directoryNormalizeDocument_,' +
     'normalizeDate: _directoryNormalizeDateInput_,' +
     'formatDateInput: _directoryFormatDateInput_,' +
-    'normalizeImageId: _directoryNormalizeImageId_,'
+    'normalizeImageId: _directoryNormalizeImageId_,' +
     'assertDocumentAvailable: _directoryAssertDocumentAvailable_,' +
     'generateId: _directoryGenerateId_,' +
     'getNextOrder: _directoryGetNextOrder_,' +
