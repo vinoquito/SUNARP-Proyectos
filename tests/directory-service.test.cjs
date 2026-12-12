@@ -2062,6 +2062,7 @@ test('getDirectoryInitialData devuelve sedes autorizadas sin consultar asignacio
   vmContext._directoryLoadContext_ = () => {
     throw new Error('El selector inicial no debe cargar el contexto completo de Directorios.');
   };
+  vmContext._directoryAuthorizationCacheFingerprint_ = () => 'AUTH_FP_TEST';
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow, spreadsheetId: 'SPREADSHEET_' + sourceKey
   });
@@ -2093,6 +2094,7 @@ test('getDirectoryInitialData devuelve sedes autorizadas sin consultar asignacio
   assert.equal(result.records.length, 0);
   assert.equal(result.summary.people, 0);
   assert.equal(result.summary.assignments, 0);
+  assert.equal(result.authorizationCacheFingerprint, 'AUTH_FP_TEST');
 });
 
 test('la lista de sedes deriva ámbitos SEDE, ESTRUCTURA_ORG y LOCAL sin ampliar permisos', () => {
