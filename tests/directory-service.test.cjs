@@ -112,24 +112,32 @@ test('Nuevo servidor y Editar reutilizan catálogos precargados y muestran el mo
   assert.match(implementation, /personRoundTripMs/);
 });
 
-test('la pantalla precarga catálogos de formulario en segundo plano sin bloquear la carga principal', () => {
+test('la carga de Información de personal no espera precargas; el formulario se carga bajo demanda', () => {
   assert.match(frontendSource, /DIRECTORY_FORM_BOOTSTRAP_CACHE_TTL_MS = 300000/);
   assert.match(frontendSource, /function getDirectoryFormBootstrap\(force = false\)/);
-  assert.match(frontendSource, /function startDirectoryFormBootstrap\(\)/);
   assert.match(frontendSource, /callServer\('getDirectoryFormBootstrap'\)/);
-  assert.match(frontendSource, /startDirectoryFormBootstrap\(\);/);
-  assert.match(frontendSource, /state\.formAccessCapabilities = result\.capabilities \|\| \{\}/);
+  assert.doesNotMatch(frontendSource, /startDirectoryFormBootstrap/);
+  assert.doesNotMatch(frontendSource, /startDirectoryContextWarmup/);
+  assert.doesNotMatch(frontendSource, /warmDirectoryContextCache/);
+  assert.doesNotMatch(frontendSource, /contextWarmupPromise/);
+
   const loadStart = frontendSource.indexOf('async function load(force = false)');
-  const bootstrapStart = frontendSource.indexOf('startDirectoryFormBootstrap();', loadStart);
-  const warmupStart = frontendSource.indexOf('startDirectoryContextWarmup();', loadStart);
-  const siteStart = frontendSource.indexOf('await loadSelectedSede(soleSedeId)', loadStart);
-  assert.ok(siteStart > loadStart && bootstrapStart > loadStart && bootstrapStart < siteStart);
-  assert.ok(warmupStart > loadStart && warmupStart < siteStart);
-  const bootstrapFunctionStart = frontendSource.indexOf('function getDirectoryFormBootstrap(force = false)');
-  const bootstrapFunctionEnd = frontendSource.indexOf('function startDirectoryFormBootstrap()', bootstrapFunctionStart);
-  const bootstrapFunction = frontendSource.slice(bootstrapFunctionStart, bootstrapFunctionEnd);
-  assert.match(bootstrapFunction, /state\.contextWarmupPromise/);
-  assert.match(bootstrapFunction, /contextReady\s*\.then\(\(\) => callServer\('getDirectoryFormBootstrap'\)\)/);
+  const loadEnd = frontendSource.indexOf('/* =====================================================\\n     15. NAVEGACIÓN', loadStart);
+  const pageLoad = frontendSource.slice(loadStart, loadEnd);
+  assert.doesNotMatch(pageLoad, /getDirectoryFormBootstrap|warmDirectoryContextCache|contextWarmup/);
+
+  const formStart = frontendSource.indexOf('async function openDirectoryForm(record)');
+  const formEnd = frontendSource.indexOf('const form=document.getElementById', formStart);
+  const openForm = frontendSource.slice(formStart, formEnd);
+  assert.match(openForm, /getDirectoryFormBootstrap\(\)/);
+
+  const bootstrapStart = frontendSource.indexOf('function getDirectoryFormBootstrap(force = false)');
+  const bootstrapEnd = frontendSource.indexOf('function notify(', bootstrapStart);
+  const bootstrap = frontendSource.slice(bootstrapStart, bootstrapEnd);
+  assert.match(bootstrap, /callServer\('getDirectoryFormBootstrap'\)/);
+  assert.match(bootstrap, /state\.formBootstrapPromise/);
+  assert.match(bootstrap, /DIRECTORY_FORM_BOOTSTRAP_CACHE_TTL_MS/);
+  assert.doesNotMatch(bootstrap, /contextWarmup/);
 });
 
 test('el bootstrap de formulario verifica capacidades y mantiene la autorización del detalle de edición', () => {
