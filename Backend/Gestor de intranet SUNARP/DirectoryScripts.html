@@ -218,6 +218,7 @@ const DirectoryPage = (() => {
     hierarchyIndex: null,
     hierarchySelectableIds: new Set(),
     activeSedeId: '',
+    authorizationCacheFingerprint: '',
     siteDataCache: new Map(),
     contextWarmupPromise: null,
     siteRequestId: 0,
@@ -2124,16 +2125,66 @@ async function deleteDirectoryEntry(record) {
   }
 
 
-  function getSiteClientCacheData(sedeId) {
+  function getSiteClientCacheStorageKey(sedeId) {
+    const fingerprint = key(state.authorizationCacheFingerprint);
     const id = key(sedeId);
-    const entry = state.siteDataCache.get(id);
-    if (!entry) return null;
-    if (!entry.data || Date.now() - entry.loadedAt >= DIRECTORY_SITE_CLIENT_CACHE_TTL_MS) {
-      state.siteDataCache.delete(id);
+    if (!fingerprint || !id) return '';
+    return 'SUNARP_DIRECTORY_SITE_V1:' + fingerprint + ':' + encodeURIComponent(id);
+  }
+
+
+  function removeSiteClientCacheData(sedeId) {
+    const id = key(sedeId);
+    if (!id) return;
+    state.siteDataCache.delete(id);
+    const storageKey = getSiteClientCacheStorageKey(id);
+    if (!storageKey) return;
+    try {
+      window.sessionStorage.removeItem(storageKey);
+    } catch (error) {
+      // El almacenamiento de sesión puede estar deshabilitado por el navegador.
+    }
+  }
+
+
+  function readSiteClientCacheData(sedeId) {
+    const storageKey = getSiteClientCacheStorageKey(sedeId);
+    if (!storageKey) return null;
+    try {
+      const serialized = window.sessionStorage.getItem(storageKey);
+      if (!serialized) return null;
+      const entry = JSON.parse(serialized);
+      const expired = !entry || !entry.data ||
+        !Number.isFinite(Number(entry.loadedAt)) ||
+        Date.now() - Number(entry.loadedAt) >= DIRECTORY_SITE_CLIENT_CACHE_TTL_MS;
+      const validSnapshot = !expired &&
+        entry.data.catalogs &&
+        Array.isArray(entry.data.records) &&
+        entry.data.catalogs.organizationHierarchy &&
+        Array.isArray(entry.data.catalogs.organizationHierarchy.nodes);
+      if (!validSnapshot) {
+        window.sessionStorage.removeItem(storageKey);
+        return null;
+      }
+      return { data: entry.data, loadedAt: Number(entry.loadedAt) };
+    } catch (error) {
+      try { window.sessionStorage.removeItem(storageKey); } catch (cleanupError) {}
       return null;
     }
-    // LRU: actualizar la posición sin renovar loadedAt. La vigencia se mide
-    // desde la respuesta del servidor y no se prolonga por cada visita.
+  }
+
+
+  function getSiteClientCacheData(sedeId) {
+    const id = key(sedeId);
+    if (!id) return null;
+    let entry = state.siteDataCache.get(id) || readSiteClientCacheData(id);
+    if (!entry || !entry.data ||
+        Date.now() - entry.loadedAt >= DIRECTORY_SITE_CLIENT_CACHE_TTL_MS) {
+      removeSiteClientCacheData(id);
+      return null;
+    }
+    // LRU sin renovar el tiempo de carga: cada sede conserva 10 minutos
+    // desde que se recibió la respuesta, no desde la última visita.
     state.siteDataCache.delete(id);
     state.siteDataCache.set(id, entry);
     return entry.data;
@@ -2142,12 +2193,26 @@ async function deleteDirectoryEntry(record) {
 
   function rememberSiteClientCacheData(sedeId, data) {
     const id = key(sedeId);
-    if (!id || !data) return;
+    if (!id || !data || !data.catalogs ||
+        !Array.isArray(data.records) ||
+        !data.catalogs.organizationHierarchy) return;
+    const entry = { data, loadedAt: Date.now() };
     state.siteDataCache.delete(id);
-    state.siteDataCache.set(id, { data, loadedAt: Date.now() });
+    state.siteDataCache.set(id, entry);
+
+    const storageKey = getSiteClientCacheStorageKey(id);
+    if (storageKey) {
+      try {
+        window.sessionStorage.setItem(storageKey, JSON.stringify(entry));
+      } catch (error) {
+        // Si el snapshot supera la cuota, la caché en memoria sigue funcionando.
+        console.warn('[DirectoryPage] No se pudo persistir la instantánea en sessionStorage:', error.message || error);
+      }
+    }
+
     while (state.siteDataCache.size > DIRECTORY_SITE_CLIENT_CACHE_MAX_ENTRIES) {
       const oldestId = state.siteDataCache.keys().next().value;
-      state.siteDataCache.delete(oldestId);
+      removeSiteClientCacheData(oldestId);
     }
   }
 
@@ -2329,7 +2394,7 @@ async function deleteDirectoryEntry(record) {
     const selectedSedeId = state.activeSedeId ||
       key(elements.sedeFilter && elements.sedeFilter.value);
     if (!selectedSedeId) return load(true);
-    state.siteDataCache.delete(selectedSedeId);
+    removeSiteClientCacheData(selectedSedeId);
     return loadSelectedSede(selectedSedeId, true);
   }
 
@@ -2358,6 +2423,7 @@ async function deleteDirectoryEntry(record) {
       }
       const clientSetupStartedAt = performance.now();
       state.authorizedSedes = result.catalogs.sedes;
+      state.authorizationCacheFingerprint = key(result.authorizationCacheFingerprint);
       state.formAccessCapabilities = result.capabilities || {};
       state.hasTotalScope = Boolean(result.scopeSummary && result.scopeSummary.total === true);
       state.catalogs = { sedes: state.authorizedSedes };
