@@ -1856,9 +1856,11 @@ function getDirectoryInitialData() {
   const authorization = {
     auth,
     moduleId,
+    permissionCode: 'INFORMACION_PERSONAL_VER',
     structures: catalogs.structures || [],
     locals: catalogs.locals || []
   };
+  const authorizationCacheFingerprint = _directoryAuthorizationCacheFingerprint_(authorization);
   const allSedes = catalogs.sedes || [];
   const authorizedSedeIds = _directoryGetAuthorizedSedeIds_(authorization, allSedes);
   const sedes = allSedes
@@ -1901,6 +1903,7 @@ function getDirectoryInitialData() {
       total: hasTotalScope,
       types: Array.from(scopeTypes)
     },
+    authorizationCacheFingerprint,
     records: [],
     summary: { people: 0, assignments: 0 },
     diagnostics
@@ -2969,6 +2972,84 @@ function getDirectoryPersonViewById(personaId) {
     'INFORMACION_PERSONAL_VER'
   );
 }
+
+/**
+ * Recupera solo datos personales, comprobando la identidad contra la
+ * instantánea de sede ya autorizada. Las asignaciones se consumen desde esa
+ * misma instantánea en el navegador; no se ejecuta una segunda consulta
+ * individual de asignaciones para la ficha Ver.
+ */
+function getDirectoryPersonPersonalDataBySite(personaId, sedeId) {
+  const startedAt = Date.now();
+  const id = _directoryKey_(personaId);
+  const selectedSedeId = _directoryKey_(sedeId);
+  if (!id) throw new Error('Debes proporcionar persona_id.');
+  if (!selectedSedeId) throw new Error('Debes proporcionar sede_id.');
+
+  const snapshotStartedAt = Date.now();
+  const snapshot = getDirectorySiteData(selectedSedeId);
+  const snapshotMs = Date.now() - snapshotStartedAt;
+  const visibleAssignments = (snapshot.records || []).filter(item =>
+    _directoryKey_(item.persona_id) === id
+  );
+  if (!visibleAssignments.length) return null;
+
+  const personalDataStartedAt = Date.now();
+  const personalDataResult = SUNARPCore.findRecordsByFields(
+    _directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.datosPersonales),
+    { servidor_id: id },
+    {
+      searchField: 'servidor_id',
+      requiredHeaders: DIRECTORY_REQUIRED_HEADERS.datosPersonales
+    }
+  );
+  const personalDataLookupMs = Date.now() - personalDataStartedAt;
+  if (personalDataResult.total > 1) {
+    throw new Error('La ficha de datos personales está duplicada para la persona solicitada.');
+  }
+
+  const rawPersonalData = personalDataResult.records[0] || null;
+  const documentTypeValue = _directoryKey_(rawPersonalData && rawPersonalData.tipo_documento);
+  const documentType = ((snapshot.catalogs && snapshot.catalogs.tiposDocumento) || []).find(item =>
+    _directoryKey_(item.id).toLowerCase() === documentTypeValue.toLowerCase() ||
+    _directoryText_(item.name).toLowerCase() === documentTypeValue.toLowerCase()
+  );
+  const personalData = rawPersonalData
+    ? Object.assign({}, rawPersonalData, {
+        fecha_nacimiento: _directoryFormatDateInput_(rawPersonalData.fecha_nacimiento),
+        fecha_inicio_servicios: _directoryFormatDateInput_(rawPersonalData.fecha_inicio_servicios),
+        fecha_cese: _directoryFormatDateInput_(rawPersonalData.fecha_cese),
+        tipo_documento_name: documentType ? _directoryText_(documentType.name) : documentTypeValue,
+        tipo_documento_id: documentType ? _directoryKey_(documentType.id) : documentTypeValue
+      })
+    : null;
+  const diagnostics = {
+    serverMs: Date.now() - startedAt,
+    stages: {
+      authorizedSnapshotMs: snapshotMs,
+      personalDataLookupMs
+    },
+    assignmentsReusedFromSnapshot: visibleAssignments.length,
+    siteSnapshotCacheHit: Boolean(
+      snapshot.diagnostics &&
+      snapshot.diagnostics.cache &&
+      snapshot.diagnostics.cache.siteSnapshotCacheHit === true
+    )
+  };
+  console.log('[DirectoryService] Person personal data timing:', JSON.stringify({
+    serverMs: diagnostics.serverMs,
+    authorizedSnapshotMs: snapshotMs,
+    personalDataLookupMs,
+    assignmentsReusedFromSnapshot: visibleAssignments.length,
+    siteSnapshotCacheHit: diagnostics.siteSnapshotCacheHit
+  }));
+  return {
+    personalData,
+    photoBaseUrl: _directoryGetPublicImageBaseUrl_(),
+    diagnostics
+  };
+}
+
 function getDirectoryAssignmentsByPersonId(personaId, options) {
   options = Object.assign({}, options || {}, { personaId: personaId, active: 'all' });
   return listDirectoryAssignments(options);
