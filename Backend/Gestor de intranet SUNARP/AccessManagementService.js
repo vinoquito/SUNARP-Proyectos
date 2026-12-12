@@ -4109,6 +4109,7 @@ function _accessRequireMaintenanceHistoryPermission_() {
 }
 
 function getAccessEntityHistory(payload) {
+  const historyStartedAt = Date.now();
   payload = payload || {};
   const entityType = _accessUpper_(
     payload.tipo_entidad || payload.entityType
@@ -4145,11 +4146,13 @@ function getAccessEntityHistory(payload) {
     throw new Error('No está habilitada la consulta de historial para ' + entityType + '.');
   }
 
+  const authorizationStartedAt = Date.now();
   if (entityType === 'MANTENIMIENTO' || entityType === 'GEOGRAFICO') {
     _accessRequireMaintenanceHistoryPermission_();
   } else {
     _accessRequirePermission_('AUDITORIA_VER');
   }
+  const authorizationMs = Date.now() - authorizationStartedAt;
 
   const source = _accessSecuritySource_(ACCESS_MANAGEMENT_CONFIG.sheets.audit);
   const page = Math.max(1, Number.parseInt(payload.page, 10) || 1);
@@ -4161,6 +4164,8 @@ function getAccessEntityHistory(payload) {
 
   const cacheKey = 'access-entity-history-v1:' + entityType + ':' + recordId;
   let events;
+  let cacheHit = false;
+  const indexStartedAt = Date.now();
   if (
     cacheKey.length <= 180 &&
     typeof SUNARPCore.getOrBuildCachedValue === 'function'
@@ -4174,14 +4179,16 @@ function getAccessEntityHistory(payload) {
     events = cached && Array.isArray(cached.value)
       ? cached.value
       : buildIndex();
+    cacheHit = Boolean(cached && cached.cacheHit);
   } else {
     events = buildIndex();
   }
 
+  const indexMs = Date.now() - indexStartedAt;
   const total = events.length;
   const records = events.slice(offset, offset + pageSize);
-  return {
-    items: records.map(event => {
+  const mappingStartedAt = Date.now();
+  const items = records.map(event => {
       const date = event.fecha_hora instanceof Date
         ? event.fecha_hora
         : new Date(event.fecha_hora);
@@ -4205,7 +4212,23 @@ function getAccessEntityHistory(payload) {
         ambito_tipo: _accessText_(event.ambito_tipo),
         ambito_referencia_id: _accessText_(event.ambito_referencia_id)
       };
-    }),
+    });
+  const mappingMs = Date.now() - mappingStartedAt;
+  if (typeof console !== 'undefined' && console.log) {
+    console.log('[AccessManagement] Entity history timing:', JSON.stringify({
+      entityType,
+      recordId,
+      serverMs: Date.now() - historyStartedAt,
+      authorizationMs,
+      indexMs,
+      mappingMs,
+      cacheHit,
+      totalEvents: total,
+      returnedEvents: items.length
+    }));
+  }
+  return {
+    items,
     total,
     page,
     pageSize,

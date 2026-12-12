@@ -426,7 +426,8 @@ const DirectoryPage = (() => {
     formAccessCapabilities: null,
     formBootstrap: null,
     formBootstrapLoadedAt: 0,
-    formBootstrapPromise: null
+    formBootstrapPromise: null,
+    photoBaseUrl: ''
   };
 
 
@@ -1381,13 +1382,13 @@ const DirectoryPage = (() => {
     return match ? key(match.id) : key(value);
   }
 
-  function resolveDirectoryPhotoUrl(value) {
+  function resolveDirectoryPhotoUrl(value, baseUrl) {
     const path = key(value).trim();
     if (
       !path ||
       path.length > 500 ||
       path.startsWith('/') ||
-      path.includes('\\') ||
+      path.includes(String.fromCharCode(92)) ||
       path.includes('?') ||
       path.includes('#') ||
       !/^imagenes\/[\p{L}\p{N}._/-]+$/u.test(path) ||
@@ -1396,29 +1397,41 @@ const DirectoryPage = (() => {
     ) return '';
 
     try {
-      const base = new URL(document.baseURI);
+      const base = new URL(String(baseUrl || '').trim());
+      if (
+        base.protocol !== 'https:' ||
+        base.username ||
+        base.password ||
+        base.search ||
+        base.hash ||
+        base.pathname !== '/intranet/'
+      ) return '';
       const resolved = new URL(path, base);
-      return resolved.origin === base.origin ? resolved.href : '';
+      return resolved.origin === base.origin &&
+        resolved.pathname.startsWith('/intranet/imagenes/')
+        ? resolved.href
+        : '';
     } catch (_error) {
       return '';
     }
   }
 
-  function renderDirectoryPhotoPreview(imageId, host) {
+  function renderDirectoryPhotoPreview(imageId, host, baseUrl) {
     if (!host) return;
     host.replaceChildren();
     const path = key(imageId).trim();
+    const message = document.createElement('span');
     if (!path) {
-      const empty = document.createElement('span');
-      empty.textContent = 'No se ha registrado una fotografía.';
-      host.appendChild(empty);
+      message.textContent = 'No se ha registrado una fotografía.';
+      host.appendChild(message);
       return;
     }
-    const url = resolveDirectoryPhotoUrl(path);
+    const url = resolveDirectoryPhotoUrl(path, baseUrl);
     if (!url) {
-      const invalid = document.createElement('span');
-      invalid.textContent = 'La ruta no es relativa o no cumple el formato admitido.';
-      host.appendChild(invalid);
+      message.textContent = baseUrl
+        ? 'No se pudo validar la ruta de la fotografía.'
+        : 'La fotografía se mostrará cuando se configure la URL pública de la intranet.';
+      host.appendChild(message);
       return;
     }
     const image = document.createElement('img');
@@ -1430,14 +1443,27 @@ const DirectoryPage = (() => {
     image.addEventListener('load', () => status.remove(), { once: true });
     image.addEventListener('error', () => {
       image.remove();
-      status.textContent = 'No se pudo cargar la fotografía desde esta ruta.';
+      status.textContent = 'No se pudo cargar la fotografía desde la intranet.';
     }, { once: true });
     host.append(image, status);
     image.src = url;
   }
 
-  function appendDirectoryDetailFields(list, fields) {
+  function formatDirectoryDisplayDate(value) {
+    if (value === null || value === undefined || value === '') return '';
+    const textValue = String(value).trim();
+    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(textValue);
+    if (iso) return iso[3] + '/' + iso[2] + '/' + iso[1];
+    const date = value instanceof Date ? value : new Date(textValue);
+    if (Number.isNaN(date.getTime())) return textValue;
+    const pad = number => String(number).padStart(2, '0');
+    return pad(date.getDate()) + '/' + pad(date.getMonth() + 1) + '/' + date.getFullYear();
+  }
+
+function appendDirectoryDetailFields(list, fields) {
     fields.forEach(field => {
+      const item = document.createElement('div');
+      item.className = 'directory-person-view-field';
       const term = document.createElement('dt');
       term.textContent = field.label;
       const description = document.createElement('dd');
@@ -1445,13 +1471,34 @@ const DirectoryPage = (() => {
       description.textContent = value === null || value === undefined || String(value).trim() === ''
         ? '—'
         : String(value);
-      list.append(term, description);
+      item.append(term, description);
+      list.appendChild(item);
     });
   }
 
   function buildDirectoryPersonViewContent(detail) {
+    const personalData = detail.personalData || {};
+    const imageId = personalData.image_id || detail.image_id || '';
     const content = document.createElement('div');
     content.className = 'directory-person-view';
+
+    const profile = document.createElement('header');
+    profile.className = 'directory-person-view-profile';
+    const photo = document.createElement('div');
+    photo.className = 'directory-person-view-profile-photo';
+    renderDirectoryPhotoPreview(imageId, photo, detail.photoBaseUrl);
+    const identity = document.createElement('div');
+    identity.className = 'directory-person-view-profile-identity';
+    const name = document.createElement('h2');
+    name.textContent = [detail.nombres, detail.apellidos].filter(Boolean).join(' ') || 'Servidor';
+    const email = document.createElement('p');
+    email.textContent = detail.correo_institucional || 'Sin correo institucional registrado';
+    const identifier = document.createElement('span');
+    identifier.className = 'directory-person-view-identifier';
+    identifier.textContent = 'Identificador: ' + (detail.persona_id || '—');
+    identity.append(name, email, identifier);
+    profile.append(photo, identity);
+    content.appendChild(profile);
 
     const personalSection = document.createElement('section');
     personalSection.className = 'directory-person-view-section';
@@ -1460,57 +1507,58 @@ const DirectoryPage = (() => {
     const personalList = document.createElement('dl');
     personalList.className = 'directory-person-view-fields';
     appendDirectoryDetailFields(personalList, [
-      { label: 'Nombres', value: detail.nombres },
-      { label: 'Apellidos', value: detail.apellidos },
-      { label: 'Correo institucional', value: detail.correo_institucional },
-      { label: 'Tipo de documento', value: detail.personalData && detail.personalData.tipo_documento_name },
-      { label: 'Número de documento', value: detail.personalData && detail.personalData.numero_documento },
-      { label: 'Fecha de nacimiento', value: detail.personalData && detail.personalData.fecha_nacimiento },
-      { label: 'Fecha de inicio de servicios', value: detail.personalData && detail.personalData.fecha_inicio_servicios },
-      { label: 'Fecha de cese', value: detail.personalData && detail.personalData.fecha_cese },
-      { label: 'Ruta de fotografía', value: detail.personalData && detail.personalData.image_id }
+      { label: 'Tipo de documento', value: personalData.tipo_documento_name || personalData.tipo_documento || detail.tipo_documento_name || detail.tipo_documento },
+      { label: 'Número de documento', value: personalData.numero_documento || detail.numero_documento },
+      { label: 'Fecha de nacimiento', value: formatDirectoryDisplayDate(personalData.fecha_nacimiento || detail.fecha_nacimiento) },
+      { label: 'Fecha de inicio de servicios', value: formatDirectoryDisplayDate(personalData.fecha_inicio_servicios || detail.fecha_inicio_servicios) },
+      { label: 'Fecha de cese', value: formatDirectoryDisplayDate(personalData.fecha_cese || detail.fecha_cese) }
     ]);
-    const photoPreview = document.createElement('div');
-    photoPreview.className = 'directory-photo-preview';
-    renderDirectoryPhotoPreview(detail.personalData && detail.personalData.image_id, photoPreview);
-    personalSection.append(personalHeading, personalList, photoPreview);
+    personalSection.append(personalHeading, personalList);
     content.appendChild(personalSection);
 
     const assignmentsSection = document.createElement('section');
     assignmentsSection.className = 'directory-person-view-section';
+    const assignments = Array.isArray(detail.assignments) ? detail.assignments : [];
     const assignmentsHeading = document.createElement('h3');
-    assignmentsHeading.textContent = 'Asignaciones';
+    assignmentsHeading.textContent = assignments.length ? 'Asignaciones (' + assignments.length + ')' : 'Asignaciones';
     assignmentsSection.appendChild(assignmentsHeading);
 
-    const assignments = Array.isArray(detail.assignments) ? detail.assignments : [];
     if (!assignments.length) {
       const empty = document.createElement('p');
       empty.className = 'directory-person-view-empty';
       empty.textContent = 'No hay asignaciones dentro del ámbito autorizado.';
       assignmentsSection.appendChild(empty);
     } else {
+      const cards = document.createElement('div');
+      cards.className = 'directory-person-view-assignments';
       assignments.forEach((assignment, index) => {
         const card = document.createElement('article');
         card.className = 'directory-person-view-assignment';
-        const heading = document.createElement('h4');
-        heading.textContent = 'Asignación ' + (index + 1);
+        const heading = document.createElement('div');
+        heading.className = 'directory-person-view-assignment-heading';
+        const title = document.createElement('h4');
+        title.textContent = assignment.cargo_name || assignment.cargo_id || ('Asignación ' + (index + 1));
+        const status = document.createElement('span');
+        status.className = isActive(assignment)
+          ? 'directory-person-view-status directory-person-view-status--active'
+          : 'directory-person-view-status directory-person-view-status--inactive';
+        status.textContent = isActive(assignment) ? 'Activo' : 'Inactivo';
+        heading.append(title, status);
         const list = document.createElement('dl');
         list.className = 'directory-person-view-fields';
         appendDirectoryDetailFields(list, [
-          { label: 'Cargo', value: assignment.cargo_name || assignment.cargo_id },
           { label: 'Condición del cargo', value: assignment.condicion_cargo_name || assignment.condicion_cargo },
           { label: 'Sede', value: assignment.sede_name },
           { label: 'Local', value: assignment.local_name },
           { label: 'Dependencia / órgano / unidad', value: assignment.estructura_path || assignment.estructura_name },
           { label: 'Referencia o ubicación', value: assignment.referencia },
           { label: 'Anexo', value: assignment.anexo },
-          { label: 'Observaciones', value: assignment.observaciones },
-          { label: 'Estado', value: isActive(assignment) ? 'Activo' : 'Inactivo' },
-          { label: 'Orden', value: assignment.order }
+          { label: 'Observaciones', value: assignment.observaciones }
         ]);
         card.append(heading, list);
-        assignmentsSection.appendChild(card);
+        cards.appendChild(card);
       });
+      assignmentsSection.appendChild(cards);
     }
     content.appendChild(assignmentsSection);
     return content;
@@ -1555,7 +1603,7 @@ const DirectoryPage = (() => {
     }
   }
 
-  function buildDirectoryForm(record) {
+  function buildDirectoryForm(record, photoBaseUrl) {
     const editing=Boolean(record),scopes=state.formScopes||[];
     const siteScopes=scopes.filter(s=>s.type==='SEDE'&&s.referenceId);
     const structureScopes=scopes.filter(s=>s.type==='ESTRUCTURA_ORG'&&s.referenceId);
@@ -1688,13 +1736,14 @@ const DirectoryPage = (() => {
         assignments:(detail.assignments||[]).map(item=>Object.assign({},item))
       })
       :null;
-    const formData=buildDirectoryForm(person),template=document.createElement('template');
+    state.photoBaseUrl=response.photoBaseUrl || detail&&detail.photoBaseUrl || '';
+    const formData=buildDirectoryForm(person,state.photoBaseUrl),template=document.createElement('template');
     template.innerHTML=formData.html.trim();
     SUNARPUI.openModal({title:modalTitle,content:template.content,size:'xl'});
     const photoInput=document.getElementById('directoryFormImageId');
     const photoPreview=document.getElementById('directoryPhotoPreview');
     if(photoInput&&photoPreview){
-      const refreshPhotoPreview=()=>renderDirectoryPhotoPreview(photoInput.value,photoPreview);
+      const refreshPhotoPreview=()=>renderDirectoryPhotoPreview(photoInput.value,photoPreview,state.photoBaseUrl);
       photoInput.addEventListener('input',refreshPhotoPreview);
       refreshPhotoPreview();
     }

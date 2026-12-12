@@ -60,13 +60,22 @@ imagenes/upload/fotografias-personal/sedes/sede-central/PER_001-armando-miguel-s
 
 Antes de sincronizar el Gestor, el responsable debe añadir manualmente la columna `image_id` al encabezado de `servidores datos personales`, después de `fecha_cese`. El código no modifica la hoja real ni crea columnas automáticamente. La edición conserva el valor existente cuando el payload omite `image_id`; un valor vacío enviado expresamente permite retirar la ruta.
 
-El formulario usa un input de texto; no ofrece carga de archivos. La vista previa acepta rutas relativas seguras bajo `imagenes/` y las resuelve con la base del documento actual (`document.baseURI`), sin configurar un dominio, CDN o prefijo externo. Si esa ruta no está publicada en el mismo origen, la interfaz muestra el estado de error de carga y conserva el texto de la ruta.
+El formulario usa un input de texto; no ofrece carga de archivos. La ruta almacenada sigue siendo relativa y no incluye dominio:
+
+`imagenes/upload/fotografias-personal/...`
+
+El Gestor se ejecuta dentro de un iframe de Apps Script cuyo origen puede ser `script.googleusercontent.com`; por eso no debe resolver las fotografías con `document.baseURI`. En las Propiedades de secuencia de comandos del proyecto Gestor se configura una vez:
+
+- Clave: `INTRANET_PUBLIC_ORIGIN`.
+- Valor: origen HTTPS público de la intranet, sin ruta ni barra final (por ejemplo, `https://<host-publico>`).
+
+El backend deriva la base pública `<origen>/intranet/` y el navegador construye `<origen>/intranet/imagenes/...`. Así, la ruta no se antepone al dominio temporal del iframe. La configuración del origen es necesaria para habilitar la vista previa; si todavía no está definida durante el trabajo local, el Gestor conserva `image_id` y muestra que la vista previa se habilitará al configurar la URL pública. El código no fija ni inventa el dominio institucional.
 
 ### Lectura de la ficha «Ver»
 
 La acción «Ver» utiliza el endpoint `getDirectoryPersonViewById(personaId)`, que vuelve a exigir `INFORMACION_PERSONAL_VER` en servidor. No reutiliza `getDirectoryPersonById()`, reservado al formulario y protegido por `INFORMACION_PERSONAL_EDITAR`. El endpoint de lectura consulta las asignaciones con el mismo mecanismo de autorización y ámbito de SUNARP Core; por ello, la ficha muestra únicamente las asignaciones autorizadas para el solicitante.
 
-La presentación agrupa los datos de identidad y personales en una sección, y cada asignación en un bloque independiente. No se deriva la ficha completa de las columnas resumidas de la tabla ni se muestran por separado todas las propiedades auxiliares de ubicación.
+La ficha presenta una cabecera de identidad con fotografía, nombre, correo e identificador; los datos personales se organizan en dos columnas. Cada asignación tiene su propia tarjeta y sus campos también se distribuyen en dos columnas. Las fechas se muestran como `dd/mm/aaaa`, no como la representación textual completa del objeto Date de JavaScript. En pantallas estrechas, las cuadrículas pasan a una columna. No se deriva la ficha completa de las columnas resumidas de la tabla ni se muestran identificadores auxiliares de ordenamiento.
 
 ---
 
@@ -663,3 +672,10 @@ Para TOTAL y SEDE, Local sigue siendo un filtro de exploración porque esos ámb
 La tabla continúa mostrando todos los registros ya autorizados cuando no se ha seleccionado un filtro opcional. La cascada solo reduce ese conjunto. La respuesta del servidor y la autorización central siguen siendo la autoridad: ocultar o mostrar un selector no concede permisos.
 
 La implementación resuelve esta política mediante un plan de entrada derivado de filterContract.scopes, referenceId e includeDescendants. El plan distingue modo de selección Local y modo de navegación jerárquica; el modo de ámbito ESTRUCTURA_ORG calcula sus nodos navegables desde las rutas orgánicas autorizadas y no requiere localFilter.value.
+
+
+### Rendimiento de la ficha y formularios
+
+El bootstrap de catálogos, el precalentamiento del contexto y la construcción del detalle no cargan toda la pestaña `personas` cuando solo se necesita una identidad. Esas operaciones reutilizan los catálogos agrupados y cacheados de SUNARP Core; la ficha concreta obtiene la identidad mediante `findRecordsByFields` por `persona_id`, mantiene la consulta autorizada de asignaciones y consulta `servidores datos personales` por `servidor_id`.
+
+La consulta de historial conserva la caché compartida por registro. El servicio registra en el log los tiempos de autorización, consulta/índice, mapeo, total de eventos y acierto de caché. Las mediciones permiten identificar el tramo lento sin cambiar el contrato de paginación ni los permisos.

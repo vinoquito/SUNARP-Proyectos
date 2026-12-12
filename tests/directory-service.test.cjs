@@ -142,7 +142,7 @@ test('el bootstrap de formulario verifica capacidades y mantiene la autorizació
   const helperEnd = serviceSource.indexOf('function getDirectoryFormBootstrap()', helperStart);
   const helper = serviceSource.slice(helperStart, helperEnd);
   assert.match(helper, /includeDocumentTypes: false/);
-  assert.match(helper, /includePeople: true/);
+  assert.match(helper, /includePeople: false/);
   assert.match(helper, /key: 'documentTypes'/);
   assert.match(helper, /key: 'conditionCargo'/);
   assert.match(helper, /supplementalCatalogMs/);
@@ -152,7 +152,7 @@ test('el bootstrap de formulario verifica capacidades y mantiene la autorizació
   const personEnd = serviceSource.indexOf('\nfunction ', personStart + 10);
   const personBuilder = serviceSource.slice(builderStart, builderEnd);
   const personDetail = serviceSource.slice(personStart, personEnd);
-  assert.match(personBuilder, /includePeople: true/);
+  assert.match(personBuilder, /includePeople: false/);
   assert.match(personBuilder, /includeDocumentTypes: true/);
   assert.match(personBuilder, /_directoryFormatDateInput_\(rawPersonalData\.fecha_nacimiento\)/);
   assert.match(personBuilder, /_directoryEnrichAssignment_\(/);
@@ -301,6 +301,7 @@ vm.runInContext(
     'normalizeDate: _directoryNormalizeDateInput_,' +
     'formatDateInput: _directoryFormatDateInput_,' +
     'normalizeImageId: _directoryNormalizeImageId_,' +
+    'publicImageBaseUrl: _directoryGetPublicImageBaseUrl_,' +
     'assertDocumentAvailable: _directoryAssertDocumentAvailable_,' +
     'generateId: _directoryGenerateId_,' +
     'getNextOrder: _directoryGetNextOrder_,' +
@@ -1099,6 +1100,49 @@ test('el catálogo de tipos de documento se resuelve exclusivamente desde Global
   }]);
   assert.equal(source.sourceKey, 'MASTER_DATA');
   assert.equal(source.sheetName, 'tipo_documento_identidad');
+});
+
+test('las fotos usan la ruta pública de la intranet y no el origen del iframe', () => {
+  const context = vm.createContext({
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: name => name === 'INTRANET_PUBLIC_ORIGIN'
+          ? 'https://intranet.ejemplo.gob.pe'
+          : ''
+      })
+    }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  assert.equal(context._directoryGetPublicImageBaseUrl_(), 'https://intranet.ejemplo.gob.pe/intranet/');
+  const resolver = extractFrontendFunction('resolveDirectoryPhotoUrl');
+  const uiContext = vm.createContext({ key: value => String(value || ''), URL });
+  vm.runInContext(resolver + '\nthis.resolvePhoto = resolveDirectoryPhotoUrl;', uiContext);
+  assert.equal(
+    uiContext.resolvePhoto('imagenes/upload/foto.jpg', 'https://intranet.ejemplo.gob.pe/intranet/'),
+    'https://intranet.ejemplo.gob.pe/intranet/imagenes/upload/foto.jpg'
+  );
+  assert.equal(uiContext.resolvePhoto('imagenes/upload/foto.jpg', 'https://script.googleusercontent.com/'), '');
+});
+
+test('Ver presenta las fechas como dd/mm/aaaa incluso cuando RPC devuelve objetos Date', () => {
+  const formatter = extractFrontendFunction('formatDirectoryDisplayDate');
+  const context = vm.createContext({ Date });
+  vm.runInContext(formatter + '\nthis.formatDate = formatDirectoryDisplayDate;', context);
+  assert.equal(context.formatDate('1971-12-03'), '03/12/1971');
+  assert.equal(context.formatDate(new Date('2025-12-02T05:00:00.000Z')), '02/12/2025');
+  assert.equal(
+    context.formatDate('Fri Dec 03 1971 00:00:00 GMT-0500 (hora estándar de Perú)'),
+    '03/12/1971'
+  );
+});
+
+test('Ver muestra documento y fotografía; distribuye los campos de asignaciones en dos columnas', () => {
+  assert.match(frontendSource, /personalData\.tipo_documento_name \|\| personalData\.tipo_documento/);
+  assert.match(frontendSource, /personalData\.numero_documento \|\| detail\.numero_documento/);
+  assert.match(frontendSource, /renderDirectoryPhotoPreview\(imageId, photo, detail\.photoBaseUrl\)/);
+  assert.match(frontendSource, /formatDirectoryDisplayDate/);
+  assert.match(frontendSource, /directory-person-view-profile/);
+  assert.match(viewSource, /directory-person-view-fields\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });
 
 test('acepta fechas ISO válidas y campos de fecha vacíos', () => {
@@ -2417,12 +2461,12 @@ test('warmDirectoryContextCache exige permiso y precarga contexto sin devolver p
   };
   const result = vmContext.warmDirectoryContextCache();
   assert.equal(requiredPermission, 'INFORMACION_PERSONAL_VER');
-  assert.equal(receivedOptions.includePeople, true);
+  assert.equal(receivedOptions.includePeople, false);
   assert.equal(receivedOptions.includeAssignments, false);
   assert.equal(receivedOptions.includePersonalData, false);
   assert.equal(receivedOptions.includeDocumentTypes, false);
   assert.equal(result.warmed, true);
-  assert.equal(result.peopleRowsLoaded, 2);
+  assert.equal(result.peopleSourceLoaded, false);
   assert.equal(Object.prototype.hasOwnProperty.call(result, 'personas'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(result, 'records'), false);
 });
@@ -2635,12 +2679,13 @@ test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuari
   ];
   vmContext._directoryLoadContext_ = options => {
     assert.equal(options.includeAssignments, false);
-    assert.equal(options.includePeople, true);
+    assert.equal(options.includePeople, false);
     assert.equal(options.includePersonalData, false);
     assert.equal(options.includeDocumentTypes, true);
-    return { personas: [person], asignaciones: [], documentTypes: [], condicionCargo: [],
+    return { personas: [], asignaciones: [], documentTypes: [], condicionCargo: [],
       estructuraLocal: [], estructuraOrg: [], locales: [], cargos: [], sedes: [] };
   };
+  vmContext._directoryFindPersonById_ = id => { assert.equal(id, 'PER_007'); return person; };
   vmContext._directoryResolveDocumentTypesSource_ = () => 'documentTypes';
   vmContext._directoryBuildRelations_ = () => [];
   vmContext._directoryResolveAssignmentLocation_ = () => ({ relation: null, local: null, estructura_id: '', sede_id: '' });

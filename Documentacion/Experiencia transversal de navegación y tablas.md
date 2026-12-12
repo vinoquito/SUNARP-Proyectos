@@ -35,7 +35,7 @@ Si el módulo no declara `recordFields`, se conserva el comportamiento general d
 
 Agentes SUNARP adopta este patrón mediante `AGENT_RECORD_FIELD_DEFINITIONS` y `recordFields: getAgentRecordFields`. La tabla muestra Agente, Sede, Ubicación resumida y Estado; la ficha y Excel/PDF muestran los campos editables y el identificador de solo lectura. Se omite Sede cuando el formulario la fija por ámbito y no la presenta como selector. El campo Estado no se exporta porque no forma parte del formulario de edición.
 
-Información de personal tiene una ficha de lectura compuesta por persona y múltiples asignaciones. Su acción «Ver» del módulo sustituye expresamente el detalle genérico del DataTable y reutiliza el modal de SUNARP UI; presenta los datos personales en una sección y cada asignación en un bloque. El endpoint de esa lectura es `getDirectoryPersonViewById()` y exige `INFORMACION_PERSONAL_VER` en servidor. No reutiliza el endpoint de edición ni exige `INFORMACION_PERSONAL_EDITAR`. La consulta entrega solo las asignaciones que superan la autorización y el ámbito efectivos del solicitante.
+Información de personal tiene una ficha de lectura compuesta por persona y múltiples asignaciones. Su acción «Ver» sustituye el detalle genérico del DataTable y reutiliza el modal de SUNARP UI. La cabecera muestra fotografía, nombre, correo e identificador; los datos personales y cada tarjeta de asignación distribuyen los campos en dos columnas, con adaptación a una columna en pantallas estrechas. Las fechas se presentan como `dd/mm/aaaa`. El endpoint `getDirectoryPersonViewById()` exige `INFORMACION_PERSONAL_VER` en servidor; no reutiliza el endpoint de edición ni exige `INFORMACION_PERSONAL_EDITAR`. La consulta entrega solo las asignaciones que superan la autorización y el ámbito efectivos del solicitante. La fotografía se resuelve contra el origen público configurado en `INTRANET_PUBLIC_ORIGIN`, bajo `/intranet/imagenes/`, nunca contra el origen del iframe de Apps Script.
 
 El historial de Información de personal también utiliza el componente compartido. Cada página consultada inicia el loader localizado mediante `beginLoading(content)`, que se libera en el `finally` de esa página; no se emplea el loader global.
 
@@ -44,3 +44,8 @@ El historial de Información de personal también utiliza el componente comparti
 - Resumen y selector de tamaño de página se colocan arriba de la tabla.
 - El selector de descarga se ubica a la derecha de esa misma franja.
 - El número de página y los botones «Anterior» / «Siguiente» permanecen debajo de la tabla.
+
+
+### Rendimiento de Información de personal
+
+El precalentamiento de contexto y el bootstrap de formulario no leen el conjunto completo de personas: utilizan las fuentes de catálogos agrupadas y cacheadas por SUNARP Core. «Ver» y «Editar» localizan la identidad por `persona_id`, mantienen la consulta autorizada de asignaciones y obtienen los datos personales por `servidor_id`. El historial conserva la caché central compartida y registra tiempos de autorización, consulta del índice y mapeo en el log del servidor.

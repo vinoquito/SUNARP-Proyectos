@@ -1663,7 +1663,7 @@ function _directoryBuildFormCatalogPayload_(auth, requestStartedAt, authorizatio
   const contextStartedAt = Date.now();
   const context = _directoryLoadContext_({
     includePersonalData: false,
-    includePeople: true,
+    includePeople: false,
     includeAssignments: false,
     includeDocumentTypes: false,
     validateSnapshot: false
@@ -1738,6 +1738,7 @@ function _directoryBuildFormCatalogPayload_(auth, requestStartedAt, authorizatio
       responseMappingMs: mappingElapsed
     }
   };
+  result.photoBaseUrl = _directoryGetPublicImageBaseUrl_();
   result.diagnostics = diagnostics;
   console.log('[DirectoryService] Form catalog timing:', JSON.stringify(diagnostics));
   return result;
@@ -2811,7 +2812,7 @@ function _directoryBuildPersonDetail_(id, authorization) {
   const contextStartedAt = Date.now();
   const context = _directoryLoadContext_({
     includePersonalData: false,
-    includePeople: true,
+    includePeople: false,
     includeAssignments: false,
     includeDocumentTypes: true,
     validateSnapshot: false
@@ -2836,14 +2837,8 @@ function _directoryBuildPersonDetail_(id, authorization) {
   }
 
   const personLookupStartedAt = Date.now();
-  const matchingPeople = (context.personas || []).filter(item =>
-    _directoryKey_(item.persona_id) === id
-  );
+  const person = _directoryFindPersonById_(id);
   const personLookupMs = Date.now() - personLookupStartedAt;
-  if (matchingPeople.length > 1) {
-    throw new Error('El identificador de persona está duplicado en el directorio.');
-  }
-  const person = matchingPeople[0] || null;
   if (!person) {
     throw new Error('Las asignaciones autorizadas no tienen una identidad válida en el directorio.');
   }
@@ -2901,7 +2896,10 @@ function _directoryBuildPersonDetail_(id, authorization) {
       personalDataLookupMs,
       responseMappingMs: mappingMs
     },
-    assignments: assignments.length
+    assignments: assignments.length,
+    personalDataFound: Boolean(rawPersonalData),
+    documentTypeResolved: Boolean(documentType),
+    photoPathPresent: Boolean(rawPersonalData && rawPersonalData.image_id)
   };
 
   return Object.assign({}, person, {
@@ -2970,7 +2968,7 @@ function _directoryGetPersonDetailForPermission_(personaId, permissionCode) {
     assignments: cached.value.assignments.length
   }));
 
-  return Object.assign({}, cached.value, { diagnostics });
+  return Object.assign({}, cached.value, { diagnostics, photoBaseUrl: _directoryGetPublicImageBaseUrl_() });
 }
 
 function getDirectoryPersonById(personaId) {
@@ -3224,6 +3222,26 @@ function _directoryAssertDocumentAvailable_(type, number, records, excludedPerso
   }
   return { tipo_documento: normalizedType, numero_documento: normalizedNumber };
 }
+/**
+ * Las imágenes se sirven desde el sitio estático de la intranet, no desde el
+ * iframe temporal de Apps Script. El origen público se configura en
+ * Propiedades de secuencia de comandos del proyecto Gestor.
+ */
+function _directoryGetPublicImageBaseUrl_() {
+  if (typeof PropertiesService === 'undefined') return '';
+  const properties = PropertiesService.getScriptProperties();
+  const configuredOrigin = _directoryText_(
+    properties.getProperty('INTRANET_PUBLIC_ORIGIN')
+  ).replace(/\/+$/, '');
+  if (!configuredOrigin) return '';
+  if (!/^https:\/\/[^\/\s?#@]+$/i.test(configuredOrigin)) {
+    throw new Error(
+      'La propiedad INTRANET_PUBLIC_ORIGIN debe contener únicamente el origen HTTPS público de la intranet.'
+    );
+  }
+  return configuredOrigin + '/intranet/';
+}
+
 function _directoryFormatDateInput_(value) {
   if (value === null || value === undefined || value === '') return '';
   if (value instanceof Date && !isNaN(value.getTime())) {
@@ -4219,7 +4237,7 @@ function warmDirectoryContextCache() {
   const contextStartedAt = Date.now();
   const context = _directoryLoadContext_({
     includePersonalData: false,
-    includePeople: true,
+    includePeople: false,
     includeAssignments: false,
     includeDocumentTypes: false,
     validateSnapshot: false
@@ -4230,7 +4248,7 @@ function warmDirectoryContextCache() {
     serverMs: Date.now() - startedAt,
     authorizationMs: authorizationElapsed,
     contextMs: contextElapsed,
-    peopleRowsLoaded: (context.personas || []).length,
+    peopleSourceLoaded: false,
     catalogCounts: {
       sites: (context.sedes || []).length,
       locals: (context.locales || []).length,
