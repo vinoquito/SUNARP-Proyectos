@@ -679,3 +679,79 @@ La implementación resuelve esta política mediante un plan de entrada derivado 
 El bootstrap de catálogos, el precalentamiento del contexto y la construcción del detalle no cargan toda la pestaña `personas` cuando solo se necesita una identidad. Esas operaciones reutilizan los catálogos agrupados y cacheados de SUNARP Core; la ficha concreta obtiene la identidad mediante `findRecordsByFields` por `persona_id`, mantiene la consulta autorizada de asignaciones y consulta `servidores datos personales` por `servidor_id`.
 
 La consulta de historial conserva la caché compartida por registro. El servicio registra en el log los tiempos de autorización, consulta/índice, mapeo, total de eventos y acierto de caché. Las mediciones permiten identificar el tramo lento sin cambiar el contrato de paginación ni los permisos.
+
+
+
+---
+
+## 17. Revisión de centralización en SUNARP Core — 12 de diciembre de 2026
+
+Esta sección actualiza el estado técnico de las secciones anteriores. Las descripciones de los índices DFS y de recorridos de `parent_id` implementados directamente en `DirectoryScripts.html` o `DirectoryService.js` reflejan una etapa anterior. La jerarquía organizacional utilizada actualmente por Información de personal se construye en SUNARP Core.
+
+### 17.1. API central disponible
+
+La API pública de `Backend/SUNARP Core/CoreOrganizationHierarchy.js` dispone de:
+
+- `buildOrganizationHierarchy(records, options)`: valida el catálogo y devuelve `roots`, `nodes` y `total`. Cada nodo contiene `pathParts`, `path`, `orderPath`, `ancestorIds`, `childrenIds`, `descendantIds` y `children` anidados.
+- `getOrganizationAncestors(records, nodeId, options)`: obtiene los antecesores desde la raíz.
+- `getOrganizationDescendants(records, nodeId, options)`: obtiene los descendientes en profundidad.
+- `resolveOrganizationPath(records, siteId, names, options)`: resuelve una ruta exacta dentro de una sede.
+
+La construcción valida identificadores duplicados o vacíos, nombres y sedes; rechaza padres inexistentes o inactivos, cruces de sede y ciclos. Por defecto solo incorpora nodos activos. `includeInactive: true` permite resolver rutas históricas, no habilita nodos inactivos en selectores operativos.
+
+Core no accede a hojas desde estas funciones y no concede permisos. La consulta de datos, el contexto autorizado y la comprobación de ámbito siguen siendo responsabilidades del repositorio y de CoreAuthorization/DataQuery.
+
+### 17.2. Consumo desde el backend de Información de personal
+
+`_directoryBuildSiteData_()` construye `catalogs.organizationHierarchy` a partir de los nodos orgánicos que corresponden a la instantánea autorizada de la sede. El catálogo de formulario también devuelve una jerarquía Core. Los servicios del Gestor consumen estos metadatos:
+
+- `_directoryBuildRelations_()` toma `node.path` para completar la ruta de la estructura asociada a `estructura_local`.
+- `_directoryBuildFilterContract_()` utiliza `node.ancestorIds` para identificar los ancestros contextuales.
+- `_directorySortAssignments_()` utiliza `node.orderPath` para ordenar por la ruta institucional, sin reconstruir la ruta desde `parent_id`.
+- `_directoryGetStructureIds_()` deriva los descendientes a partir de `ancestorIds`.
+
+Se retiraron los recorridos de jerarquía que realizaban `_directoryGetStructurePath_()` y `_directoryGetStructureOrderPath_()`. La creación de relaciones físicas `estructura_local` sigue siendo específica del Gestor: Core construye el árbol orgánico, pero no reemplaza la resolución entre estructura y local.
+
+### 17.3. Consumo desde DirectoryScripts.html
+
+La página recibe `catalogs.organizationHierarchy` y crea únicamente un mapa de búsqueda por identificador para localizar nodos ya construidos por Core. Los filtros utilizan:
+
+- `hierarchy.roots` para las raíces;
+- `node.children` para avanzar un nivel por vez;
+- `node.ancestorIds` para determinar rutas y pertenencia a subárboles;
+- `node.pathParts` y `node.path` para presentar la dependencia.
+
+Se retiraron de la página la construcción propia de `childrenByParent`, los recorridos de `parent_id`, las rutas calculadas localmente y los intervalos DFS usados para detectar pertenencia a subárboles. El plan de entrada por ámbito, la selección de los nodos que tienen asignaciones visibles y el filtro físico por Local siguen en el Gestor porque dependen de las reglas funcionales de Información de personal; no reconstruyen el árbol ni amplían la autorización.
+
+Se mantiene la distinción del modelo: `estructura_org.parent_id` define la jerarquía orgánica; `estructura_local` define la adscripción física; `locales.parent_id`, cuando se utiliza, describe la jerarquía de locales y no se entrega a la API de jerarquía orgánica.
+
+### 17.4. Reutilización de asignaciones al abrir «Ver»
+
+La tabla de la sede contiene la instantánea de asignaciones que ya superó la autorización del servidor. El modal «Ver» obtiene de esa misma colección las asignaciones de la persona; ya no llama al flujo de detalle que ejecutaba otra consulta individual de asignaciones mediante `_directoryExecuteAssignmentQuery_()`.
+
+El servidor recibe la persona y la sede seleccionada y vuelve a comprobar que existan asignaciones de esa persona dentro de la instantánea autorizada de esa sede. Después recupera únicamente la ficha de `servidores datos personales` por `servidor_id`. La instantánea de servidor se obtiene mediante `getDirectorySiteData()` y puede reutilizar la caché de SUNARP Core; la autorización se sigue verificando en cada solicitud.
+
+**Alcance del detalle:** las asignaciones que se muestran en «Ver» son las de la sede actualmente consultada en la tabla. No se presentan como si fueran todas las asignaciones de otras sedes que el usuario pudiera tener autorizadas en una sesión distinta.
+
+### 17.5. Persistencia de la caché del navegador
+
+La caché de la sede ya no depende únicamente del `Map` en memoria. La instantánea se conserva en `sessionStorage`, con una clave que combina la huella de autorización recibida de `getDirectoryInitialData()` y el identificador de sede.
+
+- Tiempo de vigencia: diez minutos desde la recepción del snapshot.
+- Aislamiento: una huella distinta de usuario/permisos/ámbitos produce otra clave y no reutiliza la instantánea anterior.
+- La acción explícita de actualizar una sede retira su entrada de memoria y de `sessionStorage`.
+- La caché en memoria mantiene un máximo de cinco sedes; las entradas expulsadas también se retiran del almacenamiento de sesión.
+- Si el navegador bloquea el almacenamiento o se alcanza su cuota, la aplicación conserva el fallback en memoria y puede volver a consultar el servidor.
+
+La sesión puede conservar datos durante el TTL aunque cambien fuentes externas que no hayan invalidado el snapshot del navegador. Por ello, la actualización explícita o el vencimiento siguen siendo relevantes; la caché no se debe interpretar como sincronización instantánea con cambios externos.
+
+### 17.6. Eliminación de precargas que bloqueaban la carga inicial
+
+Se retiró el `warmDirectoryContextCache()` del flujo de entrada de esta pantalla. La carga de sede ya no espera una llamada RPC de precalentamiento que generaba otra variante de contexto y no era necesaria para la consulta principal. Los catálogos del formulario también dejaron de descargarse al ingresar; `getDirectoryFormBootstrap()` se solicita cuando el usuario abre Nuevo o Editar.
+
+### 17.7. Pruebas y estado de despliegue
+
+Las pruebas del consumidor se actualizaron para comprobar el uso de los nodos de Core, los filtros por ámbito y Local, la selección de subárbol, la reutilización de asignaciones al abrir «Ver» y la persistencia/aislamiento de la caché de sesión. Las pruebas Core comprueban `orderPath` y la opción `includeInactive`.
+
+La aprobación de CI y su número de pruebas deben leerse desde la ejecución más reciente del HEAD de esta rama; una ejecución anterior no valida commits posteriores. No se ha realizado `clasp push`, despliegue ni prueba funcional sobre las hojas reales como parte de esta actualización.
+
