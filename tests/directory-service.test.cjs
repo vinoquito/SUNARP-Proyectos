@@ -11,6 +11,7 @@ const frontendPath = path.join(root, 'Backend/Gestor de intranet SUNARP/Director
 const viewPath = path.join(root, 'Backend/Gestor de intranet SUNARP/ViewDirectorios.html');
 const coreTestsPath = path.join(root, 'Backend/SUNARP Core/DataCoreTests.js');
 const coreRepositoryPath = path.join(root, 'Backend/SUNARP Core/DataRepository.js');
+const coreOrganizationHierarchyPath = path.join(root, 'Backend/SUNARP Core/CoreOrganizationHierarchy.js');
 const uiDataTablePath = path.join(root, 'Backend/SUNARP UI/UIDataTableScripts.html');
 const uiScriptsPath = path.join(root, 'Backend/SUNARP UI/UIScripts.html');
 const uiStylesPath = path.join(root, 'Backend/SUNARP UI/UIStyles.html');
@@ -22,6 +23,7 @@ const frontendSource = fs.readFileSync(frontendPath, 'utf8');
 const viewSource = fs.readFileSync(viewPath, 'utf8');
 const coreTestsSource = fs.readFileSync(coreTestsPath, 'utf8');
 const coreRepositorySource = fs.readFileSync(coreRepositoryPath, 'utf8');
+const coreOrganizationHierarchySource = fs.readFileSync(coreOrganizationHierarchyPath, 'utf8');
 const uiDataTableSource = fs.readFileSync(uiDataTablePath, 'utf8');
 const uiScriptsSource = fs.readFileSync(uiScriptsPath, 'utf8');
 const uiStylesSource = fs.readFileSync(uiStylesPath, 'utf8');
@@ -295,6 +297,10 @@ test('la cascada de asignaciones reutiliza el mismo resolver jerárquico que usa
 });
 
 const sandbox = vm.createContext({});
+vm.runInContext(coreOrganizationHierarchySource, sandbox, {
+  filename: 'CoreOrganizationHierarchy.js'
+});
+vm.runInContext('this.SUNARPCore = { buildOrganizationHierarchy };', sandbox);
 vm.runInContext(
   serviceSource + String.fromCharCode(10) + 'this.directoryTestApi = {' +
     'normalizeDocument: _directoryNormalizeDocument_,' +
@@ -385,65 +391,92 @@ function extractFrontendFunction(functionName) {
   }
   return '';
 }
-const hierarchyIndexSource = extractFrontendFunction('_directoryBuildHierarchyClientIndex_');
-const hierarchySubtreeSource = extractFrontendFunction('_directoryMatchesHierarchySubtree_');
-assert.ok(hierarchyIndexSource, 'El frontend debe precalcular sus índices jerárquicos por sede');
-assert.ok(hierarchySubtreeSource, 'El frontend debe resolver pertenencia a subárbol mediante índice');
-const hierarchyIndexSandbox = vm.createContext({});
-vm.runInContext(
-  hierarchyIndexSource + '\n' + hierarchySubtreeSource +
-    '\nthis.buildIndex = _directoryBuildHierarchyClientIndex_;' +
-    '\nthis.matchesSubtree = _directoryMatchesHierarchySubtree_;',
-  hierarchyIndexSandbox,
-  { filename: 'DirectoryHierarchyIndex.js' }
-);
+const hierarchyIndexSource = extractFrontendFunction('_directoryBuildCoreHierarchyIndex_');
+const hierarchyFilterSource = extractFrontendFunction('_directoryBuildHierarchyFilterSets_');
 const localHierarchySource = extractFrontendFunction('_directoryBuildLocalHierarchyFilterSets_');
-assert.ok(localHierarchySource, 'El frontend debe derivar estructuras desde el local seleccionado');
-vm.runInContext(
-  localHierarchySource + '\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;',
-  hierarchyIndexSandbox,
-  { filename: 'DirectoryLocalHierarchy.js' }
-);
-const accessFilterPlanSource = extractFrontendFunction('_directoryGetAccessFilterPlan_');
-assert.ok(accessFilterPlanSource, 'El frontend debe resolver el nivel inicial según el ámbito concedido');
-vm.runInContext(
-  accessFilterPlanSource + '\nthis.getAccessFilterPlan = _directoryGetAccessFilterPlan_;',
-  hierarchyIndexSandbox,
-  { filename: 'DirectoryAccessFilterPlan.js' }
-);
-
-
-const hierarchyHelperMatch = frontendScript.match(/function _directoryBuildHierarchyFilterSets_\([\s\S]*?\n  \}/);
-assert.ok(hierarchyHelperMatch, 'El frontend debe calcular las rutas de estructuras con asignaciones autorizadas');
 const hierarchyChildrenSource = extractFrontendFunction('_directoryGetSelectableHierarchyChildren_');
-const hierarchyScopeRootsSource = extractFrontendFunction('_directoryGetHierarchyScopeRoots_');
-const hierarchySelectionSource = extractFrontendFunction('_directoryMatchesHierarchySelection_');
-assert.ok(hierarchyChildrenSource, 'El frontend debe resolver únicamente hijos jerárquicos directos');
-assert.ok(hierarchyScopeRootsSource, 'El frontend debe resolver las raíces orgánicas de cada ámbito');
-assert.ok(hierarchySelectionSource, 'El frontend debe respetar el alcance de la raíz seleccionada');
+const hierarchySubtreeSource = extractFrontendFunction('_directoryMatchesHierarchySubtree_');
+
+test('Información de personal consume el árbol e índices entregados por SUNARP Core', () => {
+  assert.ok(hierarchyIndexSource, 'La página debe indexar la respuesta de Core, no reconstruir la jerarquía.');
+  assert.ok(hierarchyFilterSource, 'La selección de rutas debe usar metadatos de Core.');
+  assert.ok(localHierarchySource, 'El filtro LOCAL debe derivar rutas desde ancestorIds de Core.');
+  assert.ok(hierarchyChildrenSource, 'La cascada debe leer los hijos entregados por Core.');
+  assert.ok(hierarchySubtreeSource, 'La selección de subárbol debe consultar ancestorIds de Core.');
+
+  assert.match(serviceSource, /SUNARPCore\.buildOrganizationHierarchy\(/);
+  assert.match(serviceSource, /node\.ancestorIds/);
+  assert.match(serviceSource, /node\.orderPath/);
+  assert.doesNotMatch(serviceSource, /function _directoryGetStructurePath_\(/);
+  assert.doesNotMatch(serviceSource, /function _directoryGetStructureOrderPath_\(/);
+  assert.doesNotMatch(serviceSource, /while\s*\(current\)[\s\S]{0,500}current\.parent_id/);
+
+  assert.match(frontendSource, /catalogs\.organizationHierarchy/);
+  assert.match(frontendSource, /_directoryBuildCoreHierarchyIndex_\(/);
+  assert.match(frontendSource, /parent\.children/);
+  assert.match(frontendSource, /node\.ancestorIds/);
+  assert.doesNotMatch(frontendSource, /parent_id/);
+  assert.doesNotMatch(frontendSource, /_directoryBuildHierarchyClientIndex_/);
+  assert.doesNotMatch(frontendSource, /subtreeIntervalsByStructureId/);
+  assert.doesNotMatch(frontendSource, /structurePathById/);
+});
+
 const hierarchySandbox = vm.createContext({});
+vm.runInContext(coreOrganizationHierarchySource, hierarchySandbox, {
+  filename: 'CoreOrganizationHierarchy.js hierarchy fixture'
+});
 vm.runInContext(
-  hierarchyHelperMatch[0] + '\n' + hierarchyChildrenSource +
-    '\n' + hierarchySubtreeSource + '\n' + hierarchyScopeRootsSource +
-    '\n' + hierarchySelectionSource +
-    '\nthis.buildHierarchyFilterSets = _directoryBuildHierarchyFilterSets_;' +
-    '\nthis.getSelectableChildren = _directoryGetSelectableHierarchyChildren_;' +
-    '\nthis.getHierarchyScopeRoots = _directoryGetHierarchyScopeRoots_;' +
-    '\nthis.matchesHierarchySelection = _directoryMatchesHierarchySelection_;',
+  hierarchyIndexSource + '\\n' + hierarchyFilterSource + '\\n' +
+    localHierarchySource + '\\n' + hierarchyChildrenSource + '\\n' +
+    hierarchySubtreeSource +
+    '\\nthis.buildCoreHierarchyIndex = _directoryBuildCoreHierarchyIndex_;' +
+    '\\nthis.buildHierarchyFilterSets = _directoryBuildHierarchyFilterSets_;' +
+    '\\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;' +
+    '\\nthis.getSelectableChildren = _directoryGetSelectableHierarchyChildren_;' +
+    '\\nthis.matchesSubtree = _directoryMatchesHierarchySubtree_;',
   hierarchySandbox,
-  { filename: 'DirectoryHierarchyFilters.js' }
-);
-vm.runInContext(
-  localHierarchySource + '\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;',
-  hierarchySandbox,
-  { filename: 'DirectoryLocalHierarchyFilters.js' }
-);
-vm.runInContext(
-  localHierarchySource + '\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;',
-  hierarchySandbox,
-  { filename: 'DirectoryLocalHierarchyFilters.js' }
+  { filename: 'DirectoryCoreHierarchyConsumer.js' }
 );
 
+test('los filtros de sede, estructura y local reutilizan ancestorIds y children de Core', () => {
+  const structures = [
+    { id: 'ROOT', name: 'Órgano', parent_id: '', sede_id: 'SITE_1', order: 1, active: true },
+    { id: 'OFFICE', name: 'Oficina', parent_id: 'ROOT', sede_id: 'SITE_1', order: 1, active: true },
+    { id: 'UNIT_A', name: 'Unidad A', parent_id: 'OFFICE', sede_id: 'SITE_1', order: 1, active: true },
+    { id: 'UNIT_B', name: 'Unidad B', parent_id: 'OFFICE', sede_id: 'SITE_1', order: 2, active: true }
+  ];
+  const coreHierarchy = hierarchySandbox.buildOrganizationHierarchy(structures, {
+    sites: [{ id: 'SITE_1', name: 'Sede', active: true }]
+  });
+  const index = hierarchySandbox.buildCoreHierarchyIndex(coreHierarchy);
+  const records = [
+    { estructura_id: 'UNIT_A', filter_sede_id: 'SITE_1', filter_local_id: 'LOCAL_A' },
+    { estructura_id: 'UNIT_B', filter_sede_id: 'SITE_1', filter_local_id: 'LOCAL_B' }
+  ];
+
+  const broad = hierarchySandbox.buildHierarchyFilterSets(records, index, {
+    scopes: [{ type: 'SEDE', referenceId: 'SITE_1', includeDescendants: false }]
+  }, 'SITE_1');
+  assert.deepEqual(Array.from(broad).sort(), ['OFFICE', 'ROOT', 'UNIT_A', 'UNIT_B']);
+
+  const structureScoped = hierarchySandbox.buildHierarchyFilterSets(records, index, {
+    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'OFFICE', includeDescendants: true }]
+  }, 'SITE_1');
+  assert.deepEqual(Array.from(structureScoped).sort(), ['OFFICE', 'UNIT_A', 'UNIT_B']);
+  assert.equal(structureScoped.has('ROOT'), false);
+
+  const localScoped = hierarchySandbox.buildLocalHierarchyFilterSets(
+    records, index, 'LOCAL_A', 'SITE_1'
+  );
+  assert.deepEqual(Array.from(localScoped).sort(), ['OFFICE', 'ROOT', 'UNIT_A']);
+  assert.equal(localScoped.has('UNIT_B'), false);
+
+  const officeChildren = hierarchySandbox.getSelectableChildren('OFFICE', index, structureScoped);
+  assert.deepEqual(Array.from(officeChildren, node => node.id), ['UNIT_A', 'UNIT_B']);
+  assert.equal(hierarchySandbox.matchesSubtree('UNIT_A', 'OFFICE', index), true);
+  assert.equal(hierarchySandbox.matchesSubtree('UNIT_B', 'ROOT', index), true);
+  assert.equal(hierarchySandbox.matchesSubtree('ROOT', 'OFFICE', index), false);
+});
 
 test('el catálogo de locales ordena por order entre hermanos y respeta parent_id', () => {
   const sourceRows = [
