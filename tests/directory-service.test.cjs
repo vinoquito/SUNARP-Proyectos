@@ -25,6 +25,7 @@ const coreRepositorySource = fs.readFileSync(coreRepositoryPath, 'utf8');
 const uiDataTableSource = fs.readFileSync(uiDataTablePath, 'utf8');
 const uiScriptsSource = fs.readFileSync(uiScriptsPath, 'utf8');
 const uiStylesSource = fs.readFileSync(uiStylesPath, 'utf8');
+const historySourceForDirectoryTest = fs.readFileSync(path.join(root, 'Backend/Gestor de intranet SUNARP/AccessManagementScripts.html'), 'utf8');
 
 const scriptStart = frontendSource.split('<script>')[1];
 assert.ok(scriptStart, 'DirectoryScripts.html debe contener el bloque JavaScript principal');
@@ -146,15 +147,20 @@ test('el bootstrap de formulario verifica capacidades y mantiene la autorizació
   assert.match(helper, /key: 'conditionCargo'/);
   assert.match(helper, /supplementalCatalogMs/);
   const builderStart = serviceSource.indexOf('function _directoryBuildPersonDetail_(');
-  const personStart = serviceSource.indexOf('function getDirectoryPersonById(');
-  const builderEnd = serviceSource.indexOf('function getDirectoryPersonById(', builderStart);
+  const personStart = serviceSource.indexOf('function _directoryGetPersonDetailForPermission_(');
+  const builderEnd = serviceSource.indexOf('function _directoryGetPersonDetailForPermission_(', builderStart);
   const personEnd = serviceSource.indexOf('\nfunction ', personStart + 10);
   const personBuilder = serviceSource.slice(builderStart, builderEnd);
   const personDetail = serviceSource.slice(personStart, personEnd);
   assert.match(personBuilder, /includePeople: true/);
+  assert.match(personBuilder, /includeDocumentTypes: true/);
+  assert.match(personBuilder, /_directoryFormatDateInput_\(rawPersonalData\.fecha_nacimiento\)/);
+  assert.match(personBuilder, /_directoryEnrichAssignment_\(/);
   assert.match(personBuilder, /assignmentQueryMs/);
   assert.match(personDetail, /Person detail timing/);
-  assert.match(personDetail, /_directoryAuthorizationContext_\('INFORMACION_PERSONAL_EDITAR'\)/);
+  assert.match(personDetail, /_directoryAuthorizationContext_\(permissionCode\)/);
+  assert.match(serviceSource, /function getDirectoryPersonViewById\(personaId\)/);
+  assert.match(serviceSource, /'INFORMACION_PERSONAL_VER'/);
   assert.match(personDetail, /_directoryAuthorizationCacheFingerprint_\(authorization\)/);
   assert.match(personDetail, /SUNARPCore\.getOrBuildCachedValue/);
   assert.match(personDetail, /_directoryGetSiteDataCacheSources_\(\)/);
@@ -207,10 +213,16 @@ test('el formulario distribuye dos campos por fila y conserva las fechas en tres
   assert.match(frontendSource, /directoryFormNombres/);
   assert.match(frontendSource, /directoryFormApellidos/);
   assert.match(frontendSource, /directory-form-dates-grid/);
+  assert.match(frontendSource, /directoryFormImageId/);
+  assert.match(frontendSource, /directoryPhotoPreview/);
+  assert.match(frontendSource, /resolveDirectoryPhotoUrl/);
+  assert.match(frontendSource, /resolveDirectoryDocumentTypeId/);
   assert.ok(viewSource.includes('.directory-form-document-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))'));
   assert.ok(viewSource.includes('.directory-form-personal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))'));
   assert.ok(viewSource.includes('.directory-form-personal-grid>.directory-form-document-fields{grid-column:1/-1'));
   assert.ok(viewSource.includes('.directory-form-dates-grid{display:grid;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr))'));
+  assert.ok(viewSource.includes('.directory-person-view-assignment{'));
+  assert.ok(viewSource.includes('.directory-photo-preview-image{'));
   assert.ok(viewSource.includes('.directory-form-field-full{grid-column:1/-1'));
   assert.match(frontendSource, /SUNARPUI\.showAlert\(/);
   assert.match(frontendSource, /Buscar persona/);
@@ -250,6 +262,9 @@ test('la búsqueda documental devuelve coincidencia y ausencia de duplicados', (
 test('las asignaciones se administran desde una tabla editable y un editor único', () => {
   assert.match(frontendSource, /directoryAssignmentEditorHost/);
   assert.match(frontendSource, /directoryAssignmentsTableHost/);
+  assert.match(frontendSource, /getDirectoryPersonViewById/);
+  assert.match(frontendSource, /directory-person-view-assignment/);
+  assert.match(frontendSource, /label: 'Ver'/);
   assert.match(frontendSource, /directory-assignment-table/);
   assert.match(frontendSource, /openAssignmentEditor\(index\)/);
   assert.match(frontendSource, /removedAssignmentIds:Array\.from\(removedIds\)/);
@@ -284,6 +299,8 @@ vm.runInContext(
   serviceSource + String.fromCharCode(10) + 'this.directoryTestApi = {' +
     'normalizeDocument: _directoryNormalizeDocument_,' +
     'normalizeDate: _directoryNormalizeDateInput_,' +
+    'formatDateInput: _directoryFormatDateInput_,' +
+    'normalizeImageId: _directoryNormalizeImageId_,'
     'assertDocumentAvailable: _directoryAssertDocumentAvailable_,' +
     'generateId: _directoryGenerateId_,' +
     'getNextOrder: _directoryGetNextOrder_,' +
@@ -1099,6 +1116,21 @@ test('normaliza tipo y número documental eliminando espacios y convirtiendo a m
   assert.equal(api.normalizeDocument(' 12 345 678 ', 'Número'), '12345678');
 });
 
+test('normaliza image_id y rechaza rutas absolutas, traversal y formatos no admitidos', () => {
+  const imagePath = 'imagenes/upload/fotografias-personal/sedes/sede-central/PER_001-foto.jpg';
+  assert.equal(api.normalizeImageId(imagePath), imagePath);
+  assert.equal(api.normalizeImageId(''), '');
+  assert.throws(() => api.normalizeImageId('../imagenes/foto.jpg'), /ruta relativa segura/i);
+  assert.throws(() => api.normalizeImageId('/imagenes/foto.jpg'), /ruta relativa segura/i);
+  assert.throws(() => api.normalizeImageId('imagenes/upload/foto.svg'), /JPG, PNG o WebP/i);
+});
+
+test('formatea fechas ISO recibidas con componente de hora para inputs date', () => {
+  assert.equal(api.formatDateInput('2026-02-28T00:00:00.000Z'), '2026-02-28');
+  assert.equal(api.formatDateInput('2026-02-28'), '2026-02-28');
+  assert.equal(api.formatDateInput(''), '');
+});
+
 test('rechaza valores documentales que exceden el máximo de 30 caracteres', () => {
   assert.throws(() => api.normalizeDocument('D'.repeat(31), 'Tipo'), /30 caracteres/);
 });
@@ -1456,6 +1488,57 @@ test('guardar datos personales consulta únicamente las asignaciones de la perso
     { source: 'servidores datos personales', filters: { servidor_id: 'PER_015' } }
   ]);
   assert.equal(result.success, true);
+});
+
+test('la edición de datos personales conserva image_id cuando el payload no lo incluye', () => {
+  const vmContext = vm.createContext({});
+  vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
+  const person = {
+    persona_id: 'PER_015', nombres: 'Ana', apellidos: 'Pérez',
+    correo_institucional: 'ana@sunarp.gob.pe'
+  };
+  const assignment = {
+    asignacion_id: 'ASG_015', persona_id: 'PER_015',
+    estructura_local_id: 'REL_1', local_id: ''
+  };
+  const existing = {
+    servidor_id: 'PER_015', tipo_documento: 'DNI', numero_documento: '12345678',
+    fecha_nacimiento: '1990-01-02', fecha_inicio_servicios: '2020-02-03',
+    fecha_cese: '', image_id: 'imagenes/upload/fotografias-personal/sedes/sede-central/PER_015-foto.jpg'
+  };
+  let writtenPatch = null;
+  vmContext._directoryLoadContext_ = () => ({
+    asignaciones: [], estructuraLocal: [], estructuraOrg: [], locales: []
+  });
+  vmContext._directoryAuthorizationContext_ = () => ({ auth: {} });
+  vmContext._directoryAssertPersonMutationScope_ = () => {};
+  vmContext._directoryAssertDocumentAvailable_ = (type, number) => ({
+    tipo_documento: type, numero_documento: number
+  });
+  vmContext._accessRunAudited_ = (_auth, _event, callback) => callback().value;
+  vmContext._directorySource_ = name => name;
+  vmContext.SUNARPCore = {
+    findRecordsByFields: source => {
+      if (source === 'personas') return { records: [person], total: 1 };
+      if (source === 'asignaciones') return { records: [assignment], total: 1 };
+      if (source === 'servidores datos personales') return { records: [existing], total: 1 };
+      throw new Error('Fuente inesperada: ' + source);
+    },
+    updateRecord: (_source, _field, _id, patch) => {
+      writtenPatch = patch;
+      return { success: true, record: patch };
+    }
+  };
+  const result = vmContext._saveDirectoryPersonalData_({
+    servidor_id: 'PER_015',
+    tipo_documento: 'DNI',
+    numero_documento: '12345678',
+    fecha_nacimiento: '1990-01-02',
+    fecha_inicio_servicios: '2020-02-03',
+    fecha_cese: ''
+  }, false);
+  assert.equal(writtenPatch.image_id, existing.image_id);
+  assert.equal(result.personalData.image_id, existing.image_id);
 });
 
 test('el guardado directo de ficha personal aplica la unicidad documental normalizada', () => {
@@ -2490,6 +2573,35 @@ test('getDirectorySiteData carga todas las asignaciones de una sola sede con pag
   assert.equal(queryCalls.length, 2, 'La sede no autorizada se rechaza antes de consultar asignaciones.');
 });
 
+test('getDirectoryPersonViewById autoriza la ficha exclusivamente con INFORMACION_PERSONAL_VER', () => {
+  const vmContext = vm.createContext({});
+  vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
+  let requestedPermission = '';
+  vmContext._directoryAuthorizationContext_ = permissionCode => {
+    requestedPermission = permissionCode;
+    return { auth: { personaId: 'USR_001' }, permissionCode };
+  };
+  vmContext._directoryAuthorizationCacheFingerprint_ = () => 'AUTH_SCOPE_FP';
+  vmContext._directoryGetSiteDataCacheSources_ = () => [];
+  vmContext._directoryResolveDocumentTypesSource_ = () => 'documentTypes';
+  vmContext._directorySource_ = name => name;
+  vmContext._directoryBuildPersonDetail_ = (id, authorization) => ({
+    persona_id: id,
+    assignments: [{ asignacion_id: 'ASG_001' }],
+    permission: authorization.permissionCode
+  });
+  vmContext.SUNARPCore = {
+    getOrBuildCachedValue: (_key, _sources, builder) => ({
+      value: builder(), cacheHit: false, cacheStored: false
+    })
+  };
+  const detail = vmContext.getDirectoryPersonViewById('PER_001');
+  assert.equal(requestedPermission, 'INFORMACION_PERSONAL_VER');
+  assert.equal(detail.persona_id, 'PER_001');
+  assert.equal(detail.permission, 'INFORMACION_PERSONAL_VER');
+  assert.equal(detail.assignments.length, 1);
+});
+
 test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuario, ámbito y generación de fuentes', () => {
   const vmContext = vm.createContext({});
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
@@ -2525,8 +2637,14 @@ test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuari
     assert.equal(options.includeAssignments, false);
     assert.equal(options.includePeople, true);
     assert.equal(options.includePersonalData, false);
-    return { personas: [person], asignaciones: [] };
+    assert.equal(options.includeDocumentTypes, true);
+    return { personas: [person], asignaciones: [], documentTypes: [], condicionCargo: [],
+      estructuraLocal: [], estructuraOrg: [], locales: [], cargos: [], sedes: [] };
   };
+  vmContext._directoryResolveDocumentTypesSource_ = () => 'documentTypes';
+  vmContext._directoryBuildRelations_ = () => [];
+  vmContext._directoryResolveAssignmentLocation_ = () => ({ relation: null, local: null, estructura_id: '', sede_id: '' });
+  vmContext._directoryEnrichAssignment_ = item => Object.assign({}, item, { cargo_name: 'Analista' });
   vmContext._directoryExecuteAssignmentQuery_ = (_context, _authorization, options) => {
     queryCalls++;
     queryOptions = options;
@@ -2559,7 +2677,7 @@ test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuari
   assert.equal(queryOptions.active, 'all');
   assert.equal(first.persona_id, 'PER_007');
   assert.equal(first.assignments.length, 1);
-  assert.equal(first.assignments[0].nombres, 'Ana');
+  assert.equal(first.assignments[0].cargo_name, 'Analista');
   assert.equal(first.personalData.servidor_id, 'PER_007');
   assert.equal(second.personalData.numero_documento, '12345678');
   assert.equal(first.diagnostics.cache.hit, false);
@@ -3160,7 +3278,8 @@ test('el ingreso no carga personas, asignaciones ni datos personales; la sede se
   assert.match(siteData, /includeAssignments:\s*false/);
   assert.match(siteData, /records,/);
   assert.match(serviceSource, /filter_local_id: local \? _directoryKey_\(local\.id\) : _directoryKey_\(assignment\.local_id\)/);
-  assert.match(serviceSource, /function getDirectoryPersonById\([\s\S]*?findRecordsByFields\([\s\S]*?servidor_id/s);
+  assert.match(serviceSource, /function _directoryGetPersonDetailForPermission_\([\s\S]*?_directoryBuildPersonDetail_\(id, authorization\)/s);
+  assert.match(serviceSource, /function getDirectoryPersonViewById\(personaId\)/);
   assert.match(frontendScript, /callServer\('getDirectoryPersonById',\s*record\.persona_id\)/);
 });
 
@@ -3184,6 +3303,16 @@ test('el ordenamiento resuelve una sola vez la adscripción de cada registro', (
   assert.equal(implementation.split('_directoryResolveAssignmentLocation_(').length - 1, 1);
 });
 
+
+test('Historial de Información de personal usa loader localizado dentro del contenido del modal', () => {
+  const actionStart = frontendSource.indexOf("window.SUNARPAccessHistory.open(");
+  const actionEnd = frontendSource.indexOf(");", actionStart);
+  assert.ok(actionStart >= 0 && actionEnd > actionStart);
+  const action = frontendSource.slice(actionStart, actionEnd);
+  assert.match(action, /beginLoading:\s*content\s*=>\s*beginDirectorySectionLoading/);
+  assert.match(action, /Consultando el historial del servidor/);
+  assert.match(historySourceForDirectoryTest, /settings\.beginLoading\(content\)/);
+});
 
 test('la interfaz conserva la instantánea anterior cuando falla una actualización', () => {
   const loadStart = frontendSource.indexOf('async function load(force = false)');
