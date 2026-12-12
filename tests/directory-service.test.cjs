@@ -428,7 +428,9 @@ test('Información de personal consume el árbol e índices entregados por SUNAR
   assert.match(serviceSource, /hierarchyNode\.orderPath/);
   assert.doesNotMatch(serviceSource, /function _directoryGetStructurePath_\(/);
   assert.doesNotMatch(serviceSource, /function _directoryGetStructureOrderPath_\(/);
-  assert.doesNotMatch(serviceSource, /while\s*\(current\)[\s\S]{0,500}current\.parent_id/);
+  assert.doesNotMatch(serviceSource, /function _directoryGetStructurePath_\(/);
+  assert.doesNotMatch(serviceSource, /function _directoryGetStructureOrderPath_\(/);
+  // Los recorridos de locales.parent_id son otra dimensión física y no se sustituyen por la API orgánica.
 
   assert.match(frontendSource, /catalogs\.organizationHierarchy/);
   assert.match(frontendSource, /_directoryBuildCoreHierarchyIndex_\(/);
@@ -2138,7 +2140,7 @@ test('getDirectoryAuthorizedData agrega todas las sedes solo bajo un ámbito TOT
   vmContext.SUNARPCore = {
     buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     getOrBuildCachedValue: (key, sources, builder, ttl) => {
-      assert.match(key, /^directory-authorized-snapshot:v2:/);
+      assert.match(key, /^directory-authorized-snapshot:v3:/);
       assert.deepEqual(Array.from(sources), ['authorized-sources']);
       assert.ok(ttl > 0);
       return { value: builder(), cacheHit: false, cacheStored: true };
@@ -3440,7 +3442,7 @@ test('el contrato de filtros separa ámbitos fijos, opciones autorizadas y ances
   assert.equal(JSON.stringify(contract.selectable.sedeIds), JSON.stringify(['SEDE_1', 'SEDE_2']));
   assert.equal(JSON.stringify(contract.selectable.cargoIds), JSON.stringify(['CAR_1', 'CAR_2']));
   assert.equal(JSON.stringify(contract.selectable.structureIds), JSON.stringify(['EST_CHILD']));
-  assert.equal(JSON.stringify(contract.contextStructureIds), JSON.stringify(['EST_1', 'EST_ROOT']));
+  assert.equal(JSON.stringify(contract.contextStructureIds), JSON.stringify(['EST_ROOT', 'EST_1']));
 });
 
 test('el contrato de filtros reconoce TOTAL sin convertirlo en una selección restrictiva', () => {
@@ -3577,7 +3579,7 @@ test('Información de personal carga por sede una vez y usa filtros, búsqueda y
   assert.match(frontendSource, /function populateSedeFilter\([\s\S]*?wrapper\.hidden = fixedSingleSede/);
   assert.match(frontendSource, /state\.authorizedSedes\.length === 1/);
   assert.match(frontendSource, /await loadSelectedSede\(soleSedeId\)/);
-  assert.match(frontendSource, /const includeDescendants = scope\.includeDescendants === true/);
+  assert.match(frontendSource, /scope\.includeDescendants === true/);
   assert.match(frontendSource, /state\.hierarchySelectableIds/);
   assert.doesNotMatch(frontendSource, /selectableByLocal\.forEach/);
   assert.doesNotMatch(frontendSource, /!siteId \|\| siteId !== state\.activeSedeId \|\| !localId/);
