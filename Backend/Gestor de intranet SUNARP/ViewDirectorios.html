@@ -39,6 +39,18 @@
   .directory-small-button{min-height:30px;padding:5px 9px;font-size:11px}
   .directory-assignment-empty{margin:0;padding:14px;color:var(--ui-muted);font-size:12px}
   .directory-assignment-table--editing{opacity:.72}
+  .directory-photo-preview{display:flex;align-items:center;gap:12px;min-height:54px;margin-top:10px;padding:10px;border:1px dashed var(--ui-border);border-radius:8px;color:var(--ui-muted);font-size:12px}
+  .directory-photo-preview-image{display:block;max-width:144px;max-height:144px;object-fit:cover;border-radius:7px}
+  .directory-person-view{display:flex;flex-direction:column;gap:22px;width:100%;min-width:0}
+  .directory-person-view-section{display:flex;flex-direction:column;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--ui-border)}
+  .directory-person-view-section:last-child{padding-bottom:0;border-bottom:0}
+  .directory-person-view-section>h3{margin:0;color:var(--ui-ink);font-size:15px;font-weight:700}
+  .directory-person-view-assignment{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-background)}
+  .directory-person-view-assignment h4{margin:0;color:var(--ui-ink);font-size:13px;font-weight:700}
+  .directory-person-view-fields{display:grid;grid-template-columns:minmax(140px,0.8fr) minmax(0,2fr);gap:8px 14px;margin:0}
+  .directory-person-view-fields dt{color:var(--ui-muted);font-size:12px;font-weight:600}
+  .directory-person-view-fields dd{margin:0;color:var(--ui-ink);font-size:12px;overflow-wrap:anywhere}
+  .directory-person-view-empty{margin:0;color:var(--ui-muted);font-size:12px}
   @media(max-width:720px){.directory-form-personal-grid,.directory-form-document-fields,.directory-form-dates-grid,.directory-assignment-editor-grid,.directory-form-hierarchy{grid-template-columns:minmax(0,1fr)}.directory-form-dates-grid{grid-column:1/-1}.directory-form-section-heading--actions{align-items:flex-start;flex-direction:column}}
 </style>
 
