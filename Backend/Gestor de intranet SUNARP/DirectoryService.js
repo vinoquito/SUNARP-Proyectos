@@ -1637,6 +1637,12 @@ function _directoryBuildFormCatalogPayload_(auth, requestStartedAt, authorizatio
   const supplementalCatalogElapsed = Date.now() - catalogStartedAt;
 
   const mappingStartedAt = Date.now();
+  const activeSites = (context.sedes || []).filter(_directoryIsActive_);
+  const activeStructures = (context.estructuraOrg || []).filter(_directoryIsActive_);
+  const organizationHierarchy = SUNARPCore.buildOrganizationHierarchy(
+    activeStructures,
+    { sites: activeSites }
+  );
   const moduleId = 'MOD_INFO_PERSONAL';
   const moduleAccess = (auth.moduleAccess || []).find(item =>
     _directoryKey_(item.modulo_id) === moduleId
@@ -1658,7 +1664,8 @@ function _directoryBuildFormCatalogPayload_(auth, requestStartedAt, authorizatio
         sede_id: _directoryKey_(x.sede_id), active: true
       })),
       tiposEstructura: (context.tiposEstructura || []).filter(_directoryIsActive_),
-      estructuraOrg: (context.estructuraOrg || []).filter(_directoryIsActive_),
+      estructuraOrg: activeStructures,
+      organizationHierarchy,
       estructuraLocal: (context.estructuraLocal || []).filter(_directoryIsActive_),
       cargos: (context.cargos || []).filter(_directoryIsActive_),
       condicionCargo: (conditionCatalog.conditionCargo || []).filter(_directoryIsActive_).map(x => ({
@@ -2279,14 +2286,18 @@ function _directoryBuildSiteData_(
     throw new Error('La consulta de la sede seleccionada devolvió asignaciones cuya adscripción se resuelve en otra sede. No se mostrarán resultados inconsistentes.');
   }
   const catalogAssemblyStartedAt = Date.now();
+  const organizationHierarchy = _directoryGetOrganizationHierarchy_(
+    context.estructuraOrg || [], true
+  );
   const structureMap = _directoryCreateMap_(context.estructuraOrg);
   const structureTypeMap = _directoryCreateMap_(context.tiposEstructura);
   const activeStructure = (context.estructuraOrg || [])
     .filter(_directoryIsActive_)
     .map(node => {
       const type = structureTypeMap.get(_directoryKey_(node.tipo_estructura_id));
+      const hierarchyNode = organizationHierarchy.nodesById.get(_directoryKey_(node.id));
       return Object.assign({}, node, {
-        path: _directoryGetStructurePath_(node, structureMap),
+        path: hierarchyNode ? hierarchyNode.path : '',
         tipo_estructura_name: type ? type.name : ''
       });
     });
@@ -2314,33 +2325,28 @@ function _directoryBuildSiteData_(
   // Los registros ya fueron autorizados. Sus estructuras y ancestros
   // orgánicos reales permiten navegar también en ámbitos LOCAL, sin ampliar
   // el conjunto de asignaciones ni heredar ubicación física a los padres.
+  const addHierarchyNodeAndAncestors = (structureId, expectedSiteId) => {
+    const node = organizationHierarchy.nodesById.get(_directoryKey_(structureId));
+    if (!node || _directoryKey_(node.sede_id) !== expectedSiteId) return;
+    hierarchyDisplayIds.add(_directoryKey_(node.id));
+    (node.ancestorIds || []).forEach(ancestorId => {
+      const ancestor = organizationHierarchy.nodesById.get(_directoryKey_(ancestorId));
+      if (ancestor && _directoryKey_(ancestor.sede_id) === expectedSiteId) {
+        hierarchyDisplayIds.add(_directoryKey_(ancestor.id));
+      }
+    });
+  };
   records.forEach(record => {
     const recordSiteId = _directoryKey_(record.filter_sede_id || record.sede_id);
     if (!recordSiteId || (allAuthorizedSites
       ? !authorizedSedeIds.has(recordSiteId)
       : recordSiteId !== selectedSedeId)) return;
-    let current = structureMap.get(_directoryKey_(record.estructura_id));
-    const visited = new Set();
-    while (current && _directoryKey_(current.sede_id) === recordSiteId) {
-      const id = _directoryKey_(current.id);
-      if (!id || visited.has(id)) break;
-      hierarchyDisplayIds.add(id);
-      visited.add(id);
-      const parentId = _directoryKey_(current.parent_id);
-      current = parentId ? structureMap.get(parentId) || null : null;
-    }
+    addHierarchyNodeAndAncestors(record.estructura_id, recordSiteId);
   });
   permittedStructures.forEach(node => {
-    let current = structureMap.get(_directoryKey_(node.parent_id));
-    const visited = new Set();
-    while (current && (allAuthorizedSites
-      ? authorizedSedeIds.has(_directoryKey_(current.sede_id))
-      : _directoryKey_(current.sede_id) === selectedSedeId)) {
-      const id = _directoryKey_(current.id);
-      if (!id || visited.has(id)) break;
-      hierarchyDisplayIds.add(id);
-      visited.add(id);
-      current = structureMap.get(_directoryKey_(current.parent_id));
+    const siteId = _directoryKey_(node.sede_id);
+    if (allAuthorizedSites ? authorizedSedeIds.has(siteId) : siteId === selectedSedeId) {
+      addHierarchyNodeAndAncestors(node.id, siteId);
     }
   });
   const scopedStructures = siteActiveStructure.filter(node =>
@@ -2419,6 +2425,12 @@ function _directoryBuildSiteData_(
     (allAuthorizedSites || _directoryKey_(item.id) === selectedSedeId)
   );
   const scopedCargos = (context.cargos || []).filter(_directoryIsActive_);
+  // El árbol entregado a la página se construye una sola vez en Core,
+  // después de restringir los nodos a las rutas de la información autorizada.
+  const scopedOrganizationHierarchy = SUNARPCore.buildOrganizationHierarchy(
+    scopedStructures,
+    { sites: scopedSedes }
+  );
 
   const structureCatalogMap = _directoryCreateMap_(context.estructuraOrg);
   const localCatalogMap = _directoryCreateMap_(context.locales);
@@ -2524,6 +2536,7 @@ function _directoryBuildSiteData_(
         .filter(_directoryIsActive_)
         .map(item => ({ id: _directoryKey_(item.id), name: _directoryText_(item.name) })),
       estructuraOrg: scopedStructures,
+      organizationHierarchy: scopedOrganizationHierarchy,
       estructuraLocal: scopedRelations,
       cargos: scopedCargos,
       filterContract,
