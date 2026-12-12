@@ -3422,9 +3422,9 @@ test('el contrato de filtros separa ámbitos fijos, opciones autorizadas y ances
     }] }
   };
   const structures = [
-    { id: 'EST_ROOT', parent_id: '' },
-    { id: 'EST_1', parent_id: 'EST_ROOT' },
-    { id: 'EST_CHILD', parent_id: 'EST_1' }
+    { id: 'EST_ROOT', name: 'Órgano', parent_id: '', sede_id: 'SEDE_1', active: true },
+    { id: 'EST_1', name: 'Oficina', parent_id: 'EST_ROOT', sede_id: 'SEDE_1', active: true },
+    { id: 'EST_CHILD', name: 'Unidad', parent_id: 'EST_1', sede_id: 'SEDE_1', active: true }
   ];
   const contract = api.buildFilterContract(authorization, [
     { estructura_id: 'EST_CHILD', sede_id: 'SEDE_1', local_id: 'LOC_1', cargo_id: 'CAR_1' },
