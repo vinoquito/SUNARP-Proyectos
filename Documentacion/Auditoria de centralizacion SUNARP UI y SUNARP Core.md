@@ -228,6 +228,14 @@ La cobertura que debe conservarse comprende:
 
 Core construye y valida el árbol. CoreAuthorization/DataQuery mantienen la comprobación de permisos y ámbitos. El Gestor limita la presentación a los registros y nodos que corresponden a su módulo. Esta separación evita duplicar el motor de jerarquía o confundir la disponibilidad visual de un nodo con una autorización.
 
+### 8.3. Validación y requisito de biblioteca
+
+La validación automatizada correspondiente a la integración de Información de personal terminó correctamente en GitHub Actions: ejecución `48942634751`, commit `2a90ec816e61d63e7bf6fb8f98f69adf4f1d8e2c`, con 505 pruebas aprobadas, 0 fallidas y 0 omitidas.
+
+El manifiesto del Gestor (`Backend/Gestor de intranet SUNARP/appsscript.json`) referencia `SUNARPCore` con `version: "16"` y `developmentMode: true`. En este modo Apps Script ignora el número de versión y utiliza el código actual del proyecto de biblioteca. El uso de HEAD es apropiado para desarrollo por usuarios con acceso de edición a SUNARP Core; no garantiza que los usuarios finales de una implementación desplegada tengan acceso a ese head de desarrollo.
+
+**Antes de distribuir a usuarios del dominio:** crear una versión publicada de SUNARP Core que incluya `buildOrganizationHierarchy` y las demás funciones de la API, y actualizar el manifiesto del Gestor a esa versión con `developmentMode: false`. El número se debe obtener de la versión creada en Apps Script; no puede inferirse del repositorio. No se ha creado una versión de biblioteca, ejecutado `clasp push` ni desplegado el Gestor en esta etapa.
+
 ## 9. Commits de la etapa
 
 | Fase | Commit | Descripción |
