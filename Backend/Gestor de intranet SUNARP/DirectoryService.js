@@ -49,7 +49,7 @@ const DIRECTORY_PERSON_DETAIL_CACHE_TTL = 120;
 
 const DIRECTORY_REQUIRED_HEADERS = Object.freeze({
   personas: ['persona_id', 'nombres', 'apellidos', 'correo_institucional'],
-  datosPersonales: ['servidor_id', 'tipo_documento', 'numero_documento', 'fecha_nacimiento', 'fecha_inicio_servicios', 'fecha_cese'],
+  datosPersonales: ['servidor_id', 'tipo_documento', 'numero_documento', 'fecha_nacimiento', 'fecha_inicio_servicios', 'fecha_cese', 'image_id'],
   documentTypes: ['id', 'name'],
   condicionCargo: ['id', 'name', 'active'],
   asignaciones: [
@@ -2811,11 +2811,9 @@ function _directoryBuildPersonDetail_(id, authorization) {
   const contextStartedAt = Date.now();
   const context = _directoryLoadContext_({
     includePersonalData: false,
-    // Reutiliza el contexto compartido que precalientan la pantalla y los
-    // catálogos del formulario. No carga datos personales ni asignaciones completas.
     includePeople: true,
     includeAssignments: false,
-    includeDocumentTypes: false,
+    includeDocumentTypes: true,
     validateSnapshot: false
   });
   const contextMs = Date.now() - contextStartedAt;
@@ -2837,8 +2835,6 @@ function _directoryBuildPersonDetail_(id, authorization) {
     throw new Error('La persona supera el límite de asignaciones recuperables en una sola consulta.');
   }
 
-  // El contexto ya contiene la identidad desde el precalentamiento compartido.
-  // Evita una segunda lectura puntual de personas al abrir repetidamente Editar.
   const personLookupStartedAt = Date.now();
   const matchingPeople = (context.personas || []).filter(item =>
     _directoryKey_(item.persona_id) === id
@@ -2866,12 +2862,36 @@ function _directoryBuildPersonDetail_(id, authorization) {
     throw new Error('La ficha de datos personales está duplicada para la persona solicitada.');
   }
 
+  const rawPersonalData = personalDataResult.records[0] || null;
+  const documentTypeValue = _directoryKey_(rawPersonalData && rawPersonalData.tipo_documento);
+  const documentType = (context.documentTypes || []).find(item =>
+    _directoryKey_(item.id).toLowerCase() === documentTypeValue.toLowerCase() ||
+    _directoryText_(item.name).toLowerCase() === documentTypeValue.toLowerCase()
+  );
+  const personalData = rawPersonalData
+    ? Object.assign({}, rawPersonalData, {
+        fecha_nacimiento: _directoryFormatDateInput_(rawPersonalData.fecha_nacimiento),
+        fecha_inicio_servicios: _directoryFormatDateInput_(rawPersonalData.fecha_inicio_servicios),
+        fecha_cese: _directoryFormatDateInput_(rawPersonalData.fecha_cese),
+        tipo_documento_name: documentType ? _directoryText_(documentType.name) : documentTypeValue,
+        tipo_documento_id: documentType ? _directoryKey_(documentType.id) : documentTypeValue
+      })
+    : null;
+
   const mappingStartedAt = Date.now();
-  const enrichedAssignments = assignments.map(item => Object.assign({}, item, {
-    nombres: person.nombres,
-    apellidos: person.apellidos,
-    correo_institucional: person.correo_institucional
-  }));
+  const relationMap = _directoryCreateMap_(_directoryBuildRelations_(context, false));
+  const peopleMap = _directoryCreateMap_([person], 'persona_id');
+  const enrichedAssignments = assignments.map(item => {
+    const location = _directoryResolveAssignmentLocation_(item, context, false);
+    const enriched = _directoryEnrichAssignment_(item, context, relationMap, peopleMap, location);
+    const condition = (context.condicionCargo || []).find(candidate =>
+      _directoryKey_(candidate.id) === _directoryKey_(item.condicion_cargo) ||
+      _directoryText_(candidate.name).toLowerCase() === _directoryText_(item.condicion_cargo).toLowerCase()
+    );
+    return Object.assign({}, enriched, {
+      condicion_cargo_name: condition ? _directoryText_(condition.name) : _directoryText_(item.condicion_cargo)
+    });
+  });
   const mappingMs = Date.now() - mappingStartedAt;
   const diagnostics = {
     stages: {
@@ -2886,32 +2906,32 @@ function _directoryBuildPersonDetail_(id, authorization) {
 
   return Object.assign({}, person, {
     assignments: enrichedAssignments,
-    personalData: personalDataResult.records[0] || null,
+    personalData,
     diagnostics
   });
 }
 
-
-function getDirectoryPersonById(personaId) {
+function _directoryGetPersonDetailForPermission_(personaId, permissionCode) {
   const startedAt = Date.now();
   const id = _directoryKey_(personaId);
   if (!id) throw new Error('Debes proporcionar persona_id.');
+  if (!['INFORMACION_PERSONAL_EDITAR', 'INFORMACION_PERSONAL_VER'].includes(permissionCode)) {
+    throw new Error('La operación de consulta de persona no es válida.');
+  }
 
-  // La autorización se vuelve a resolver en cada apertura. El usuario y la
-  // huella de permisos/ámbitos forman parte de la clave; los cambios de fuentes
-  // invalidan el valor por generación en SUNARP Core.
   const authorizationStartedAt = Date.now();
-  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_EDITAR');
+  const authorization = _directoryAuthorizationContext_(permissionCode);
   const authorizationMs = Date.now() - authorizationStartedAt;
   const userId = _directoryKey_(authorization.auth && authorization.auth.personaId);
   if (!userId) {
     throw new Error('No se pudo identificar al usuario autorizado para recuperar la ficha.');
   }
   const authorizationFingerprint = _directoryAuthorizationCacheFingerprint_(authorization);
-  const cacheKey = 'directory-person-detail:v1:' + userId + ':' +
-    authorizationFingerprint + ':' + id;
+  const cacheKey = 'directory-person-detail:v2:' + permissionCode + ':' +
+    userId + ':' + authorizationFingerprint + ':' + id;
   const cacheSources = _directoryGetSiteDataCacheSources_().slice();
   cacheSources.push(_directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.datosPersonales));
+  cacheSources.push(_directoryResolveDocumentTypesSource_());
 
   const cacheStartedAt = Date.now();
   const cached = typeof SUNARPCore.getOrBuildCachedValue === 'function'
@@ -2941,6 +2961,7 @@ function getDirectoryPersonById(personaId) {
     }
   });
   console.log('[DirectoryService] Person detail timing:', JSON.stringify({
+    permissionCode,
     serverMs: diagnostics.serverMs,
     authorizationMs,
     cacheLookupMs: diagnostics.stages.cacheLookupMs,
@@ -2952,6 +2973,19 @@ function getDirectoryPersonById(personaId) {
   return Object.assign({}, cached.value, { diagnostics });
 }
 
+function getDirectoryPersonById(personaId) {
+  return _directoryGetPersonDetailForPermission_(
+    personaId,
+    'INFORMACION_PERSONAL_EDITAR'
+  );
+}
+
+function getDirectoryPersonViewById(personaId) {
+  return _directoryGetPersonDetailForPermission_(
+    personaId,
+    'INFORMACION_PERSONAL_VER'
+  );
+}
 function getDirectoryAssignmentsByPersonId(personaId, options) {
   options = Object.assign({}, options || {}, { personaId: personaId, active: 'all' });
   return listDirectoryAssignments(options);
@@ -3196,9 +3230,32 @@ function _directoryFormatDateInput_(value) {
     return Utilities.formatDate(value, Session.getScriptTimeZone(), 'yyyy-MM-dd');
   }
   const text = _directoryText_(value);
-  const iso = text.match(/^(\d{4}-\d{2}-\d{2})/);
+  const iso = text.match(/^(\d{4}-\d{2}-\d{2})(?:$|T|\s)/);
   if (iso) return iso[1];
   return text;
+}
+
+function _directoryNormalizeImageId_(value) {
+  const imageId = _directoryText_(value);
+  if (!imageId) return '';
+  if (imageId.length > 500) {
+    throw new Error('La ruta de fotografía no puede superar 500 caracteres.');
+  }
+  if (
+    imageId.startsWith('/') ||
+    imageId.includes('\\') ||
+    imageId.includes('?') ||
+    imageId.includes('#') ||
+    imageId.split('/').some(segment => !segment || segment === '.' || segment === '..') ||
+    !/^imagenes\/[\p{L}\p{N}._/-]+$/u.test(imageId)
+  ) {
+    throw new Error('La fotografía debe usar una ruta relativa segura dentro de imagenes/.');
+  }
+  const extension = imageId.slice(imageId.lastIndexOf('.') + 1).toLowerCase();
+  if (!['jpg', 'jpeg', 'png', 'webp'].includes(extension)) {
+    throw new Error('La fotografía debe ser un archivo JPG, PNG o WebP.');
+  }
+  return imageId;
 }
 
 function saveDirectoryPersonalData(payload) {
@@ -3215,7 +3272,7 @@ function _saveDirectoryPersonalData_(payload, allowUnassigned) {
   }
   _directoryAssertAllowedFields_(payload, [
     'servidor_id', 'tipo_documento', 'numero_documento',
-    'fecha_nacimiento', 'fecha_inicio_servicios', 'fecha_cese'
+    'fecha_nacimiento', 'fecha_inicio_servicios', 'fecha_cese', 'image_id'
   ], 'datos personales');
 
   const personaId = _directoryText_(payload.servidor_id);
@@ -3259,14 +3316,6 @@ function _saveDirectoryPersonalData_(payload, allowUnassigned) {
     null,
     personaId
   );
-  const record = {
-    servidor_id: personaId,
-    tipo_documento: normalizedDocument.tipo_documento,
-    numero_documento: normalizedDocument.numero_documento,
-    fecha_nacimiento: _directoryNormalizeDateInput_(payload.fecha_nacimiento, 'Fecha de nacimiento'),
-    fecha_inicio_servicios: _directoryNormalizeDateInput_(payload.fecha_inicio_servicios, 'Fecha de inicio de servicios'),
-    fecha_cese: _directoryNormalizeDateInput_(payload.fecha_cese, 'Fecha de cese')
-  };
   const source = _directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.datosPersonales);
   const existingResult = SUNARPCore.findRecordsByFields(
     source,
@@ -3277,6 +3326,18 @@ function _saveDirectoryPersonalData_(payload, allowUnassigned) {
     throw new Error('La ficha de datos personales está duplicada para la persona solicitada.');
   }
   const existing = existingResult.records[0] || null;
+  const imageId = Object.prototype.hasOwnProperty.call(payload, 'image_id')
+    ? _directoryNormalizeImageId_(payload.image_id)
+    : _directoryNormalizeImageId_(existing && existing.image_id);
+  const record = {
+    servidor_id: personaId,
+    tipo_documento: normalizedDocument.tipo_documento,
+    numero_documento: normalizedDocument.numero_documento,
+    fecha_nacimiento: _directoryNormalizeDateInput_(payload.fecha_nacimiento, 'Fecha de nacimiento'),
+    fecha_inicio_servicios: _directoryNormalizeDateInput_(payload.fecha_inicio_servicios, 'Fecha de inicio de servicios'),
+    fecha_cese: _directoryNormalizeDateInput_(payload.fecha_cese, 'Fecha de cese'),
+    image_id: imageId
+  };
   const event = {
     accion: existing ? 'EDITAR_DATOS_PERSONALES_DIRECTORIO' : 'CREAR_DATOS_PERSONALES_DIRECTORIO',
     modulo: 'INFORMACION_PERSONAL',
@@ -3294,7 +3355,8 @@ function _saveDirectoryPersonalData_(payload, allowUnassigned) {
           numero_documento: record.numero_documento,
           fecha_nacimiento: record.fecha_nacimiento,
           fecha_inicio_servicios: record.fecha_inicio_servicios,
-          fecha_cese: record.fecha_cese
+          fecha_cese: record.fecha_cese,
+          image_id: record.image_id
         }, { uniqueFields: ['tipo_documento', 'numero_documento'] })
       : SUNARPCore.insertRecord(source, record, {
           idField: 'servidor_id',
@@ -3443,7 +3505,8 @@ function saveDirectoryEntry(payload) {
             numero_documento: previousPersonalData.numero_documento,
             fecha_nacimiento: _directoryFormatDateInput_(previousPersonalData.fecha_nacimiento),
             fecha_inicio_servicios: _directoryFormatDateInput_(previousPersonalData.fecha_inicio_servicios),
-            fecha_cese: _directoryFormatDateInput_(previousPersonalData.fecha_cese)
+            fecha_cese: _directoryFormatDateInput_(previousPersonalData.fecha_cese),
+            image_id: previousPersonalData.image_id
           }, false);
         } else if (_directoryFindPersonalDataById_(resolvedPersonaId)) {
           SUNARPCore.deleteRecord(
@@ -3513,7 +3576,7 @@ function _saveDirectoryEntrySingle_(payload) {
   _directoryAssertAllowedFields_(payload, [
     'persona_id', 'asignacion_id', 'nombres', 'apellidos', 'correo_institucional',
     'tipo_documento', 'numero_documento', 'fecha_nacimiento',
-    'fecha_inicio_servicios', 'fecha_cese', 'cargo_id',
+    'fecha_inicio_servicios', 'fecha_cese', 'image_id', 'cargo_id',
     'condicion_cargo', 'anexo', 'estructura_local_id',
     'observaciones', 'local_id'
   ], 'registro del directorio');
@@ -3583,14 +3646,18 @@ function _saveDirectoryEntrySingle_(payload) {
     try {
       const person = _saveDirectoryPerson_(personPayload);
       personUpdated = true;
-      const personalData = saveDirectoryPersonalData({
+      const personalDataPayload = {
         servidor_id: personaId,
         tipo_documento: normalizedDocument.tipo_documento,
         numero_documento: normalizedDocument.numero_documento,
         fecha_nacimiento: payload.fecha_nacimiento,
         fecha_inicio_servicios: payload.fecha_inicio_servicios,
         fecha_cese: payload.fecha_cese
-      });
+      };
+      if (Object.prototype.hasOwnProperty.call(payload, 'image_id')) {
+        personalDataPayload.image_id = payload.image_id;
+      }
+      const personalData = saveDirectoryPersonalData(personalDataPayload);
       personalDataUpdated = true;
       const assignment = saveDirectoryAssignment({
         asignacion_id: assignmentId,
@@ -3631,7 +3698,8 @@ function _saveDirectoryEntrySingle_(payload) {
               numero_documento: previousPersonalData.numero_documento,
               fecha_nacimiento: _directoryFormatDateInput_(previousPersonalData.fecha_nacimiento),
               fecha_inicio_servicios: _directoryFormatDateInput_(previousPersonalData.fecha_inicio_servicios),
-              fecha_cese: _directoryFormatDateInput_(previousPersonalData.fecha_cese)
+              fecha_cese: _directoryFormatDateInput_(previousPersonalData.fecha_cese),
+              image_id: previousPersonalData.image_id
             });
           } else {
             SUNARPCore.deleteRecord(_directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.datosPersonales), 'servidor_id', personaId);
@@ -3664,14 +3732,18 @@ function _saveDirectoryEntrySingle_(payload) {
   try {
     const person = _saveDirectoryPerson_(personPayload);
     createdPersonId = person.person.persona_id;
-    const personalData = _saveDirectoryPersonalData_({
+    const personalDataPayload = {
       servidor_id: createdPersonId,
       tipo_documento: normalizedNewDocument.tipo_documento,
       numero_documento: normalizedNewDocument.numero_documento,
       fecha_nacimiento: payload.fecha_nacimiento,
       fecha_inicio_servicios: payload.fecha_inicio_servicios,
       fecha_cese: payload.fecha_cese
-    }, true);
+    };
+    if (Object.prototype.hasOwnProperty.call(payload, 'image_id')) {
+      personalDataPayload.image_id = payload.image_id;
+    }
+    const personalData = _saveDirectoryPersonalData_(personalDataPayload, true);
     personalCreated = true;
     const assignment = saveDirectoryAssignment({
       persona_id: createdPersonId,
