@@ -1385,11 +1385,12 @@ const DirectoryPage = (() => {
     const path = key(value).trim();
     if (
       !path ||
+      path.length > 500 ||
       path.startsWith('/') ||
       path.includes('\\') ||
       path.includes('?') ||
       path.includes('#') ||
-      !/^imagenes\/[A-Za-z0-9._/-]+$/.test(path) ||
+      !/^imagenes\/[\p{L}\p{N}._/-]+$/u.test(path) ||
       path.split('/').some(segment => !segment || segment === '.' || segment === '..') ||
       !/\.(?:jpe?g|png|webp)$/i.test(path)
     ) return '';
