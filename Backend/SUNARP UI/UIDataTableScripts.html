@@ -30,11 +30,49 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
     throw new Error('DataTable necesita al menos una columna.');
   }
 
-  const rowActions = Array.isArray(options.rowActions)
+  const suppliedRowActions = Array.isArray(options.rowActions)
     ? options.rowActions.filter(action =>
         action && typeof action.onClick === 'function'
       )
     : [];
+
+  const currentRoleName = typeof helpers.getCurrentRoleName === 'function'
+    ? String(helpers.getCurrentRoleName() || '')
+    : '';
+  const normalizedRoleName = currentRoleName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+  const isEditorRole = /(^|[^A-Z0-9])EDITOR([^A-Z0-9]|$)/.test(normalizedRoleName);
+
+  const hasCustomViewAction = suppliedRowActions.some(action => {
+    const label = typeof action.label === 'string' ? action.label.trim().toLowerCase() : '';
+    const icon = typeof action.icon === 'string' ? action.icon.toLowerCase() : '';
+    return label === 'ver' || /^ver\\s/.test(label) ||
+      ['visibility', 'preview', 'eye', 'eye-open'].includes(icon);
+  });
+
+  const defaultViewAction = {
+    label: 'Ver',
+    icon: 'visibility',
+    variant: 'outline',
+    title: 'Ver información completa del registro',
+    onClick: row => openRecordDetails(row)
+  };
+
+  const rowActions = [
+    ...(options.details === false || hasCustomViewAction ? [] : [defaultViewAction]),
+    ...suppliedRowActions
+  ].filter(action => {
+    if (!isEditorRole) return true;
+    const label = typeof action.label === 'string' ? action.label : '';
+    const icon = typeof action.icon === 'string' ? action.icon.toLowerCase() : '';
+    const normalizedLabel = label.normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return !/\b(historial|eliminar)\b/.test(normalizedLabel) &&
+      !['history', 'delete', 'delete_forever'].includes(icon);
+  });
 
   const mode = options.mode === 'server' ? 'server' : 'client';
 
@@ -79,24 +117,38 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
     pageSizeOptions.push(10, 25, 50);
   }
 
-  const requestedPageSize = Number(options.pageSize || 10);
+  const initialState = options.initialState && typeof options.initialState === 'object'
+    ? options.initialState
+    : {};
+  const requestedPageSize = Number(initialState.pageSize || options.pageSize || 10);
 
   const state = {
-    page: 1,
+    page: Math.max(1, Number.parseInt(initialState.page, 10) || 1),
     pageSize: pageSizeOptions.includes(requestedPageSize)
       ? requestedPageSize
       : pageSizeOptions[0],
-    search: '',
+    search: String(initialState.search || ''),
     filters: Object.fromEntries(
-      filters.map(filter => [filter.key, ''])
+      filters.map(filter => [
+        filter.key,
+        String(initialState.filters && initialState.filters[filter.key] || '')
+      ])
     )
   };
 
+  const hasInitialServerData = mode === 'server' && options.initialData &&
+    Array.isArray(options.initialData.items) &&
+    Number.isFinite(Number(options.initialData.total));
+
   let data = mode === 'client' && Array.isArray(options.data)
     ? [...options.data]
-    : [];
+    : hasInitialServerData
+      ? [...options.initialData.items]
+      : [];
 
-  let serverTotal = 0;
+  let serverTotal = hasInitialServerData
+    ? Math.max(0, Number(options.initialData.total))
+    : 0;
   let loading = false;
   let lastError = null;
   let requestId = 0;
@@ -123,6 +175,7 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
                 placeholder="${escapeHtml(
                   options.searchPlaceholder || 'Buscar registros...'
                 )}"
+                value="${escapeHtml(state.search)}"
                 autocomplete="off">
             </label>
           `
@@ -132,11 +185,13 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         <label class="sunarp-datatable-control">
           <span>${escapeHtml(filter.label)}</span>
 
-          <select data-dt-filter="${escapeHtml(filter.key)}">
+          <select class="sunarp-select" data-dt-filter="${escapeHtml(filter.key)}">
             <option value="">${escapeHtml(filter.allLabel)}</option>
 
             ${filter.options.map(option => `
-              <option value="${escapeHtml(option.value)}">
+              <option
+                value="${escapeHtml(option.value)}"
+                ${option.value === state.filters[filter.key] ? 'selected' : ''}>
                 ${escapeHtml(option.label)}
               </option>
             `).join('')}
@@ -195,25 +250,29 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         aria-live="polite">
       </p>
 
+      <label class="sunarp-datatable-page-size">
+        <span>Mostrar</span>
+
+        <select
+          class="sunarp-select"
+          data-dt-page-size
+          aria-label="Registros por página">
+
+          ${pageSizeOptions.map(size => `
+            <option
+              value="${size}"
+              ${size === state.pageSize ? 'selected' : ''}>
+              ${size}
+            </option>
+          `).join('')}
+
+        </select>
+      </label>
+
+    </div>
+
+    <div class="sunarp-datatable-pagination-footer">
       <div class="sunarp-datatable-pagination">
-
-        <label class="sunarp-datatable-page-size">
-          <span>Mostrar</span>
-
-          <select
-            data-dt-page-size
-            aria-label="Registros por página">
-
-            ${pageSizeOptions.map(size => `
-              <option
-                value="${size}"
-                ${size === state.pageSize ? 'selected' : ''}>
-                ${size}
-              </option>
-            `).join('')}
-
-          </select>
-        </label>
 
         <span
           data-dt-page-info
@@ -235,11 +294,58 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
         </button>
 
       </div>
-
     </div>
   `;
 
   container.replaceChildren(root);
+
+  // Coloca el resumen y el tamaño de página antes de la tabla.
+  const footer = root.querySelector('.sunarp-datatable-footer');
+  const tableWrap = root.querySelector('.sunarp-datatable-wrap');
+  if (footer && tableWrap) root.insertBefore(footer, tableWrap);
+
+  const footerSummary = root.querySelector('[data-dt-summary]');
+  const footerPageSize = root.querySelector('.sunarp-datatable-page-size');
+  const footerLeft = document.createElement('div');
+  footerLeft.className = 'sunarp-datatable-footer-left';
+  if (footerSummary) footerLeft.appendChild(footerSummary);
+  if (footerPageSize) footerLeft.appendChild(footerPageSize);
+
+  const exportLabel = document.createElement('label');
+  exportLabel.className = 'sunarp-datatable-export';
+  const exportCaption = document.createElement('span');
+  exportCaption.textContent = 'Descargar';
+  const exportSelect = document.createElement('select');
+  exportSelect.className = 'sunarp-select';
+  exportSelect.dataset.dtExport = '';
+  exportSelect.setAttribute('aria-label', 'Formato de descarga');
+  [
+    { value: '', label: 'Seleccionar formato' },
+    { value: 'excel', label: 'Excel' },
+    { value: 'pdf', label: 'PDF' }
+  ].forEach(item => {
+    const option = document.createElement('option');
+    option.value = item.value;
+    option.textContent = item.label;
+    exportSelect.appendChild(option);
+  });
+  exportLabel.append(exportCaption, exportSelect);
+  if (footer) footer.replaceChildren(footerLeft, exportLabel);
+
+  const searchInput = root.querySelector('[data-dt-search]');
+  const clearFiltersButton = document.createElement('button');
+  clearFiltersButton.type = 'button';
+  clearFiltersButton.className = 'sunarp-btn sunarp-btn--outline sunarp-btn--sm sunarp-datatable-clear-filters';
+  clearFiltersButton.dataset.dtClearFilters = '';
+  clearFiltersButton.textContent = 'Limpiar filtros';
+  clearFiltersButton.setAttribute('aria-label', 'Limpiar todos los filtros y la búsqueda');
+  const searchLabel = searchInput && searchInput.closest('.sunarp-datatable-search');
+  const toolbar = root.querySelector('.sunarp-datatable-toolbar');
+  if (searchLabel && searchLabel.parentNode) {
+    searchLabel.parentNode.insertBefore(clearFiltersButton, searchLabel.nextSibling);
+  } else if (toolbar) {
+    toolbar.insertBefore(clearFiltersButton, toolbar.firstChild);
+  }
 
   const body = root.querySelector('[data-dt-body]');
   const summary = root.querySelector('[data-dt-summary]');
@@ -393,6 +499,183 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
 
   }
 
+
+  function isTechnicalDetailField(key) {
+    const name = String(key || '');
+    return /^_/.test(name) ||
+      /^(id|id_.*|.*_id|.*_ids|.*Id|uuid|.*_uuid|.*token|password|secret|.*hash|metadata|raw|row_number|sheet_row|created_at|updated_at|deleted_at|created_by|updated_by|createdAt|updatedAt|deletedAt|createdBy|updatedBy|datos_antes|datos_despues)$/i.test(name);
+  }
+
+  function formatDetailValue(value, key) {
+    if (value === null || value === undefined || value === '') return '—';
+    if (key === 'active' && typeof value === 'boolean') {
+      return value ? 'Activo' : 'Inactivo';
+    }
+    if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+    if (value instanceof Date) {
+      return Number.isNaN(value.getTime())
+        ? String(value)
+        : new Intl.DateTimeFormat('es-PE', { dateStyle: 'short', timeStyle: 'short' }).format(value);
+    }
+    if (Array.isArray(value)) {
+      return value.map(item => {
+        if (item === null || item === undefined) return '';
+        if (typeof item === 'object') {
+          return Object.entries(item)
+            .filter(([field]) => !isTechnicalDetailField(field))
+            .map(([field, content]) => field + ': ' + String(content ?? ''))
+            .join(' · ');
+        }
+        return String(item);
+      }).filter(Boolean).join(', ') || '—';
+    }
+    if (typeof value === 'object') {
+      const entries = Object.entries(value)
+        .filter(([field]) => !isTechnicalDetailField(field));
+      return entries.length
+        ? entries.map(([field, content]) => field + ': ' + String(content ?? '')).join(' · ')
+        : '—';
+    }
+    return String(value);
+  }
+
+  function detailLabel(key, column) {
+    if (column && column.detailLabel) return String(column.detailLabel);
+    if (column && column.label) return String(column.label);
+    if (key === 'active') return 'Estado';
+    return String(key || '')
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^./, character => character.toUpperCase());
+  }
+
+  function resolveRecordFields() {
+    const configured = typeof options.recordFields === 'function'
+      ? options.recordFields()
+      : options.recordFields;
+
+    if (!Array.isArray(configured)) return null;
+
+    return configured
+      .map(field => typeof field === 'string' ? { key: field } : field)
+      .filter(field =>
+        field &&
+        field.key !== undefined &&
+        field.key !== null &&
+        field.visible !== false
+      );
+  }
+
+  function getRecordFieldValue(field, row) {
+    return typeof field.value === 'function'
+      ? field.value(row)
+      : getValue(row, field.key);
+  }
+
+
+  function openRecordDetails(row) {
+    if (!row || typeof row !== 'object') {
+      notify('warning', 'El registro no contiene información para mostrar.');
+      return;
+    }
+    const detailHost = document.createElement('div');
+    detailHost.className = 'sunarp-record-details';
+    const definitionList = document.createElement('dl');
+    definitionList.className = 'sunarp-record-details-list';
+    const seen = new Set();
+    const recordFields = resolveRecordFields();
+    const explicitFields = Array.isArray(options.detailFields)
+      ? options.detailFields
+      : null;
+
+    function appendField(key, label, rawValue, column, allowTechnicalField = false) {
+      if (!key || (!allowTechnicalField && isTechnicalDetailField(key)) || seen.has(String(key))) return;
+      if (column && column.detailVisible === false) return;
+      if (!allowTechnicalField && explicitFields && !explicitFields.some(field =>
+        String(field && typeof field === 'object' ? field.key : field) === String(key)
+      )) return;
+      const value = column && typeof column.detailFormat === 'function'
+        ? column.detailFormat(rawValue, row)
+        : column && typeof column.format === 'function'
+          ? column.format(rawValue, row)
+          : formatDetailValue(rawValue, key);
+      const renderedValue = formatDetailValue(value, key);
+      const term = document.createElement('dt');
+      term.textContent = label || detailLabel(key, column);
+      const description = document.createElement('dd');
+      description.textContent = renderedValue;
+      definitionList.append(term, description);
+      seen.add(String(key));
+    }
+
+    if (recordFields) {
+      recordFields.forEach(field => {
+        const key = String(field.key);
+        appendField(
+          key,
+          field.label || detailLabel(key, field),
+          getRecordFieldValue(field, row),
+          field,
+          true
+        );
+      });
+    } else {
+      columns.forEach(column => {
+        const key = String(column.key);
+        const rawValue = getValue(row, key);
+        if (rawValue === undefined) return;
+        appendField(key, column.detailLabel || column.label || detailLabel(key, column), rawValue, column);
+      });
+
+      Object.keys(row).forEach(key => {
+        if (seen.has(key) || isTechnicalDetailField(key)) return;
+        const explicit = explicitFields && explicitFields.find(field =>
+          String(field && typeof field === 'object' ? field.key : field) === key
+        );
+        if (explicit && typeof explicit === 'object' && explicit.visible === false) return;
+        appendField(
+          key,
+          explicit && typeof explicit === 'object' && explicit.label
+            ? explicit.label
+            : detailLabel(key, null),
+          row[key],
+          null
+        );
+      });
+    }
+
+    if (!definitionList.children.length) {
+      const empty = document.createElement('p');
+      empty.className = 'sunarp-empty-state';
+      empty.textContent = 'No hay información funcional adicional para este registro.';
+      detailHost.appendChild(empty);
+    } else {
+      detailHost.appendChild(definitionList);
+    }
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'sunarp-btn sunarp-btn--outline';
+    closeButton.textContent = 'Cerrar';
+    closeButton.addEventListener('click', () => {
+      if (window.SUNARPUI && typeof window.SUNARPUI.closeModal === 'function') {
+        window.SUNARPUI.closeModal();
+      }
+    });
+
+    if (window.SUNARPUI && typeof window.SUNARPUI.openModal === 'function') {
+      window.SUNARPUI.openModal({
+        title: options.detailTitle || 'Detalle del registro',
+        content: detailHost,
+        footer: closeButton,
+        size: 'lg'
+      });
+    } else {
+      notify('error', 'No está disponible el visor de detalles de SUNARP UI.');
+    }
+  }
 
   /* ==========================================================
      3. ACCIONES POR FILA
@@ -785,11 +1068,169 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
   }
 
 
+  function getExportValue(column, row) {
+    const rawValue = getRecordFieldValue(column, row);
+    if (typeof column.exportValue === 'function') {
+      return column.exportValue(rawValue, row);
+    }
+    if (typeof column.exportFormat === 'function') {
+      return column.exportFormat(rawValue, row);
+    }
+    if (typeof column.format === 'function') {
+      return column.format(rawValue, row);
+    }
+    if (typeof column.detailFormat === 'function') {
+      return column.detailFormat(rawValue, row);
+    }
+    return formatDetailValue(rawValue, column.key);
+  }
+
+  async function exportTable(format) {
+    if (loading || destroyed) return;
+    const selectedFormat = String(format || '').toLowerCase();
+    if (!['excel', 'pdf'].includes(selectedFormat)) return;
+    if (exportSelect) exportSelect.disabled = true;
+
+    try {
+      let exportRows;
+      if (mode === 'client') {
+        // Incluye todos los registros que cumplen búsqueda y filtros,
+        // no solamente la página que está visible.
+        exportRows = getFilteredData();
+      } else if (typeof options.exportData === 'function') {
+        const result = await options.exportData({
+          search: state.search,
+          filters: { ...state.filters },
+          page: state.page,
+          pageSize: state.pageSize
+        });
+        exportRows = Array.isArray(result)
+          ? result
+          : result && Array.isArray(result.items)
+            ? result.items
+            : null;
+        if (!exportRows) {
+          throw new Error('La función exportData debe devolver un arreglo o { items: [] }.');
+        }
+      } else {
+        // Sin proveedor masivo, exporta la página ya consultada al servidor.
+        exportRows = data;
+      }
+
+      const configuredRecordFields = resolveRecordFields();
+      const exportColumns = configuredRecordFields || columns.filter(column => column.exportable !== false);
+      if (!exportColumns.length) {
+        throw new Error('No hay campos configurados para exportar.');
+      }
+      const headers = exportColumns.map(column => String(column.exportLabel || column.label || column.key));
+      const rows = exportRows.map(row => exportColumns.map(column => {
+        const value = getExportValue(column, row);
+        return value === null || value === undefined ? '' : String(value);
+      }));
+      if (!rows.length) {
+        notify('warning', 'No hay registros para exportar con los filtros aplicados.');
+        return;
+      }
+
+      const baseName = String(options.exportFileName || options.searchPlaceholder || options.containerId || 'registros')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'registros';
+      const dateToken = new Date().toISOString().slice(0, 10);
+      const fileName = baseName + '-' + dateToken;
+
+      if (selectedFormat === 'excel') {
+        const library = window.XLSX;
+        if (!library || !library.utils || typeof library.writeFile !== 'function') {
+          throw new Error('No está disponible el componente de exportación a Excel.');
+        }
+        const worksheet = library.utils.aoa_to_sheet([headers, ...rows]);
+        const workbook = library.utils.book_new();
+        library.utils.book_append_sheet(workbook, worksheet, 'Registros');
+        library.writeFile(workbook, fileName + '.xlsx');
+      } else {
+        const PdfConstructor = window.jspdf && window.jspdf.jsPDF
+          ? window.jspdf.jsPDF
+          : window.jsPDF;
+        if (typeof PdfConstructor !== 'function') {
+          throw new Error('No está disponible el componente de exportación a PDF.');
+        }
+        const pdf = new PdfConstructor({
+          orientation: exportColumns.length > 6 ? 'landscape' : 'portrait',
+          unit: 'pt',
+          format: 'a4'
+        });
+        if (typeof pdf.autoTable !== 'function') {
+          throw new Error('No está disponible la tabla PDF de SUNARP UI.');
+        }
+        pdf.autoTable({
+          head: [headers],
+          body: rows,
+          styles: { fontSize: 7, cellPadding: 4, overflow: 'linebreak' },
+          headStyles: { fontStyle: 'bold' },
+          margin: { top: 36, right: 28, bottom: 28, left: 28 }
+        });
+        pdf.save(fileName + '.pdf');
+      }
+      notify('success', 'Se exportaron ' + rows.length + ' registros a ' + selectedFormat.toUpperCase() + '.');
+    } catch (error) {
+      notify('error', error && error.message || 'No se pudo exportar la tabla.');
+    } finally {
+      if (exportSelect) {
+        exportSelect.disabled = false;
+        exportSelect.value = '';
+      }
+    }
+  }
+
+  function clearFilters() {
+    state.search = '';
+    state.page = 1;
+    if (searchInput) searchInput.value = '';
+
+    filters.forEach(filter => {
+      state.filters[filter.key] = '';
+      const control = root.querySelector('[data-dt-filter="' + filter.key + '"]');
+      if (control) control.value = '';
+    });
+
+    const externalFilterSource = typeof options.externalFilters === 'function'
+      ? options.externalFilters()
+      : options.externalFilters;
+    (Array.isArray(externalFilterSource) ? externalFilterSource : [])
+      .forEach(configuration => {
+        const control = configuration && configuration.element
+          ? configuration.element
+          : configuration;
+        if (!control || !('value' in control)) return;
+        const resetValue = configuration && configuration.element
+          ? String(configuration.resetValue ?? '')
+          : String(control.dataset && control.dataset.clearValue || '');
+        if (String(control.value) !== resetValue) {
+          control.value = resetValue;
+          if (configuration && typeof configuration.onReset === 'function') {
+            configuration.onReset(resetValue);
+          }
+        }
+      });
+
+    if (typeof options.onClearFilters === 'function') {
+      return options.onClearFilters({
+        search: '',
+        filters: { ...state.filters }
+      });
+    }
+    if (mode === 'server') return loadServerData();
+    render();
+  }
+
   /* ==========================================================
      7. EVENTOS DEL BUSCADOR
      ========================================================== */
 
-  const searchInput = root.querySelector('[data-dt-search]');
+
 
   if (searchInput) {
 
@@ -808,6 +1249,17 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
 
   }
 
+
+  if (clearFiltersButton) {
+    clearFiltersButton.addEventListener('click', clearFilters);
+  }
+
+  if (exportSelect) {
+    exportSelect.addEventListener('change', () => {
+      const selected = exportSelect.value;
+      if (selected) exportTable(selected);
+    });
+  }
 
   /* ==========================================================
      8. EVENTOS DE FILTROS Y TAMAÑO DE PÁGINA
@@ -965,7 +1417,7 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
 
   render();
 
-  if (mode === 'server') {
+  if (mode === 'server' && !hasInitialServerData) {
     loadServerData();
   }
 
@@ -977,6 +1429,10 @@ window.SUNARPUIDataTable = function (options = {}, helpers = {}) {
   return Object.freeze({
 
     refresh,
+
+    clearFilters,
+
+    exportData: exportTable,
 
     setData(nextData) {
 

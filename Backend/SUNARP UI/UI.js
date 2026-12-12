@@ -64,6 +64,13 @@ function getClientScripts() {
   const chartLibrary =
     '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js"></script>';
 
+  const excelLibrary =
+    '<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>';
+
+  const pdfLibrary =
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>' +
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>';
+
   const chartScripts = HtmlService
     .createHtmlOutputFromFile('UIChartScripts')
     .getContent();
@@ -79,6 +86,8 @@ function getClientScripts() {
   return [
     sweetAlertLibrary,
     chartLibrary,
+    excelLibrary,
+    pdfLibrary,
     chartScripts,
     dataTableScripts,
     sharedScripts
