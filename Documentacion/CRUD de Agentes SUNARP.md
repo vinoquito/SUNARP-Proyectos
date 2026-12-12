@@ -1,6 +1,6 @@
 # CRUD Agentes SUNARP
 
-**Estado:** implementado en el Gestor de contenidos; pendiente provisionar el módulo/permisos en el libro Seguridad y sincronizar la versión de prueba de Apps Script.
+**Estado:** implementado y aceptado en la revisión funcional del 11-12-2026. La rama mantiene el PR #1 abierto como Draft. La CI de la última revisión registra 495/495 pruebas aprobadas. La CI no ejecuta `clasp push`, no provisiona permisos en hojas reales y no despliega el Web App.
 
 ## Fuente y contrato físico
 
@@ -63,3 +63,40 @@ Después, Administración de accesos se utiliza para asignar los usuarios, roles
 - `initializeAgentsSunarpAccessCatalog()`
 
 La página se registra en Gestión de contenidos con la ruta `agentes-sunarp`. La tabla, búsqueda, filtro de sede, modal de edición, estados y acciones siguen el patrón visual de los mantenimientos. El identificador no se solicita en el alta y se presenta como texto informativo en edición. Si existe una única referencia de ámbito `SEDE` efectiva y coincide con la única sede autorizada, el selector se sustituye por un input oculto con ese `sede_id`; la cantidad de sedes visibles por sí sola no determina este comportamiento. Con `TOTAL`, el selector permanece disponible. Bajo URL de ubicación se incluye un enlace de ayuda a Google Maps, sin modificar el valor persistido. La consulta inicial conserva el loader localizado en la tarjeta de resultados; registrar y editar muestran el loader dentro del cuerpo del formulario, sin cubrir el título, mientras que eliminar, activar/desactivar y consultar el historial utilizan loaders localizados dentro del área de tabla o del contenido del historial, respectivamente. No se utiliza el loader global de página para estas operaciones.
+
+## Formulario, ficha «Ver» y exportaciones (11 de diciembre de 2026)
+
+La tabla conserva su finalidad de resumen y presenta estas columnas: Agente, Sede, Ubicación (departamento / provincia / distrito) y Estado. No se reutiliza esa selección reducida de columnas para la ficha completa del agente.
+
+La fuente única de campos funcionales es `AGENT_RECORD_FIELD_DEFINITIONS`, declarada en `Backend/Gestor de intranet SUNARP/AgentsSunarpScripts.html`. La misma definición alimenta las etiquetas del formulario y `recordFields`, que SUNARP UI utiliza tanto para la acción «Ver» como para Excel y PDF.
+
+| Campo de origen | Etiqueta funcional | Uso |
+|---|---|---|
+| `id` | Identificador | Solo lectura; se muestra como texto en Editar y no se solicita en Nuevo. |
+| `sede` | Sede | Solo se muestra cuando el formulario permite elegir la sede; se omite si el ámbito fija una única sede y el formulario utiliza `sede_id` oculto. |
+| `nombre` | Nombre del agente | Formulario, Ver, Excel y PDF. |
+| `departamento` | Departamento | Formulario, Ver, Excel y PDF. |
+| `provincia` | Provincia | Formulario, Ver, Excel y PDF. |
+| `distrito` | Distrito | Formulario, Ver, Excel y PDF. |
+| `direccion` | Dirección | Formulario, Ver, Excel y PDF. |
+| `referencia` | Referencia | Formulario, Ver, Excel y PDF. |
+| `url_destination` | URL de ubicación | Formulario, Ver, Excel y PDF. |
+
+El estado `active` no pertenece al formulario de edición y, por tanto, no se incluye en «Ver», Excel ni PDF. Tampoco se exportan campos técnicos, campos auxiliares de la tabla ni combinaciones derivadas como la celda concatenada de Ubicación. Cuando se fija la sede mediante el ámbito, la ficha y las exportaciones omiten Sede porque el formulario no presenta ese selector.
+
+En SUNARP UI, `recordFields` acepta una lista o una función que devuelve la lista. La resolución común se realiza mediante `resolveRecordFields()` y `getRecordFieldValue()`; el mismo conjunto y orden de campos se aplica a la ficha de lectura y a los dos formatos de exportación. Las columnas de la tabla siguen siendo independientes.
+
+## Disposición transversal de la tabla
+
+- Antes de la tabla: resumen de registros y selector «Mostrar»; a la derecha, selector de descarga Excel / PDF.
+- Después de la tabla: información de página y botones «Anterior» / «Siguiente».
+- No se mueve la navegación inferior junto con los controles superiores.
+
+## Verificación automatizada
+
+En el HEAD `ece7a5658e8da2f5f9d00718577b132ed4f26e21`, GitHub Actions — Backend regression checks — ejecutó:
+
+- Push, run #2303: 495 pruebas aprobadas, 0 fallidas. https://github.com/vinoquito/SUNARP-Proyectos/actions/runs/48738091349
+- Pull Request, run #2304: ejecución completada correctamente. https://github.com/vinoquito/SUNARP-Proyectos/actions/runs/48738094330
+
+El PR #1 permanece abierto y en Draft: https://github.com/vinoquito/SUNARP-Proyectos/pull/1. No se ha fusionado ni desplegado esta rama.
