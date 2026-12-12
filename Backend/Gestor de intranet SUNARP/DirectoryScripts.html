@@ -1535,11 +1535,11 @@ const DirectoryPage = (() => {
       const detail = await callServer('getDirectoryPersonViewById', record.persona_id);
       if (!detail) throw new Error('No se encontró la ficha dentro del ámbito autorizado.');
       const content = buildDirectoryPersonViewContent(detail);
-      const closeButton = document.createElement('button');
-      closeButton.type = 'button';
-      closeButton.className = 'sunarp-btn sunarp-btn--outline';
-      closeButton.textContent = 'Cerrar';
-      closeButton.addEventListener('click', () => SUNARPUI.closeModal());
+      const closeButton = SUNARPUI.createButton({
+        label: 'Cerrar',
+        variant: 'outline',
+        onClick: () => SUNARPUI.closeModal()
+      });
       SUNARPUI.openModal({
         title: 'Detalle de información de personal',
         content,
