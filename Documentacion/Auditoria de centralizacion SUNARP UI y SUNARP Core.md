@@ -198,15 +198,35 @@ En la rama `feat/directorio-personas-datos-asignaciones` se incorpora `Backend/S
 - `getOrganizationDescendants(records, nodeId, options)`
 - `resolveOrganizationPath(records, siteId, names, options)`
 
-Core centraliza la validación de identificadores, referencias padre-hijo, sede, nodos inactivos y ciclos; genera rutas y descendientes a partir de `estructura_org.parent_id`. No consulta hojas ni sustituye la autorización. El servicio consumidor resuelve su pestaña auxiliar local, aplica la autorización con `authorizationIsRecordInScope()` y entrega a Core únicamente los nodos que puede presentar. SUNARP UI conserva la construcción visual de los selectores; no implementa el algoritmo de jerarquía.
+Core centraliza la validación de identificadores, referencias padre-hijo, sede, nodos inactivos y ciclos; genera rutas y descendientes a partir de `estructura_org.parent_id`. No consulta hojas ni sustituye la autorización. La salida de cada nodo incluye también `orderPath` para ordenar por la ruta completa. De forma predeterminada se omiten nodos inactivos; `includeInactive: true` permite resolver rutas históricas y no debe utilizarse para poblar selectores activos. El servicio consumidor resuelve su pestaña auxiliar local, aplica la autorización con `authorizationIsRecordInScope()` y entrega a Core únicamente los nodos que puede presentar. SUNARP UI conserva la construcción visual de los selectores; no implementa el algoritmo de jerarquía.
 
-Documentos normativos es el primer consumidor de la jerarquía organizacional centralizada.
+Documentos normativos fue el primer consumidor de la API pública. En la revisión actual también se completó la integración de **Información de personal** con la misma API.
 
-**Agentes SUNARP no es un consumidor de un árbol organizacional.** La inspección de `AgentsSunarpService.js`, `AgentsSunarpScripts.html` y su contrato físico confirma que solo dispone de `sede_id`; no contiene una referencia a `estructura_org` ni `locales`, y la interfaz no construye recorridos de `parent_id`. Su cascada departamento → provincia → distrito es geográfica y no debe migrarse a `CoreOrganizationHierarchy`. Añadir artificialmente `estructura_org_id` o `local_id` ampliaría el esquema y cambiaría los ámbitos actualmente verificables. El servicio ya reutiliza `authorizationIsRecordInScope()` de Core para comprobar `TOTAL` exclusivo y `SEDE`.
+**Información de personal — integración completada en esta revisión:**
 
-La migración aplicable a Agentes es de fuentes: su selector de sedes debe leer la réplica local `AGENTS_SUNARP.sede`, cuya dependencia maestra `MASTER_DATA.sede` está declarada en `AppConfig.js`. No debe consultar `DIRECTORY.sede`. Esta alineación queda implementada junto con la prueba de dependencia e invalidación por generaciones.
+- El backend construye `catalogs.organizationHierarchy` mediante `SUNARPCore.buildOrganizationHierarchy()` para la instantánea restringida a la sede y para los catálogos del formulario.
+- Las rutas de `estructura_local` utilizan `node.path`; los filtros de estructura y los ancestros contextuales utilizan `node.ancestorIds`; el ordenamiento usa `node.orderPath`. El servicio ya no mantiene recorridos propios de `estructura_org.parent_id` para esas operaciones.
+- El frontend crea únicamente un mapa de búsqueda por ID sobre los nodos de Core. Las cascadas leen `hierarchy.roots`, `node.children`, `ancestorIds` y `pathParts`; se retiraron los índices DFS, rutas, relaciones padre-hijo e intervalos de subárbol reconstruidos en la página.
+- Las reglas de visibilidad por ámbito, la selección del Local y el conjunto de nodos que tienen asignaciones autorizadas siguen siendo responsabilidad del Gestor. No constituyen otra implementación del árbol ni sustituyen la autorización de Core.
 
-La migración progresiva de los árboles locales de Información de personal, Administración de accesos y otros módulos que realmente construyen jerarquías organizacionales queda pendiente y fuera de esta etapa.
+**Agentes SUNARP no consume un árbol organizacional.** La inspección de `AgentsSunarpService.js`, `AgentsSunarpScripts.html` y su contrato físico confirma que su cascada departamento → provincia → distrito es geográfica. No contiene una referencia a `estructura_org` ni a `locales`, por lo que no corresponde migrarla a `CoreOrganizationHierarchy`. Si la centralización realizada para Agentes se refiere a esa cascada territorial, es una lógica geográfica diferente de la jerarquía organizacional del punto 10. El servicio reutiliza `authorizationIsRecordInScope()` de Core para comprobar `TOTAL` exclusivo y `SEDE`.
+
+La alineación de la fuente de sedes de Agentes también se mantiene: el selector lee la réplica local `AGENTS_SUNARP.sede`, cuya dependencia maestra `MASTER_DATA.sede` está declarada en `AppConfig.js`; no consulta `DIRECTORY.sede`.
+
+La auditoría de los otros módulos debe seguir por separado. Esta actualización no declara migrados los selectores organizacionales de Administración de accesos ni de los mantenimientos que aún puedan construir jerarquías propias.
+
+### 8.2. Verificación del punto 10: resultado actual
+
+El requisito de que no existía una API pública genérica quedó superado por la implementación de `CoreOrganizationHierarchy.js`. En la rama actual, los cuatro métodos públicos están presentes en el contrato de Core y se ejercitan mediante `tests/core-organization-hierarchy.test.cjs` y `tests/core-public-contract.test.cjs`.
+
+La cobertura que debe conservarse comprende:
+
+- Índice de nodos, raíces y relaciones de hijos mediante `parent_id`.
+- Rutas completas, antecesores, descendientes y orden de cada nivel de la ruta.
+- Rechazo de IDs duplicados, padres inexistentes/inactivos, ciclos y relaciones entre sedes.
+- Inclusión opcional de nodos inactivos para reconstruir rutas históricas, sin cambiar el comportamiento predeterminado de selectores activos.
+
+Core construye y valida el árbol. CoreAuthorization/DataQuery mantienen la comprobación de permisos y ámbitos. El Gestor limita la presentación a los registros y nodos que corresponden a su módulo. Esta separación evita duplicar el motor de jerarquía o confundir la disponibilidad visual de un nodo con una autorización.
 
 ## 9. Commits de la etapa
 
