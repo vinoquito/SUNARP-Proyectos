@@ -2402,7 +2402,7 @@ test('Información de personal registra por separado el selector de sedes y la c
   assert.match(directorySource, /\[DirectoryService\] Initial site selector ms:/);
   assert.match(directorySource, /scopeSummary:\s*\{/);
   assert.match(directorySource, /function getDirectoryAuthorizedData\(\)/);
-  assert.match(directorySource, /directory-authorized-snapshot:v2/);
+  assert.match(directorySource, /directory-authorized-snapshot:v3/);
   assert.match(directorySource, /\[DirectoryService\] Site data ms:/);
   assert.match(directoryUiSource, /Selector inicial de sedes:/);
   assert.match(directoryUiSource, /Sede cargada:/);
@@ -2555,9 +2555,12 @@ test('la jerarquía del Directorio muestra los hijos directos con sus nombres re
   const implementation = directoryUiSource.slice(start, end);
   assert.ok(implementation.includes('SUNARPUI.createSelect('));
   assert.ok(implementation.includes('label: key(node.name) || id'));
-  assert.ok(directoryUiSource.includes('hierarchyIndex.childrenByParent.get(parentKey)'));
-  assert.ok(directoryUiSource.includes('Array.from(hierarchyIndex.structureById.values())'));
+  assert.ok(directoryUiSource.includes('(Array.isArray(parent.children) ? parent.children : [])'));
+  assert.ok(directoryUiSource.includes('hierarchyIndex.hierarchy.roots'));
   assert.ok(directoryUiSource.includes('scope.includeDescendants === true'));
+  assert.ok(directoryUiSource.includes('catalogs.organizationHierarchy'));
+  assert.equal(directoryUiSource.includes('hierarchyIndex.childrenByParent'), false);
+  assert.equal(directoryUiSource.includes('Array.from(hierarchyIndex.structureById.values())'), false);
   assert.equal(implementation.includes('contextualIds'), false);
   assert.equal(implementation.includes('(contexto)'), false);
   assert.equal(implementation.includes('option.disabled'), false);
