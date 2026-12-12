@@ -13,7 +13,7 @@ El rol efectivo se obtiene de la ruta activa del shell, cuyo `roleName` fue resu
 ## Búsqueda, filtros y paginación
 El DataTable compartido incorpora «Limpiar filtros» después del buscador. Restablece la búsqueda, los filtros internos y los filtros externos declarados en `externalFilters`; `onReset` y `onClearFilters` permiten sincronizar el estado de filtros que pertenecen al módulo.
 
-El resumen, el tamaño de página y la paginación se presentan antes de la tabla. La selección de formato de descarga se ubica a la derecha.
+El resumen y el tamaño de página se presentan antes de la tabla; la información de página y los botones «Anterior» / «Siguiente» permanecen debajo. La selección de formato de descarga se ubica a la derecha del resumen y del tamaño de página.
 
 ## Exportación
 El DataTable ofrece Excel y PDF. En modo cliente, exporta todos los registros que cumplen la búsqueda y los filtros, aunque estén en páginas distintas. En modo servidor, utiliza `options.exportData({ search, filters, page, pageSize })` cuando el módulo proporciona una consulta de exportación; si no la proporciona, exporta la página que ya fue consultada, sin solicitar ni asumir registros adicionales. El listado de Usuarios de Administración de accesos recorre las páginas del servicio autorizado (hasta 100 registros por página) y exporta el conjunto completo filtrado.
