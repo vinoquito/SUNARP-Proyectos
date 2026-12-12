@@ -3530,6 +3530,79 @@ test('Información de personal carga automáticamente la única sede autorizada 
   assert.match(frontendSource, /key: 'local_display',\s*label: 'Local'/);
 });
 
+test('la instantánea de sede persiste durante la sesión y se aísla por huella de autorización', () => {
+  const functionNames = [
+    'getSiteClientCacheStorageKey',
+    'removeSiteClientCacheData',
+    'readSiteClientCacheData',
+    'getSiteClientCacheData',
+    'rememberSiteClientCacheData'
+  ];
+  const functions = functionNames.map(name => extractFrontendFunction(name));
+  functions.forEach((source, index) => {
+    assert.ok(source, 'Debe existir el helper de caché ' + functionNames[index]);
+  });
+
+  const storage = new Map();
+  const storageContext = vm.createContext({
+    state: {
+      authorizationCacheFingerprint: 'AUTH_FP_A',
+      siteDataCache: new Map()
+    },
+    window: {
+      sessionStorage: {
+        getItem: name => storage.has(name) ? storage.get(name) : null,
+        setItem: (name, value) => storage.set(name, value),
+        removeItem: name => storage.delete(name)
+      }
+    },
+    key: value => String(value === null || value === undefined ? '' : value).trim(),
+    DIRECTORY_SITE_CLIENT_CACHE_TTL_MS: 600000,
+    DIRECTORY_SITE_CLIENT_CACHE_MAX_ENTRIES: 5,
+    console: { warn() {} }
+  });
+  vm.runInContext(
+    functions.join('\\n') +
+      '\\nthis.getCacheKey = getSiteClientCacheStorageKey;' +
+      '\\nthis.getCache = getSiteClientCacheData;' +
+      '\\nthis.rememberCache = rememberSiteClientCacheData;' +
+      '\\nthis.removeCache = removeSiteClientCacheData;',
+    storageContext,
+    { filename: 'DirectorySessionCache.js' }
+  );
+
+  const snapshot = {
+    records: [{ persona_id: 'PER_001' }],
+    catalogs: { organizationHierarchy: { roots: [], nodes: [] } }
+  };
+  storageContext.rememberCache('SEDE_1', snapshot);
+  const storageKey = storageContext.getCacheKey('SEDE_1');
+  assert.ok(storage.has(storageKey), 'El snapshot debe persistirse en sessionStorage.');
+
+  storageContext.state.siteDataCache.clear();
+  const restored = storageContext.getCache('SEDE_1');
+  assert.equal(restored.records[0].persona_id, 'PER_001',
+    'La caché se recupera aunque el Map en memoria se haya reiniciado.');
+
+  storageContext.removeCache('SEDE_1');
+  assert.equal(storage.has(storageKey), false,
+    'La actualización explícita de una sede debe invalidar memoria y sessionStorage.');
+
+  storageContext.rememberCache('SEDE_1', snapshot);
+  const expiredKey = storageContext.getCacheKey('SEDE_1');
+  storage.set(expiredKey, JSON.stringify({
+    data: snapshot,
+    loadedAt: Date.now() - 600001
+  }));
+  storageContext.state.siteDataCache.clear();
+  assert.equal(storageContext.getCache('SEDE_1'), null,
+    'No se debe reutilizar una instantánea vencida.');
+
+  storageContext.state.authorizationCacheFingerprint = 'AUTH_FP_B';
+  assert.notEqual(storageContext.getCacheKey('SEDE_1'), expiredKey,
+    'Un cambio de ámbito o permisos debe producir otra clave de caché.');
+});
+
 test('Información de personal carga por sede una vez y usa filtros, búsqueda y paginación locales', () => {
   assert.match(frontendSource, /callServer\('getDirectorySiteData', selectedSedeId\)/);
   assert.match(frontendSource, /mode:\s*'client'/);
