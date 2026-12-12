@@ -312,7 +312,7 @@ test('la cascada de asignaciones reutiliza el mismo resolver jerárquico que usa
   assert.doesNotMatch(frontendSource, /function renderFormHierarchy\(/);
 });
 
-const sandbox = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
+const sandbox = vm.createContext({});
 vm.runInContext(coreOrganizationHierarchySource, sandbox, {
   filename: 'CoreOrganizationHierarchy.js'
 });
