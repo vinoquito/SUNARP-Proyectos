@@ -1,387 +1,191 @@
 <script>
   /**
-   * Devuelve las estructuras reales que deben aparecer en los filtros:
-   * las unidades con asignaciones coincidentes y sus ancestros reales.
-   * Los ancestros son seleccionables; nunca se crean opciones de contexto.
+   * Crea solo un índice de búsqueda sobre la jerarquía ya construida por Core.
+   * No reconstruye padres, hijos, rutas ni descendientes en el navegador.
    */
+  function _directoryBuildCoreHierarchyIndex_(hierarchy) {
+    const coreHierarchy = hierarchy && Array.isArray(hierarchy.nodes)
+      ? hierarchy
+      : { roots: [], nodes: [], total: 0 };
+    const structureById = new Map(coreHierarchy.nodes.map(node => [
+      String(node && node.id || '').trim(), node
+    ]).filter(entry => entry[0]));
+    return { hierarchy: coreHierarchy, structureById };
+  }
+
   /**
-   * Devuelve todos los nodos reales que forman las rutas hacia asignaciones
-   * autorizadas. Incluye ancestros intermedios aunque no tengan asignaciones
-   * propias: omitirlos aplana la jerarquía y muestra nietos como hermanos.
-   * No incluye ramas sin registros autorizados ni cruza límites de sede.
+   * Selecciona las rutas necesarias a partir de las asignaciones autorizadas.
+   * La ruta de cada unidad procede de ancestorIds, calculado por SUNARP Core.
    */
-  /**
-   * Construye los nodos orgánicos navegables a partir de asignaciones ya
-   * autorizadas. Conserva los padres reales y respeta cada raíz de ámbito.
-   */
-  function _directoryBuildHierarchyFilterSets_(records, structures, filterContract, siteId) {
+  function _directoryBuildHierarchyFilterSets_(records, hierarchyIndex, filterContract, siteId) {
     const site = String(siteId || '').trim();
     const scopes = filterContract && Array.isArray(filterContract.scopes)
       ? filterContract.scopes
       : [];
-    const hasTotalScope = scopes.some(scope => scope.type === 'TOTAL');
-    const hasBroadSiteScope = hasTotalScope || scopes.some(scope =>
-      scope.type === 'SEDE' && String(scope.referenceId || '').trim() === site
+    const hasBroadSiteScope = scopes.some(scope =>
+      scope && (
+        scope.type === 'TOTAL' ||
+        (scope.type === 'SEDE' && String(scope.referenceId || '').trim() === site)
+      )
     );
     const structureScopes = scopes.filter(scope =>
-      scope.type === 'ESTRUCTURA_ORG' && String(scope.referenceId || '').trim()
+      scope && scope.type === 'ESTRUCTURA_ORG' && String(scope.referenceId || '').trim()
     );
-
-    if ((!site && !hasTotalScope) || (!hasBroadSiteScope && !structureScopes.length)) {
+    if ((!site && !hasBroadSiteScope) || (!hasBroadSiteScope && !structureScopes.length)) {
       return new Set();
     }
 
-    const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
-    const structureMap = new Map((structures || []).map(node => [
-      keyOf(node && node.id), node
-    ]).filter(entry => entry[0]));
+    const nodesById = hierarchyIndex && hierarchyIndex.structureById;
+    if (!(nodesById instanceof Map)) return new Set();
     const selectableIds = new Set();
 
-    const addPathWithinScope = (structureId, expectedSiteId, scopeRootId) => {
-      const path = [];
-      const visited = new Set();
-      let current = structureMap.get(keyOf(structureId));
-      let reachedScopeRoot = false;
-
-      while (current) {
-        const id = keyOf(current.id);
-        if (!id || visited.has(id) || keyOf(current.sede_id) !== expectedSiteId) return false;
-        visited.add(id);
-        path.push(id);
-        if (id === scopeRootId) {
-          reachedScopeRoot = true;
-          break;
-        }
-        const parentId = keyOf(current.parent_id);
-        if (!parentId) break;
-        const parent = structureMap.get(parentId);
-        if (!parent || keyOf(parent.sede_id) !== expectedSiteId) break;
-        current = parent;
-      }
-
-      if (!reachedScopeRoot) return false;
-      path.forEach(id => selectableIds.add(id));
+    const addNodePath = (node, scopeRootId) => {
+      if (!node) return false;
+      const pathIds = (node.ancestorIds || []).concat([node.id]);
+      const startAt = scopeRootId ? pathIds.indexOf(scopeRootId) : 0;
+      if (startAt < 0) return false;
+      pathIds.slice(startAt).forEach(id => selectableIds.add(String(id)));
       return true;
     };
 
-    (records || []).forEach(record => {
-      const recordSite = keyOf(record && (record.filter_sede_id || record.sede_id));
-      const structureId = keyOf(record && record.estructura_id);
-      if ((site && recordSite !== site) || !recordSite || !structureId) return;
-
-      const structure = structureMap.get(structureId);
-      if (!structure || keyOf(structure.sede_id) !== recordSite) return;
+    (Array.isArray(records) ? records : []).forEach(record => {
+      const recordSite = String(record && (record.filter_sede_id || record.sede_id) || '').trim();
+      if (!recordSite || (site && recordSite !== site)) return;
+      const structureId = String(record && record.estructura_id || '').trim();
+      if (!structureId) return;
+      const node = nodesById.get(structureId);
+      if (!node || String(node.sede_id || '').trim() !== recordSite) return;
 
       if (hasBroadSiteScope) {
-        let current = structure;
-        const visited = new Set();
-        while (current) {
-          const id = keyOf(current.id);
-          if (!id || visited.has(id) || keyOf(current.sede_id) !== recordSite) break;
-          visited.add(id);
-          selectableIds.add(id);
-          const parentId = keyOf(current.parent_id);
-          const parent = parentId ? structureMap.get(parentId) : null;
-          current = parent && keyOf(parent.sede_id) === recordSite ? parent : null;
-        }
+        addNodePath(node, '');
         return;
       }
 
       structureScopes.forEach(scope => {
-        const rootId = keyOf(scope.referenceId);
-        const root = structureMap.get(rootId);
-        if (!root || keyOf(root.sede_id) !== recordSite) return;
-        const includeDescendants = scope.includeDescendants === true;
+        const rootId = String(scope.referenceId || '').trim();
+        if (!rootId || String(scope.referenceId || '').trim() === '' ||
+            node.sede_id !== recordSite) return;
         if (structureId === rootId) {
           selectableIds.add(rootId);
           return;
         }
-        if (includeDescendants) {
-          addPathWithinScope(structureId, recordSite, rootId);
-        }
+        if (scope.includeDescendants === true) addNodePath(node, rootId);
       });
     });
-
     return selectableIds;
   }
 
   function _directoryGetSelectableHierarchyChildren_(parentId, hierarchyIndex, selectableIds) {
-    const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
-    const parentKey = keyOf(parentId);
+    const parentKey = String(parentId || '').trim();
     if (!parentKey || !hierarchyIndex || !hierarchyIndex.structureById) return [];
-
     const parent = hierarchyIndex.structureById.get(parentKey);
     if (!parent) return [];
-    const parentSiteId = keyOf(parent.sede_id);
     const allowedIds = selectableIds instanceof Set ? selectableIds : new Set();
-
-    return (hierarchyIndex.childrenByParent.get(parentKey) || []).filter(node =>
-      keyOf(node && node.sede_id) === parentSiteId &&
-      allowedIds.has(keyOf(node && node.id))
+    return (Array.isArray(parent.children) ? parent.children : []).filter(node =>
+      allowedIds.has(String(node && node.id || '').trim())
     );
   }
 
-  function _directoryGetHierarchyDisplayPath_(node, structures) {
-    const structureMap = new Map((structures || []).map(item => [
-      String(item.id || '').trim(), item
-    ]));
-    const parts = [];
-    const visited = new Set();
-    const expectedSiteId = String(node && node.sede_id || '').trim();
-    let current = node;
-    while (current) {
-      const id = String(current.id || '').trim();
-      if (!id || visited.has(id)) break;
-      if (String(current.sede_id || '').trim() !== expectedSiteId) break;
-      visited.add(id);
-      const name = String(current.name || '').trim();
-      if (name) parts.unshift(name);
-      const parentId = String(current.parent_id || '').trim();
-      current = parentId ? structureMap.get(parentId) || null : null;
+  /**
+   * Determina desde qué nivel de la jerarquía debe comenzar la exploración.
+   * Los filtros ancestros al ámbito concedido no se muestran como selectores.
+   */
+  function _directoryGetAccessFilterPlan_(filterContract, siteId) {
+    const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
+    const scopes = filterContract && Array.isArray(filterContract.scopes)
+      ? filterContract.scopes
+      : [];
+    const site = keyOf(siteId);
+    const hasBroadSiteScope = scopes.some(scope =>
+      scope && (
+        scope.type === 'TOTAL' ||
+        (scope.type === 'SEDE' && keyOf(scope.referenceId) === site)
+      )
+    );
+    const localScopeIds = Array.from(new Set(scopes
+      .filter(scope => scope && scope.type === 'LOCAL')
+      .map(scope => keyOf(scope.referenceId))
+      .filter(Boolean)));
+    const structureScopes = scopes.filter(scope =>
+      scope && scope.type === 'ESTRUCTURA_ORG' && keyOf(scope.referenceId)
+    );
+
+    if (hasBroadSiteScope) {
+      return {
+        entryScope: 'SITE',
+        localMode: 'selectable',
+        hierarchyMode: 'local',
+        localScopeIds,
+        structureScopes
+      };
     }
-    return parts.join(' / ');
-  }
-
-  /**
-   * Precalcula una sola vez las relaciones usadas por filtros y tabla.
-   * La pertenencia a un subárbol se resuelve con intervalos DFS O(1), y
-   * las opciones por local se derivan únicamente de asignaciones reales.
-   */
-  function _directoryBuildHierarchyClientIndex_(records, structures) {
-    const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
-    const nodes = Array.isArray(structures) ? structures : [];
-    const structureById = new Map();
-    nodes.forEach(node => {
-      const id = keyOf(node && node.id);
-      if (id) structureById.set(id, node);
-    });
-
-    const childrenByParent = new Map();
-    nodes.forEach(node => {
-      const id = keyOf(node && node.id);
-      if (!id || structureById.get(id) !== node) return;
-      const parentId = keyOf(node.parent_id);
-      if (!childrenByParent.has(parentId)) childrenByParent.set(parentId, []);
-      childrenByParent.get(parentId).push(node);
-    });
-    const compareNodes = (a, b) => {
-      const orderA = Number(a.order);
-      const orderB = Number(b.order);
-      const normalizedA = Number.isFinite(orderA) ? orderA : Number.MAX_SAFE_INTEGER;
-      const normalizedB = Number.isFinite(orderB) ? orderB : Number.MAX_SAFE_INTEGER;
-      return normalizedA - normalizedB ||
-        String(a.name || '').localeCompare(String(b.name || ''), 'es', { sensitivity: 'base' }) ||
-        keyOf(a.id).localeCompare(keyOf(b.id));
-    };
-    childrenByParent.forEach(children => children.sort(compareNodes));
-
-    const structurePathById = new Map();
-    const resolvePath = structureId => {
-      const startId = keyOf(structureId);
-      if (!startId) return [];
-      if (structurePathById.has(startId)) return structurePathById.get(startId);
-      const first = structureById.get(startId);
-      if (!first) return [];
-      const expectedSiteId = keyOf(first.sede_id);
-      const reversePath = [];
-      const visited = new Set();
-      let current = first;
-      while (current) {
-        const id = keyOf(current.id);
-        if (!id || visited.has(id) || keyOf(current.sede_id) !== expectedSiteId) break;
-        visited.add(id);
-        reversePath.push(current);
-        const parentId = keyOf(current.parent_id);
-        const parent = parentId ? structureById.get(parentId) : null;
-        current = parent && keyOf(parent.sede_id) === expectedSiteId ? parent : null;
-      }
-      const path = reversePath.reverse();
-      path.forEach((node, index) => {
-        const id = keyOf(node.id);
-        if (!structurePathById.has(id)) structurePathById.set(id, path.slice(0, index + 1));
-      });
-      if (!structurePathById.has(startId)) structurePathById.set(startId, path);
-      return structurePathById.get(startId);
-    };
-    nodes.forEach(node => resolvePath(node && node.id));
-
-    const entryIndexByStructureId = new Map();
-    const subtreeIntervalsByStructureId = new Map();
-    const visiting = new Set();
-    const visited = new Set();
-    let cursor = 0;
-    const visit = node => {
-      const id = keyOf(node && node.id);
-      if (!id || visiting.has(id) || visited.has(id)) return;
-      visiting.add(id);
-      const start = cursor++;
-      entryIndexByStructureId.set(id, start);
-      const siteId = keyOf(node.sede_id);
-      (childrenByParent.get(id) || []).forEach(child => {
-        if (keyOf(child.sede_id) === siteId) visit(child);
-      });
-      subtreeIntervalsByStructureId.set(id, { start, end: cursor });
-      visiting.delete(id);
-      visited.add(id);
-    };
-    nodes.forEach(node => {
-      const parentId = keyOf(node && node.parent_id);
-      const parent = parentId ? structureById.get(parentId) : null;
-      if (!parent || keyOf(parent.sede_id) !== keyOf(node.sede_id)) visit(node);
-    });
-    nodes.forEach(visit);
-
-    const recordsByLocal = new Map();
-    const localOptionsById = new Map();
-    const selectableByLocal = new Map();
-    (Array.isArray(records) ? records : []).forEach(record => {
-      const siteId = keyOf(record.filter_sede_id || record.sede_id);
-      const localId = keyOf(record.filter_local_id || record.local_id);
-      if (!siteId || !localId) return;
-      if (!recordsByLocal.has(localId)) recordsByLocal.set(localId, []);
-      recordsByLocal.get(localId).push(record);
-      if (!localOptionsById.has(localId)) {
-        localOptionsById.set(localId, {
-          id: localId,
-          name: keyOf(record.local_name) || localId
-        });
-      }
-      const structureId = keyOf(record.estructura_id);
-      if (!structureId) return;
-      const structure = structureById.get(structureId);
-      if (!structure || keyOf(structure.sede_id) !== siteId) return;
-      if (!selectableByLocal.has(localId)) selectableByLocal.set(localId, new Set());
-      // Los ancestros se conservan en structurePathById para trazabilidad,
-      // pero solo se ofrecen estructuras con asignaciones autorizadas.
-      selectableByLocal.get(localId).add(structureId);
-    });
-
+    if (structureScopes.length) {
+      return {
+        entryScope: 'ESTRUCTURA_ORG',
+        localMode: 'hidden',
+        hierarchyMode: 'structure-scope',
+        localScopeIds,
+        structureScopes
+      };
+    }
+    if (localScopeIds.length === 1) {
+      return {
+        entryScope: 'LOCAL',
+        localMode: 'fixed',
+        hierarchyMode: 'local',
+        localScopeIds,
+        structureScopes
+      };
+    }
+    if (localScopeIds.length > 1) {
+      return {
+        entryScope: 'LOCAL',
+        localMode: 'selectable-scoped',
+        hierarchyMode: 'local',
+        localScopeIds,
+        structureScopes
+      };
+    }
     return {
-      structureById,
-      childrenByParent,
-      structurePathById,
-      entryIndexByStructureId,
-      subtreeIntervalsByStructureId,
-      recordsByLocal,
-      localOptionsById,
-      selectableByLocal
-    };
-  }
-
-  /**
-   * Construye las estructuras navegables para el local elegido a partir de
-   * asignaciones ya autorizadas. Añade ancestros reales de parent_id para
-   * conservar las rutas, sin heredarles la ubicación física del descendiente.
-   */
-  /**
- * Determina desde qué nivel de la jerarquía debe comenzar la exploración.
- * Los filtros ancestros al ámbito concedido no se muestran como selectores.
- */
-function _directoryGetAccessFilterPlan_(filterContract, siteId) {
-  const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
-  const scopes = filterContract && Array.isArray(filterContract.scopes)
-    ? filterContract.scopes
-    : [];
-  const site = keyOf(siteId);
-  const hasBroadSiteScope = scopes.some(scope =>
-    scope && (
-      scope.type === 'TOTAL' ||
-      (scope.type === 'SEDE' && keyOf(scope.referenceId) === site)
-    )
-  );
-  const localScopeIds = Array.from(new Set(scopes
-    .filter(scope => scope && scope.type === 'LOCAL')
-    .map(scope => keyOf(scope.referenceId))
-    .filter(Boolean)));
-  const structureScopes = scopes.filter(scope =>
-    scope && scope.type === 'ESTRUCTURA_ORG' && keyOf(scope.referenceId)
-  );
-
-  if (hasBroadSiteScope) {
-    return {
-      entryScope: 'SITE',
-      localMode: 'selectable',
-      hierarchyMode: 'local',
-      localScopeIds,
-      structureScopes
-    };
-  }
-  if (structureScopes.length) {
-    return {
-      entryScope: 'ESTRUCTURA_ORG',
+      entryScope: 'NONE',
       localMode: 'hidden',
-      hierarchyMode: 'structure-scope',
-      localScopeIds,
+      hierarchyMode: 'none',
+      localScopeIds: [],
       structureScopes
     };
   }
-  if (localScopeIds.length === 1) {
-    return {
-      entryScope: 'LOCAL',
-      localMode: 'fixed',
-      hierarchyMode: 'local',
-      localScopeIds,
-      structureScopes
-    };
-  }
-  if (localScopeIds.length > 1) {
-    return {
-      entryScope: 'LOCAL',
-      localMode: 'selectable-scoped',
-      hierarchyMode: 'local',
-      localScopeIds,
-      structureScopes
-    };
-  }
-  return {
-    entryScope: 'NONE',
-    localMode: 'hidden',
-    hierarchyMode: 'none',
-    localScopeIds: [],
-    structureScopes
-  };
-}
 
-
-function _directoryBuildLocalHierarchyFilterSets_(records, structures, localId, siteId) {
-    const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
-    const selectedLocalId = keyOf(localId);
-    const selectedSiteId = keyOf(siteId);
-    const structureMap = new Map((Array.isArray(structures) ? structures : []).map(node => [
-      keyOf(node && node.id), node
-    ]).filter(entry => entry[0]));
+  function _directoryBuildLocalHierarchyFilterSets_(records, hierarchyIndex, localId, siteId) {
+    const selectedLocalId = String(localId || '').trim();
+    const selectedSiteId = String(siteId || '').trim();
+    const nodesById = hierarchyIndex && hierarchyIndex.structureById;
     const selectableIds = new Set();
-    if (!selectedLocalId || !selectedSiteId) return selectableIds;
+    if (!selectedLocalId || !selectedSiteId || !(nodesById instanceof Map)) {
+      return selectableIds;
+    }
 
     (Array.isArray(records) ? records : []).forEach(record => {
-      if (keyOf(record && (record.filter_local_id || record.local_id)) !== selectedLocalId) return;
-      if (keyOf(record && (record.filter_sede_id || record.sede_id)) !== selectedSiteId) return;
-      let current = structureMap.get(keyOf(record && record.estructura_id));
-      const visited = new Set();
-      while (current) {
-        const id = keyOf(current.id);
-        if (!id || visited.has(id) || keyOf(current.sede_id) !== selectedSiteId) break;
-        visited.add(id);
-        selectableIds.add(id);
-        const parentId = keyOf(current.parent_id);
-        const parent = parentId ? structureMap.get(parentId) : null;
-        current = parent && keyOf(parent.sede_id) === selectedSiteId ? parent : null;
-      }
+      if (String(record && (record.filter_local_id || record.local_id) || '').trim() !== selectedLocalId) return;
+      if (String(record && (record.filter_sede_id || record.sede_id) || '').trim() !== selectedSiteId) return;
+      const node = nodesById.get(String(record && record.estructura_id || '').trim());
+      if (!node || String(node.sede_id || '').trim() !== selectedSiteId) return;
+      (node.ancestorIds || []).concat([node.id]).forEach(id => selectableIds.add(String(id)));
     });
     return selectableIds;
   }
 
-  function _directoryMatchesHierarchySubtree_(recordStructureId, selectedStructureId, index) {
+  function _directoryMatchesHierarchySubtree_(recordStructureId, selectedStructureId, hierarchyIndex) {
     const selectedId = String(selectedStructureId || '').trim();
     const recordId = String(recordStructureId || '').trim();
-    if (!selectedId || !recordId || !index) return false;
-    const interval = index.subtreeIntervalsByStructureId.get(selectedId);
-    const recordIndex = index.entryIndexByStructureId.get(recordId);
-    return Boolean(interval && recordIndex !== undefined &&
-      recordIndex >= interval.start && recordIndex < interval.end);
+    if (!selectedId || !recordId || !hierarchyIndex || !hierarchyIndex.structureById) return false;
+    const node = hierarchyIndex.structureById.get(recordId);
+    return Boolean(node && (
+      node.id === selectedId ||
+      (Array.isArray(node.ancestorIds) && node.ancestorIds.includes(selectedId))
+    ));
   }
 
-  /**
+/**
  * GESTOR DE INTRANET SUNARP
  * Módulo: Información de personal
  *
