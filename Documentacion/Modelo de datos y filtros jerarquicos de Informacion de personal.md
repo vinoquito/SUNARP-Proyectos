@@ -753,5 +753,9 @@ Se retiró el `warmDirectoryContextCache()` del flujo de entrada de esta pantall
 
 Las pruebas del consumidor se actualizaron para comprobar el uso de los nodos de Core, los filtros por ámbito y Local, la selección de subárbol, la reutilización de asignaciones al abrir «Ver» y la persistencia/aislamiento de la caché de sesión. Las pruebas Core comprueban `orderPath` y la opción `includeInactive`.
 
-La aprobación de CI y su número de pruebas deben leerse desde la ejecución más reciente del HEAD de esta rama; una ejecución anterior no valida commits posteriores. No se ha realizado `clasp push`, despliegue ni prueba funcional sobre las hojas reales como parte de esta actualización.
+La ejecución GitHub Actions `48942634751`, sobre el commit `2a90ec816e61d63e7bf6fb8f98f69adf4f1d8e2c`, terminó correctamente: **505 pruebas aprobadas, 0 fallidas y 0 omitidas**. Esta es una validación automatizada del repositorio; no acredita una prueba con los datos reales de Sheets.
+
+El manifiesto `Backend/Gestor de intranet SUNARP/appsscript.json` declara la biblioteca `SUNARPCore` con `version: "16"` y `developmentMode: true`. Según el contrato del manifiesto de Apps Script, con `developmentMode: true` se ignora el número de versión y se utiliza el código actual del proyecto de biblioteca. Esto permite probar la implementación HEAD a quienes tienen acceso de edición al proyecto SUNARP Core; no garantiza disponibilidad para usuarios de producción sin ese acceso. Antes de distribuir la implementación a usuarios del dominio, se debe crear una versión publicada de la biblioteca Core que contenga estos métodos y actualizar el manifiesto del Gestor a esa versión, con `developmentMode: false`. No se inventa aquí un número de versión: debe tomarse del despliegue real de Apps Script.
+
+No se ha realizado `clasp push`, publicación de versión de SUNARP Core ni despliegue del Gestor. Tampoco se ha ejecutado una prueba funcional contra las hojas reales como parte de esta actualización.
 
