@@ -406,6 +406,7 @@ const hierarchyChildrenSource = extractFrontendFunction('_directoryGetSelectable
 const hierarchySubtreeSource = extractFrontendFunction('_directoryMatchesHierarchySubtree_');
 const hierarchyScopeRootsSource = extractFrontendFunction('_directoryGetHierarchyScopeRoots_');
 const hierarchySelectionSource = extractFrontendFunction('_directoryMatchesHierarchySelection_');
+const accessFilterPlanSource = extractFrontendFunction('_directoryGetAccessFilterPlan_');
 
 test('Información de personal consume el árbol e índices entregados por SUNARP Core', () => {
   assert.ok(hierarchyIndexSource, 'La página debe indexar la respuesta de Core, no reconstruir la jerarquía.');
@@ -433,6 +434,7 @@ test('Información de personal consume el árbol e índices entregados por SUNAR
 
 assert.ok(hierarchyScopeRootsSource, 'El selector debe respetar las raíces de los ámbitos.');
 assert.ok(hierarchySelectionSource, 'La selección exacta debe respetar incluir_descendientes.');
+assert.ok(accessFilterPlanSource, 'La página debe determinar el nivel de inicio según el ámbito.');
 const hierarchySandbox = vm.createContext({
   key: value => String(value === null || value === undefined ? '' : value).trim()
 });
@@ -443,14 +445,15 @@ vm.runInContext(
   hierarchyIndexSource + '\\n' + hierarchyFilterSource + '\\n' +
     localHierarchySource + '\\n' + hierarchyChildrenSource + '\\n' +
     hierarchySubtreeSource + '\\n' + hierarchyScopeRootsSource + '\\n' +
-    hierarchySelectionSource +
+    hierarchySelectionSource + '\\n' + accessFilterPlanSource +
     '\\nthis.buildCoreHierarchyIndex = _directoryBuildCoreHierarchyIndex_;' +
     '\\nthis.buildHierarchyFilterSets = _directoryBuildHierarchyFilterSets_;' +
     '\\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;' +
     '\\nthis.getSelectableChildren = _directoryGetSelectableHierarchyChildren_;' +
     '\\nthis.matchesSubtree = _directoryMatchesHierarchySubtree_;' +
     '\\nthis.getHierarchyScopeRoots = _directoryGetHierarchyScopeRoots_;' +
-    '\\nthis.matchesHierarchySelection = _directoryMatchesHierarchySelection_;',
+    '\\nthis.matchesHierarchySelection = _directoryMatchesHierarchySelection_;' +
+    '\\nthis.getAccessFilterPlan = _directoryGetAccessFilterPlan_;',
   hierarchySandbox,
   { filename: 'DirectoryCoreHierarchyConsumer.js' }
 );
@@ -556,220 +559,182 @@ test('locales.order rechaza valores explícitos inválidos, duplicados y parent_
 
 
 test('los selectores comienzan en el nivel del ámbito y no muestran sus ancestros', () => {
-  const plan = hierarchyIndexSandbox.getAccessFilterPlan;
-  const structureScope = plan({
-    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SC_COMUNICACIONES', includeDescendants: true }]
-  }, 'SEDE_CENTRAL');
+  const structureScope = hierarchySandbox.getAccessFilterPlan({
+    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'ORG_1', includeDescendants: true }]
+  }, 'SEDE_A');
   assert.equal(structureScope.entryScope, 'ESTRUCTURA_ORG');
   assert.equal(structureScope.localMode, 'hidden');
   assert.equal(structureScope.hierarchyMode, 'structure-scope');
 
-  const broadSiteScope = plan({
-    scopes: [{ type: 'SEDE', referenceId: 'SEDE_CENTRAL', includeDescendants: false }]
-  }, 'SEDE_CENTRAL');
+  const broadSiteScope = hierarchySandbox.getAccessFilterPlan({
+    scopes: [{ type: 'SEDE', referenceId: 'SEDE_A', includeDescendants: false }]
+  }, 'SEDE_A');
   assert.equal(broadSiteScope.localMode, 'selectable');
   assert.equal(broadSiteScope.hierarchyMode, 'local');
 
-  const totalScope = plan({
+  const totalScope = hierarchySandbox.getAccessFilterPlan({
     scopes: [{ type: 'TOTAL', referenceId: '', includeDescendants: false }]
-  }, 'SEDE_CENTRAL');
+  }, 'SEDE_A');
   assert.equal(totalScope.localMode, 'selectable');
 
-  const oneLocalScope = plan({
-    scopes: [{ type: 'LOCAL', referenceId: 'SC_PARDO', includeDescendants: false }]
-  }, 'SEDE_CENTRAL');
+  const oneLocalScope = hierarchySandbox.getAccessFilterPlan({
+    scopes: [{ type: 'LOCAL', referenceId: 'LOCAL_A', includeDescendants: false }]
+  }, 'SEDE_A');
   assert.equal(oneLocalScope.localMode, 'fixed');
-  assert.deepEqual(Array.from(oneLocalScope.localScopeIds), ['SC_PARDO']);
+  assert.deepEqual(Array.from(oneLocalScope.localScopeIds), ['LOCAL_A']);
 
-  const multipleLocalScopes = plan({
+  const multipleLocalScopes = hierarchySandbox.getAccessFilterPlan({
     scopes: [
-      { type: 'LOCAL', referenceId: 'SC_PARDO', includeDescendants: false },
-      { type: 'LOCAL', referenceId: 'SC_PRIMAVERA', includeDescendants: false }
+      { type: 'LOCAL', referenceId: 'LOCAL_B', includeDescendants: false },
+      { type: 'LOCAL', referenceId: 'LOCAL_A', includeDescendants: false }
     ]
-  }, 'SEDE_CENTRAL');
+  }, 'SEDE_A');
   assert.equal(multipleLocalScopes.localMode, 'selectable-scoped');
-  assert.deepEqual(Array.from(multipleLocalScopes.localScopeIds), ['SC_PARDO', 'SC_PRIMAVERA']);
+  assert.deepEqual(Array.from(multipleLocalScopes.localScopeIds), ['LOCAL_B', 'LOCAL_A']);
 });
 
-test('un ámbito ESTRUCTURA_ORG inicia en los hijos del nodo concedido sin exigir Local', () => {
+test('el ámbito ESTRUCTURA_ORG inicia en los descendientes de la raíz concedida', () => {
   const structures = [
-    { id: 'SC_COMUNICACIONES', name: 'Oficina de Comunicaciones', sede_id: 'SEDE_CENTRAL', parent_id: '', order: 4 },
-    { id: 'SC_IMAGEN_INSTITUCIONAL', name: 'Imagen Institucional', sede_id: 'SEDE_CENTRAL', parent_id: 'SC_COMUNICACIONES', order: 2 },
-    { id: 'SC_PRENSA', name: 'Prensa', sede_id: 'SEDE_CENTRAL', parent_id: 'SC_IMAGEN_INSTITUCIONAL', order: 1 }
+    { id: 'ORG_COM', name: 'Comunicaciones', sede_id: 'SEDE_A', parent_id: '', order: 4, active: true },
+    { id: 'ORG_IMAGEN', name: 'Imagen Institucional', sede_id: 'SEDE_A', parent_id: 'ORG_COM', order: 2, active: true },
+    { id: 'ORG_PRENSA', name: 'Prensa', sede_id: 'SEDE_A', parent_id: 'ORG_IMAGEN', order: 1, active: true }
   ];
-  const records = [
-    { asignacion_id: 'COM_001', estructura_id: 'SC_PRENSA', filter_sede_id: 'SEDE_CENTRAL', filter_local_id: 'SC_PARDO' }
-  ];
+  const hierarchy = hierarchySandbox.buildOrganizationHierarchy(structures);
+  const index = hierarchySandbox.buildCoreHierarchyIndex(hierarchy);
+  const records = [{
+    asignacion_id: 'COM_001',
+    estructura_id: 'ORG_PRENSA',
+    filter_sede_id: 'SEDE_A',
+    filter_local_id: 'LOCAL_PARDO'
+  }];
   const contract = {
-    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SC_COMUNICACIONES', includeDescendants: true }]
+    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'ORG_COM', includeDescendants: true }]
   };
-  const selectable = hierarchySandbox.buildHierarchyFilterSets(
-    records, structures, contract, 'SEDE_CENTRAL'
-  );
-  assert.deepEqual([...selectable].sort(), [
-    'SC_COMUNICACIONES', 'SC_IMAGEN_INSTITUCIONAL', 'SC_PRENSA'
-  ]);
-  const index = hierarchyIndexSandbox.buildIndex(records, structures);
-  const roots = hierarchySandbox.getHierarchyScopeRoots(
-    contract.scopes, index, selectable, 'SEDE_CENTRAL'
-  );
+  const selectable = hierarchySandbox.buildHierarchyFilterSets(records, index, contract, 'SEDE_A');
+  assert.deepEqual([...selectable].sort(), ['ORG_COM', 'ORG_IMAGEN', 'ORG_PRENSA']);
+
+  const roots = hierarchySandbox.getHierarchyScopeRoots(contract.scopes, index, selectable, 'SEDE_A');
   assert.equal(roots.length, 1);
-  assert.equal(roots[0].referenceId, 'SC_COMUNICACIONES');
+  assert.equal(roots[0].referenceId, 'ORG_COM');
   assert.deepEqual(
-    Array.from(hierarchySandbox.getSelectableChildren('SC_COMUNICACIONES', index, selectable), node => node.id),
-    ['SC_IMAGEN_INSTITUCIONAL']
+    Array.from(hierarchySandbox.getSelectableChildren('ORG_COM', index, selectable), node => node.id),
+    ['ORG_IMAGEN']
   );
   assert.deepEqual(
-    Array.from(hierarchySandbox.getSelectableChildren('SC_IMAGEN_INSTITUCIONAL', index, selectable), node => node.id),
-    ['SC_PRENSA']
+    Array.from(hierarchySandbox.getSelectableChildren('ORG_IMAGEN', index, selectable), node => node.id),
+    ['ORG_PRENSA']
   );
 
   const exactContract = {
-    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SC_COMUNICACIONES', includeDescendants: false }]
+    scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'ORG_COM', includeDescendants: false }]
   };
-  const exactRecords = [
-    { asignacion_id: 'COM_002', estructura_id: 'SC_COMUNICACIONES', filter_sede_id: 'SEDE_CENTRAL', filter_local_id: 'SC_PARDO' }
-  ];
   const exactSelectable = hierarchySandbox.buildHierarchyFilterSets(
-    exactRecords, structures, exactContract, 'SEDE_CENTRAL'
+    [{ estructura_id: 'ORG_COM', filter_sede_id: 'SEDE_A' }],
+    index,
+    exactContract,
+    'SEDE_A'
   );
+  assert.deepEqual([...exactSelectable], ['ORG_COM']);
   const exactRoots = hierarchySandbox.getHierarchyScopeRoots(
-    exactContract.scopes,
-    hierarchyIndexSandbox.buildIndex(exactRecords, structures),
-    exactSelectable,
-    'SEDE_CENTRAL'
+    exactContract.scopes, index, exactSelectable, 'SEDE_A'
   );
   assert.equal(exactRoots.length, 1);
   assert.equal(exactRoots[0].includeDescendants, false);
 });
 
-test('Local limita las estructuras visibles sin heredar la ubicación de los padres', () => {
+test('el ámbito LOCAL filtra por adscripción física y no asigna sede o estructura a registros local-only', () => {
   const structures = [
-    { id: 'ZR_IX_UNIDAD_REGISTRAL', name: 'Unidad Registral', sede_id: 'ZR_IX', parent_id: '', order: 12 },
-    { id: 'ZR_IX_BASE_GRAFICA', name: 'Subunidad de Base Gráfica', sede_id: 'ZR_IX', parent_id: 'ZR_IX_UNIDAD_REGISTRAL', order: 6 },
-    { id: 'ZR_IX_CATASTRO_HUACHO', name: 'Personal Catastro Huacho', sede_id: 'ZR_IX', parent_id: 'ZR_IX_BASE_GRAFICA', order: 1 },
-    { id: 'ZR_IX_JEFATURA_ZONAL', name: 'Jefatura Zonal', sede_id: 'ZR_IX', parent_id: '', order: 1 },
-    { id: 'ZR_IX_CALLAO_AREA', name: 'Área Registral', sede_id: 'ZR_IX', parent_id: '', order: 1 }
+    { id: 'UNIT_REG', name: 'Unidad Registral', sede_id: 'ZR_IX', parent_id: '', order: 12, active: true },
+    { id: 'BASE_GRAFICA', name: 'Base Gráfica', sede_id: 'ZR_IX', parent_id: 'UNIT_REG', order: 6, active: true },
+    { id: 'CATASTRO_HUACHO', name: 'Catastro Huacho', sede_id: 'ZR_IX', parent_id: 'BASE_GRAFICA', order: 1, active: true },
+    { id: 'JEFATURA_ZONAL', name: 'Jefatura Zonal', sede_id: 'ZR_IX', parent_id: '', order: 1, active: true },
+    { id: 'AREA_CALLAO', name: 'Área Registral', sede_id: 'ZR_IX', parent_id: '', order: 1, active: true }
   ];
+  const hierarchy = hierarchySandbox.buildOrganizationHierarchy(structures);
+  const index = hierarchySandbox.buildCoreHierarchyIndex(hierarchy);
   const records = [
-    { asignacion_id: 'A1', estructura_id: 'ZR_IX_JEFATURA_ZONAL', filter_sede_id: 'ZR_IX', filter_local_id: 'ZR_IX_LIMA' },
-    { asignacion_id: 'A2', estructura_id: 'ZR_IX_CATASTRO_HUACHO', filter_sede_id: 'ZR_IX', filter_local_id: 'ZR_IX_HUACHO' },
-    { asignacion_id: 'A3', estructura_id: 'ZR_IX_CALLAO_AREA', filter_sede_id: 'ZR_IX', filter_local_id: 'ZR_IX_CALLAO' },
-    { asignacion_id: 'A4', estructura_id: '', filter_sede_id: 'ZR_IX', filter_local_id: 'ZR_IX_RECEPTORA' }
+    { asignacion_id: 'A1', estructura_id: 'JEFATURA_ZONAL', filter_sede_id: 'ZR_IX', filter_local_id: 'LOCAL_LIMA' },
+    { asignacion_id: 'A2', estructura_id: 'CATASTRO_HUACHO', filter_sede_id: 'ZR_IX', filter_local_id: 'LOCAL_HUACHO' },
+    { asignacion_id: 'A3', estructura_id: 'AREA_CALLAO', filter_sede_id: 'ZR_IX', filter_local_id: 'LOCAL_CALLAO' },
+    { asignacion_id: 'A4', estructura_id: '', filter_sede_id: 'ZR_IX', filter_local_id: 'LOCAL_RECEPTORA' }
   ];
-  const index = hierarchyIndexSandbox.buildIndex(records, structures);
   const huachoIds = hierarchySandbox.buildLocalHierarchyFilterSets(
-    records, structures, 'ZR_IX_HUACHO', 'ZR_IX'
+    records, index, 'LOCAL_HUACHO', 'ZR_IX'
   );
-  assert.deepEqual([...huachoIds].sort(), [
-    'ZR_IX_BASE_GRAFICA', 'ZR_IX_CATASTRO_HUACHO', 'ZR_IX_UNIDAD_REGISTRAL'
-  ]);
+  assert.deepEqual([...huachoIds].sort(), ['BASE_GRAFICA', 'CATASTRO_HUACHO', 'UNIT_REG']);
   assert.deepEqual(
-    Array.from(hierarchySandbox.getSelectableChildren('ZR_IX_UNIDAD_REGISTRAL', index, huachoIds), node => node.id),
-    ['ZR_IX_BASE_GRAFICA']
+    Array.from(hierarchySandbox.getSelectableChildren('UNIT_REG', index, huachoIds), node => node.id),
+    ['BASE_GRAFICA']
   );
   assert.deepEqual(
-    Array.from(hierarchySandbox.getSelectableChildren('ZR_IX_BASE_GRAFICA', index, huachoIds), node => node.id),
-    ['ZR_IX_CATASTRO_HUACHO']
+    Array.from(hierarchySandbox.getSelectableChildren('BASE_GRAFICA', index, huachoIds), node => node.id),
+    ['CATASTRO_HUACHO']
   );
+
   const callaoIds = hierarchySandbox.buildLocalHierarchyFilterSets(
-    records, structures, 'ZR_IX_CALLAO', 'ZR_IX'
+    records, index, 'LOCAL_CALLAO', 'ZR_IX'
   );
-  assert.deepEqual([...callaoIds], ['ZR_IX_CALLAO_AREA']);
+  assert.deepEqual([...callaoIds], ['AREA_CALLAO']);
   const receptionIds = hierarchySandbox.buildLocalHierarchyFilterSets(
-    records, structures, 'ZR_IX_RECEPTORA', 'ZR_IX'
+    records, index, 'LOCAL_RECEPTORA', 'ZR_IX'
   );
   assert.deepEqual([...receptionIds], []);
-  assert.equal(index.recordsByLocal.get('ZR_IX_RECEPTORA').length, 1);
-  assert.equal(index.recordsByLocal.get('ZR_IX_RECEPTORA')[0].estructura_id, '');
 });
 
-test('la interfaz integra Local antes de la cascada y filtra registros con filter_local_id', () => {
-  const viewPath = path.join(root, 'Backend/Gestor de intranet SUNARP/ViewDirectorios.html');
-  const viewSource = fs.readFileSync(viewPath, 'utf8');
-  const localPosition = viewSource.indexOf('directoryLocalFilter');
-  const hierarchyPosition = viewSource.indexOf('directoryHierarchyFilters');
-  assert.ok(localPosition >= 0 && hierarchyPosition > localPosition);
-  assert.ok(frontendScript.includes("document.getElementById(\n        'directoryLocalFilter'"));
-  assert.ok(frontendScript.includes('recordLocalId !== localId'));
-  assert.ok(frontendScript.includes("refreshDependentFilters('local')"));
-  assert.ok(frontendScript.includes('populateLocalFilter();\n      populateCargoFilter();\n      renderHierarchyFilters();'));
-  assert.ok(frontendScript.includes("label: 'Local'"));
-  assert.ok(frontendScript.includes('record.referencia'));
-});
-
-test('los filtros conservan ancestros intermedios y mantienen raíces reales independientes', () => {
+test('las raíces múltiples se ordenan por estructura_org.order, no por orden de los permisos', () => {
   const structures = [
-    { id: 'GG', name: 'Gerencia General', parent_id: '', sede_id: 'SEDE_A', order: 1 },
-    { id: 'UF_INT', name: 'UF Integridad', parent_id: 'GG', sede_id: 'SEDE_A', order: 1 },
-    { id: 'UF_GD', name: 'UF Gestión Documental', parent_id: 'GG', sede_id: 'SEDE_A', order: 2 },
-    { id: 'TD', name: 'Trámite Documentario', parent_id: 'UF_GD', sede_id: 'SEDE_A', order: 1 },
-    { id: 'AC', name: 'Archivo Central', parent_id: 'UF_GD', sede_id: 'SEDE_A', order: 2 },
-    { id: 'DTR', name: 'Dirección Técnica Registral', parent_id: '', sede_id: 'SEDE_A', order: 2 },
-    { id: 'OTHER_SITE', name: 'Órgano de otra sede', parent_id: '', sede_id: 'SEDE_B', order: 1 }
+    { id: 'ORG_30', name: 'Órgano tercero', parent_id: '', sede_id: 'ZR_IX', order: 30, active: true },
+    { id: 'ORG_10', name: 'Órgano primero', parent_id: '', sede_id: 'ZR_IX', order: 10, active: true },
+    { id: 'ORG_20', name: 'Órgano segundo', parent_id: '', sede_id: 'ZR_IX', order: 20, active: true }
   ];
-  const records = [
-    { estructura_id: 'GG', filter_sede_id: 'SEDE_A', filter_local_id: 'LOCAL_A' },
-    { estructura_id: 'UF_INT', filter_sede_id: 'SEDE_A', filter_local_id: 'LOCAL_A' },
-    { estructura_id: 'TD', filter_sede_id: 'SEDE_A', filter_local_id: 'LOCAL_A' },
-    { estructura_id: 'AC', filter_sede_id: 'SEDE_A', filter_local_id: 'LOCAL_A' },
-    { estructura_id: 'DTR', filter_sede_id: 'SEDE_A', filter_local_id: 'LOCAL_A' },
-    { estructura_id: 'OTHER_SITE', filter_sede_id: 'SEDE_B', filter_local_id: 'LOCAL_B' }
+  const hierarchy = hierarchySandbox.buildOrganizationHierarchy(structures);
+  const index = hierarchySandbox.buildCoreHierarchyIndex(hierarchy);
+  const scopes = [
+    { type: 'ESTRUCTURA_ORG', referenceId: 'ORG_30', includeDescendants: false },
+    { type: 'ESTRUCTURA_ORG', referenceId: 'ORG_10', includeDescendants: false },
+    { type: 'ESTRUCTURA_ORG', referenceId: 'ORG_20', includeDescendants: false }
   ];
-  const ids = hierarchySandbox.buildHierarchyFilterSets(records, structures, { scopes: [{ type: 'SEDE', referenceId: 'SEDE_A', includeDescendants: false }] }, 'SEDE_A');
-  assert.deepEqual([...ids].sort(), ['AC', 'DTR', 'GG', 'TD', 'UF_GD', 'UF_INT']);
-  assert.equal(ids.has('UF_GD'), true, 'La dependencia intermedia se conserva porque contiene asignaciones autorizadas en sus descendientes');
-  const hierarchyIndex = hierarchyIndexSandbox.buildIndex(records, structures);
+  const records = structures.map(node => ({
+    estructura_id: node.id,
+    filter_sede_id: 'ZR_IX',
+    filter_local_id: 'LOCAL_IX'
+  }));
+  const selectable = hierarchySandbox.buildHierarchyFilterSets(records, index, { scopes }, 'ZR_IX');
+  const roots = hierarchySandbox.getHierarchyScopeRoots(scopes, index, selectable, 'ZR_IX');
   assert.deepEqual(
-    Array.from(hierarchySandbox.getSelectableChildren('GG', hierarchyIndex, ids), node => node.id),
-    ['UF_INT', 'UF_GD'],
-    'Después de Gerencia General solo aparecen sus hijos directos'
+    Array.from(roots, item => item.referenceId),
+    ['ORG_10', 'ORG_20', 'ORG_30']
   );
-  assert.deepEqual(
-    Array.from(hierarchySandbox.getSelectableChildren('UF_GD', hierarchyIndex, ids), node => node.id),
-    ['TD', 'AC'],
-    'Trámite Documentario y Archivo Central aparecen un nivel debajo de Unidad Funcional de Gestión Documental'
-  );
-  assert.equal(ids.has('DTR'), true, 'La raíz independiente puede aparecer en el nivel raíz si tiene asignaciones propias');
-  assert.equal(structures.find(node => node.id === 'DTR').parent_id, '', 'Dirección Técnica Registral no pertenece a Gerencia General');
-  assert.equal(ids.has('OTHER_SITE'), false);
 });
 
-test('la cascada se activa solo con herencia del ámbito y omite el nodo raíz ya autorizado', () => {
+test('un ámbito TOTAL solo ofrece jerarquía de la sede seleccionada', () => {
   const structures = [
-    { id: 'SITE_ROOT', parent_id: '', sede_id: 'SEDE_A' },
-    { id: 'ZR_I', parent_id: 'SITE_ROOT', sede_id: 'SEDE_A' },
-    { id: 'AREA_A', parent_id: 'ZR_I', sede_id: 'SEDE_A' },
-    { id: 'AREA_B', parent_id: 'ZR_I', sede_id: 'SEDE_A' },
-    { id: 'SIBLING', parent_id: 'SITE_ROOT', sede_id: 'SEDE_A' }
+    { id: 'UNIT_A', name: 'Unidad A', parent_id: '', sede_id: 'SEDE_A', active: true },
+    { id: 'CHILD_A', name: 'Hijo A', parent_id: 'UNIT_A', sede_id: 'SEDE_A', active: true },
+    { id: 'UNIT_B', name: 'Unidad B', parent_id: '', sede_id: 'SEDE_B', active: true }
   ];
+  const hierarchy = hierarchySandbox.buildOrganizationHierarchy(structures);
+  const index = hierarchySandbox.buildCoreHierarchyIndex(hierarchy);
   const records = [
-    { estructura_id: 'ZR_I', filter_sede_id: 'SEDE_A' },
-    { estructura_id: 'AREA_A', filter_sede_id: 'SEDE_A' },
-    { estructura_id: 'AREA_B', filter_sede_id: 'SEDE_A' },
-    { estructura_id: 'SIBLING', filter_sede_id: 'SEDE_A' }
+    { estructura_id: 'CHILD_A', filter_sede_id: 'SEDE_A' },
+    { estructura_id: 'UNIT_B', filter_sede_id: 'SEDE_B' }
   ];
-  const inherited = hierarchySandbox.buildHierarchyFilterSets(
-    records, structures,
-    { scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'ZR_I', includeDescendants: true }] },
+  const totalForSiteA = hierarchySandbox.buildHierarchyFilterSets(
+    records,
+    index,
+    { scopes: [{ type: 'TOTAL', referenceId: '', includeDescendants: false }] },
     'SEDE_A'
   );
-  assert.deepEqual([...inherited].sort(), ['AREA_A', 'AREA_B', 'ZR_I']);
-  const fixedUnit = hierarchySandbox.buildHierarchyFilterSets(
-    records, structures,
-    { scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'AREA_A', includeDescendants: false }] },
-    'SEDE_A'
-  );
-  assert.deepEqual([...fixedUnit], ['AREA_A'], 'La unidad terminal queda identificada como raíz implícita, pero no genera un selector orgánico');
-  const wholeSite = hierarchySandbox.buildHierarchyFilterSets(
-    records, structures,
+  assert.deepEqual([...totalForSiteA].sort(), ['CHILD_A', 'UNIT_A']);
+  assert.equal(totalForSiteA.has('UNIT_B'), false);
+  const noSite = hierarchySandbox.buildHierarchyFilterSets(
+    records,
+    index,
     { scopes: [{ type: 'SEDE', referenceId: 'SEDE_A', includeDescendants: false }] },
-    'SEDE_A'
+    ''
   );
-  assert.deepEqual([...wholeSite].sort(), ['AREA_A', 'AREA_B', 'SIBLING', 'SITE_ROOT', 'ZR_I']);
+  assert.deepEqual([...noSite], []);
 });
-
-
 
 test('el ámbito TOTAL exige elegir sede y no carga registros agregados al entrar', () => {
   const loadStart = frontendSource.indexOf('async function load(force = false)');
