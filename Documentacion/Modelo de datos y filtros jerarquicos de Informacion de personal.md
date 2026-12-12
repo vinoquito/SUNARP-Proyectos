@@ -62,6 +62,12 @@ Antes de sincronizar el Gestor, el responsable debe añadir manualmente la colum
 
 El formulario usa un input de texto; no ofrece carga de archivos. La vista previa acepta rutas relativas seguras bajo `imagenes/` y las resuelve con la base del documento actual (`document.baseURI`), sin configurar un dominio, CDN o prefijo externo. Si esa ruta no está publicada en el mismo origen, la interfaz muestra el estado de error de carga y conserva el texto de la ruta.
 
+### Lectura de la ficha «Ver»
+
+La acción «Ver» utiliza el endpoint `getDirectoryPersonViewById(personaId)`, que vuelve a exigir `INFORMACION_PERSONAL_VER` en servidor. No reutiliza `getDirectoryPersonById()`, reservado al formulario y protegido por `INFORMACION_PERSONAL_EDITAR`. El endpoint de lectura consulta las asignaciones con el mismo mecanismo de autorización y ámbito de SUNARP Core; por ello, la ficha muestra únicamente las asignaciones autorizadas para el solicitante.
+
+La presentación agrupa los datos de identidad y personales en una sección, y cada asignación en un bloque independiente. No se deriva la ficha completa de las columnas resumidas de la tabla ni se muestran por separado todas las propiedades auxiliares de ubicación.
+
 ---
 
 ## 2. Ejemplo real: Sede Central → Gerencia General
