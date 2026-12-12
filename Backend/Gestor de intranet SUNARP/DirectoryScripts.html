@@ -424,9 +424,10 @@ const DirectoryPage = (() => {
    */
   function getRecordStructurePath(record) {
     const index = state.hierarchyIndex;
-    return index
-      ? index.structurePathById.get(key(record && record.estructura_id)) || []
-      : [];
+    const node = index && index.structureById
+      ? index.structureById.get(key(record && record.estructura_id))
+      : null;
+    return node ? node.pathParts || [] : [];
   }
 
 
@@ -737,19 +738,11 @@ const DirectoryPage = (() => {
         : [];
       return roots.map(item => item.node);
     }
-    const roots = Array.from(hierarchyIndex.structureById.values()).filter(node => {
-      const parentId = key(node && node.parent_id);
-      if (!parentId) return true;
-      const parent = hierarchyIndex.structureById.get(parentId);
-      return !parent || key(parent.sede_id) !== key(node.sede_id);
-    });
-    roots.sort((a,b) => {
-      const ao=Number(a.order),bo=Number(b.order);
-      return (Number.isFinite(ao)?ao:Number.MAX_SAFE_INTEGER) -
-        (Number.isFinite(bo)?bo:Number.MAX_SAFE_INTEGER) ||
-        key(a.name).localeCompare(key(b.name),'es',{sensitivity:'base'}) || key(a.id).localeCompare(key(b.id));
-    });
-    return roots.filter(node => selectableIds.has(key(node && node.id)));
+    // Core ya entrega las raíces ordenadas y con sus hijos anidados.
+    return (hierarchyIndex.hierarchy.roots || []).filter(node =>
+      key(node && node.sede_id) === activeSiteId &&
+      selectableIds.has(key(node && node.id))
+    );
   }
   function getHierarchyNodes(parentId) {
     return getHierarchyNodesForContext(parentId,state.activeSedeId,state.hierarchyIndex,
@@ -872,7 +865,7 @@ const DirectoryPage = (() => {
       // hijos descendientes del nodo concedido.
       state.hierarchySelectableIds = _directoryBuildHierarchyFilterSets_(
         state.records,
-        state.catalogs.estructuraOrg || [],
+        state.hierarchyIndex,
         filterContract,
         siteId
       );
@@ -886,7 +879,7 @@ const DirectoryPage = (() => {
         return;
       }
       state.hierarchySelectableIds = _directoryBuildLocalHierarchyFilterSets_(
-        state.records, state.catalogs.estructuraOrg || [], localId, siteId
+        state.records, state.hierarchyIndex, localId, siteId
       );
     }
     const selectableIds = getHierarchyFilterSets().selectableIds;
@@ -1703,24 +1696,26 @@ function appendDirectoryDetailFields(list, fields) {
     // Cascada de asignación y filtros: mismos índices, nodos permitidos y resolver.
     function buildHierarchyContext(snapshot,siteId,localId){
       const access=getPlan(snapshot,siteId),contract=access.contract,plan=access.plan;
-      const records=snapshot.records||[],structures=snapshot.catalogs.estructuraOrg||[];
-      const index=_directoryBuildHierarchyClientIndex_(records,structures);
+      const records=snapshot.records||[];
+      const index=_directoryBuildCoreHierarchyIndex_(snapshot.catalogs.organizationHierarchy);
       let selectableIds=new Set();
       if(plan.hierarchyMode==='structure-scope'){
-        selectableIds=_directoryBuildHierarchyFilterSets_(records,structures,contract,siteId);
+        selectableIds=_directoryBuildHierarchyFilterSets_(records,index,contract,siteId);
       } else if(plan.hierarchyMode==='local'){
         const effective=key(localId)||(plan.localMode==='fixed'?key(plan.localScopeIds[0]):'');
-        if(effective)selectableIds=_directoryBuildLocalHierarchyFilterSets_(records,structures,effective,siteId);
+        if(effective)selectableIds=_directoryBuildLocalHierarchyFilterSets_(records,index,effective,siteId);
       }
       return {contract,plan,index,selectableIds,nodes:parent=>getHierarchyNodesForContext(parent,siteId,index,selectableIds,contract)};
     }
+    const organizationNodesById=new Map(
+      ((state.catalogs.organizationHierarchy&&state.catalogs.organizationHierarchy.nodes)||[])
+        .map(node=>[key(node.id),node])
+    );
     function structurePath(item){
       const rel=(state.catalogs.estructuraLocal||[]).find(x=>key(x.id)===key(item&&item.estructura_local_id));
       const id=key(item&&item.estructura_id)||(rel&&key(rel.estructura_id))||'';
-      const map=new Map((state.catalogs.estructuraOrg||[]).map(x=>[key(x.id),x]));
-      const path=[],seen=new Set();let node=map.get(id);
-      while(node){const current=key(node.id);if(!current||seen.has(current))break;seen.add(current);path.unshift(current);node=key(node.parent_id)?map.get(key(node.parent_id))||null:null;}
-      return path;
+      const node=organizationNodesById.get(id);
+      return node ? (node.ancestorIds||[]).concat([node.id]) : [];
     }
     function conditionId(value){
       const raw=key(value),v=raw.toLocaleLowerCase('es');
@@ -2266,13 +2261,12 @@ async function deleteDirectoryEntry(record) {
       state.activeSedeId = selectedSedeId;
 
       const indexStartedAt = performance.now();
-      state.hierarchyIndex = _directoryBuildHierarchyClientIndex_(
-        state.records,
-        state.catalogs.estructuraOrg || []
+      state.hierarchyIndex = _directoryBuildCoreHierarchyIndex_(
+        state.catalogs.organizationHierarchy
       );
       state.hierarchySelectableIds = _directoryBuildHierarchyFilterSets_(
         state.records,
-        state.catalogs.estructuraOrg || [],
+        state.hierarchyIndex,
         state.catalogs.filterContract,
         selectedSedeId
       );
