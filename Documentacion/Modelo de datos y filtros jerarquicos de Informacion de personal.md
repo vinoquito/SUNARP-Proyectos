@@ -46,9 +46,21 @@ La asignación de personal se vincula a esa segunda relación. Por ello, la estr
 - `estructura_local`: `id, estructura_id, local_id, referencia, active`
 - `asignaciones`: `asignacion_id, persona_id, cargo_id, condicion_cargo, anexo, estructura_local_id, local_id, observaciones, active, order`
 - `personas`: `persona_id, nombres, apellidos, correo_institucional`
-- `servidores datos personales`: `servidor_id, tipo_documento, numero_documento, fecha_nacimiento, fecha_inicio_servicios, fecha_cese`
+- `servidores datos personales`: `servidor_id, tipo_documento, numero_documento, fecha_nacimiento, fecha_inicio_servicios, fecha_cese, image_id`
 
 Los datos personales no definen ni intervienen en la jerarquía de los filtros.
+
+### Campo de fotografía en datos personales
+
+La pestaña física `servidores datos personales` incorpora el campo de texto `image_id`, cuya clave sigue siendo `servidor_id` y corresponde a `personas.persona_id`. La ruta se almacena de forma relativa, por ejemplo:
+
+```
+imagenes/upload/fotografias-personal/sedes/sede-central/PER_001-armando-miguel-subauste-bracesco.jpg
+```
+
+Antes de sincronizar el Gestor, el responsable debe añadir manualmente la columna `image_id` al encabezado de `servidores datos personales`, después de `fecha_cese`. El código no modifica la hoja real ni crea columnas automáticamente. La edición conserva el valor existente cuando el payload omite `image_id`; un valor vacío enviado expresamente permite retirar la ruta.
+
+El formulario usa un input de texto; no ofrece carga de archivos. La vista previa acepta rutas relativas seguras bajo `imagenes/` y las resuelve con la base del documento actual (`document.baseURI`), sin configurar un dominio, CDN o prefijo externo. Si esa ruta no está publicada en el mismo origen, la interfaz muestra el estado de error de carga y conserva el texto de la ruta.
 
 ---
 
