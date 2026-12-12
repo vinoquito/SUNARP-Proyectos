@@ -123,6 +123,33 @@ function _directoryCreateMap_(records, keyField) {
   return map;
 }
 
+// La representación de parent_id se construye exclusivamente en SUNARP Core.
+// Se cachean las variantes por la identidad del arreglo de entrada para que
+// cada contexto derive el árbol una sola vez durante una ejecución.
+const DIRECTORY_ORGANIZATION_HIERARCHIES = new WeakMap();
+
+function _directoryGetOrganizationHierarchy_(records, includeInactive) {
+  const source = Array.isArray(records) ? records : [];
+  const cacheKey = includeInactive === true ? 'all' : 'active';
+  let variants = DIRECTORY_ORGANIZATION_HIERARCHIES.get(source);
+  if (!variants) {
+    variants = new Map();
+    DIRECTORY_ORGANIZATION_HIERARCHIES.set(source, variants);
+  }
+  if (variants.has(cacheKey)) return variants.get(cacheKey);
+
+  const hierarchy = SUNARPCore.buildOrganizationHierarchy(source, {
+    includeInactive: includeInactive === true
+  });
+  const result = Object.assign({}, hierarchy, {
+    nodesById: new Map((hierarchy.nodes || []).map(node => [
+      _directoryKey_(node.id), node
+    ]))
+  });
+  variants.set(cacheKey, result);
+  return result;
+}
+
 // Los mapas derivados se construyen una sola vez por contexto de datos.
 // Evita reconstruir mapas de cientos de elementos por cada asignación.
 const DIRECTORY_CONTEXT_MAPS = new WeakMap();
@@ -343,49 +370,6 @@ function _directoryResolveAssignmentLocation_(assignment, context, onlyActive) {
     sede_id: relation ? structureSedeId : localSedeId };
 }
 
-function _directoryGetStructurePath_(node, structureMap) {
-  const parts = [];
-  const visited = new Set();
-  let current = node;
-
-  while (current) {
-    const currentId = _directoryKey_(current.id);
-    if (!currentId || visited.has(currentId)) break;
-
-    visited.add(currentId);
-    parts.unshift(_directoryText_(current.name));
-
-    const parentId = _directoryKey_(current.parent_id);
-    current = parentId ? structureMap.get(parentId) || null : null;
-  }
-
-  return parts.filter(Boolean).join(' / ');
-}
-
-function _directoryGetStructureOrderPath_(structureId, structureMap) {
-  const path = [];
-  const visited = new Set();
-  let current = structureMap.get(_directoryKey_(structureId));
-
-  while (current) {
-    const currentId = _directoryKey_(current.id);
-    if (!currentId || visited.has(currentId)) break;
-
-    visited.add(currentId);
-    const order = Number(current.order);
-
-    path.unshift({
-      order: Number.isFinite(order) ? order : Number.MAX_SAFE_INTEGER,
-      name: _directoryText_(current.name)
-    });
-
-    const parentId = _directoryKey_(current.parent_id);
-    current = parentId ? structureMap.get(parentId) || null : null;
-  }
-
-  return path;
-}
-
 function _directoryCompareStructurePaths_(pathA, pathB) {
   const length = Math.min(pathA.length, pathB.length);
 
@@ -529,22 +513,17 @@ function _directorySortLocalCatalog_(locales) {
  */
 function _directoryBuildRelations_(context, onlyActive) {
   const structureMap = _directoryCreateMap_(context.estructuraOrg);
+  const organizationHierarchy = _directoryGetOrganizationHierarchy_(
+    context.estructuraOrg || [], true
+  );
   const localMap = _directoryCreateMap_(context.locales);
   const sedeMap = _directoryCreateMap_(context.sedes);
   const structureTypeMap = _directoryCreateMap_(context.tiposEstructura);
   const localTypeMap = _directoryCreateMap_(context.tiposLocal);
-  const structurePathMap = new Map();
-  context.estructuraOrg.forEach(node => {
-    structurePathMap.set(
-      _directoryKey_(node.id),
-      _directoryGetStructurePath_(node, structureMap)
-    );
-  });
 
   return context.estructuraLocal.map(relation => {
     const structure = structureMap.get(_directoryKey_(relation.estructura_id));
     const local = localMap.get(_directoryKey_(relation.local_id));
-
     if (!structure || !local) return null;
 
     const structureSedeId = _directoryKey_(structure.sede_id);
@@ -557,15 +536,14 @@ function _directoryBuildRelations_(context, onlyActive) {
       _directoryIsActive_(relation) &&
       _directoryIsActive_(structure) &&
       _directoryIsActive_(local);
-
     if (onlyActive && !isActive) return null;
 
     const sede = sedeMap.get(_directoryKey_(structure.sede_id));
     const localSede = sedeMap.get(_directoryKey_(local.sede_id));
     const structureType = structureTypeMap.get(_directoryKey_(structure.tipo_estructura_id));
     const localType = localTypeMap.get(_directoryKey_(local.tipo_local_id));
-
-    const structurePath = structurePathMap.get(_directoryKey_(structure.id)) || [];
+    const hierarchyNode = organizationHierarchy.nodesById.get(_directoryKey_(structure.id));
+    const structurePath = hierarchyNode ? hierarchyNode.path : '';
     const reference = _directoryText_(relation.referencia);
     const locationLabel = [local.name, reference].filter(Boolean).join(' - ');
 
@@ -843,18 +821,14 @@ function _directoryBuildFilterContract_(authorization, assignments, structures) 
     .map(record => _directoryKey_(record[resolvedField] || record[fallbackField])).filter(Boolean)));
 
   const usedStructureIds = new Set(unique('estructura_id'));
-  const structureMap = _directoryCreateMap_(structures || []);
+  const hierarchy = _directoryGetOrganizationHierarchy_(structures || [], true);
   const contextStructureIds = new Set();
   usedStructureIds.forEach(id => {
-    let current = structureMap.get(id);
-    const visited = new Set();
-    while (current) {
-      const parentId = _directoryKey_(current.parent_id);
-      if (!parentId || visited.has(parentId)) break;
-      visited.add(parentId);
+    const node = hierarchy.nodesById.get(id);
+    if (!node) return;
+    (node.ancestorIds || []).forEach(parentId => {
       if (!usedStructureIds.has(parentId)) contextStructureIds.add(parentId);
-      current = structureMap.get(parentId);
-    }
+    });
   });
 
   return {
@@ -874,7 +848,6 @@ function _directoryBuildFilterContract_(authorization, assignments, structures) 
     contextStructureIds: Array.from(contextStructureIds)
   };
 }
-
 
 function _directoryBuildView_(context, authorization) {
   const relations = _directoryBuildRelations_(context, false), relationMap = _directoryCreateMap_(relations);
@@ -908,31 +881,26 @@ function _directoryBuildView_(context, authorization) {
 }
 
 function _directorySortAssignments_(records, context) {
-  const structureMap = _directoryCreateMap_(context.estructuraOrg);
+  const hierarchy = _directoryGetOrganizationHierarchy_(context.estructuraOrg || [], true);
   const sedeOrder = new Map();
   context.sedes.forEach((sede, index) => sedeOrder.set(_directoryKey_(sede.id), index));
   const localOrderResult = _directorySortLocalCatalog_(context.locales || []);
   const localOrder = new Map(localOrderResult.records.map((local, index) => [
     _directoryKey_(local.id), index
   ]));
-  const pathMap = new Map();
-  context.estructuraOrg.forEach(node => pathMap.set(
-    _directoryKey_(node.id), _directoryGetStructureOrderPath_(node.id, structureMap)
-  ));
 
-  // Resolver la adscripción una sola vez por registro, no en cada
-  // comparación del algoritmo de ordenamiento.
+  // La ruta y sus criterios de orden proceden de la jerarquía ya construida
+  // por Core; el Gestor solo asocia cada asignación con el nodo resuelto.
   const sortable = records.map(record => {
     const location = _directoryResolveAssignmentLocation_(record, context, false);
+    const hierarchyNode = hierarchy.nodesById.get(_directoryKey_(location.estructura_id));
     return {
       record,
       sedeOrder: sedeOrder.get(location.sede_id) ?? Number.MAX_SAFE_INTEGER,
       localOrder: location.local
         ? (localOrder.get(_directoryKey_(location.local.id)) ?? Number.MAX_SAFE_INTEGER)
         : Number.MAX_SAFE_INTEGER,
-      structurePath: location.estructura_id
-        ? pathMap.get(location.estructura_id) || []
-        : [],
+      structurePath: hierarchyNode ? hierarchyNode.orderPath || [] : [],
       localName: location.local ? location.local.name : ''
     };
   });
@@ -940,16 +908,11 @@ function _directorySortAssignments_(records, context) {
   sortable.sort((a, b) => {
     if (a.sedeOrder !== b.sedeOrder) return a.sedeOrder - b.sedeOrder;
     if (a.localOrder !== b.localOrder) return a.localOrder - b.localOrder;
-    // Dentro de cada local, las adscripciones orgánicas siguen su ruta real.
-    // Las adscripciones solo a local, sin estructura declarada, quedan al final
-    // y nunca reciben una unidad orgánica artificial.
     const hasStructureA = a.structurePath.length > 0;
     const hasStructureB = b.structurePath.length > 0;
     if (hasStructureA !== hasStructureB) return hasStructureA ? -1 : 1;
     const pathDiff = _directoryCompareStructurePaths_(a.structurePath, b.structurePath);
     if (pathDiff) return pathDiff;
-    // El orden explícito de las adscripciones prevalece dentro de cada unidad,
-    // aunque la unidad tenga relaciones con más de un local físico.
     return _directoryCompare_(Number(a.record.order), Number(b.record.order)) ||
       _directoryCompare_(a.record.asignacion_id, b.record.asignacion_id) ||
       _directoryCompare_(a.localName, b.localName) ||
@@ -1031,30 +994,18 @@ function _directoryGetStructureIds_(structures, rootIds, includeDescendants) {
   const roots = new Set(Array.from(rootIds || []).map(_directoryKey_).filter(Boolean));
   const result = new Set(roots);
   if (!includeDescendants || !roots.size) return result;
-  const structureMap = _directoryCreateMap_(structures || []);
-  (structures || []).forEach(node => {
-    let current = node;
-    const visited = new Set();
-    while (current) {
-      const id = _directoryKey_(current.id);
-      if (!id || visited.has(id)) break;
-      if (roots.has(id)) {
-        result.add(_directoryKey_(node.id));
-        break;
-      }
-      visited.add(id);
-      current = structureMap.get(_directoryKey_(current.parent_id));
+
+  // El conjunto de descendientes lo determina la API común de Core. Esta
+  // función solo adapta el resultado a los filtros de candidatos del Gestor.
+  const hierarchy = _directoryGetOrganizationHierarchy_(structures || [], true);
+  hierarchy.nodes.forEach(node => {
+    if ((node.ancestorIds || []).some(ancestorId => roots.has(ancestorId))) {
+      result.add(_directoryKey_(node.id));
     }
   });
   return result;
 }
 
-
-/**
- * Construye filtros exactos a partir de los ámbitos efectivos.
- * Las relaciones estructura-local y local se traducen a candidatos físicos;
- * Core vuelve a comprobar el ámbito sobre los datos de relación declarados.
- */
 function _directoryBuildAssignmentQuery_(context, authorization, options) {
   options = options || {};
   const relations = context.estructuraLocal || [];
