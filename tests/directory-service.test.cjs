@@ -442,18 +442,18 @@ vm.runInContext(coreOrganizationHierarchySource, hierarchySandbox, {
   filename: 'CoreOrganizationHierarchy.js hierarchy fixture'
 });
 vm.runInContext(
-  hierarchyIndexSource + '\\n' + hierarchyFilterSource + '\\n' +
-    localHierarchySource + '\\n' + hierarchyChildrenSource + '\\n' +
-    hierarchySubtreeSource + '\\n' + hierarchyScopeRootsSource + '\\n' +
-    hierarchySelectionSource + '\\n' + accessFilterPlanSource +
-    '\\nthis.buildCoreHierarchyIndex = _directoryBuildCoreHierarchyIndex_;' +
-    '\\nthis.buildHierarchyFilterSets = _directoryBuildHierarchyFilterSets_;' +
-    '\\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;' +
-    '\\nthis.getSelectableChildren = _directoryGetSelectableHierarchyChildren_;' +
-    '\\nthis.matchesSubtree = _directoryMatchesHierarchySubtree_;' +
-    '\\nthis.getHierarchyScopeRoots = _directoryGetHierarchyScopeRoots_;' +
-    '\\nthis.matchesHierarchySelection = _directoryMatchesHierarchySelection_;' +
-    '\\nthis.getAccessFilterPlan = _directoryGetAccessFilterPlan_;',
+  hierarchyIndexSource + '\n' + hierarchyFilterSource + '\n' +
+    localHierarchySource + '\n' + hierarchyChildrenSource + '\n' +
+    hierarchySubtreeSource + '\n' + hierarchyScopeRootsSource + '\n' +
+    hierarchySelectionSource + '\n' + accessFilterPlanSource +
+    '\nthis.buildCoreHierarchyIndex = _directoryBuildCoreHierarchyIndex_;' +
+    '\nthis.buildHierarchyFilterSets = _directoryBuildHierarchyFilterSets_;' +
+    '\nthis.buildLocalHierarchyFilterSets = _directoryBuildLocalHierarchyFilterSets_;' +
+    '\nthis.getSelectableChildren = _directoryGetSelectableHierarchyChildren_;' +
+    '\nthis.matchesSubtree = _directoryMatchesHierarchySubtree_;' +
+    '\nthis.getHierarchyScopeRoots = _directoryGetHierarchyScopeRoots_;' +
+    '\nthis.matchesHierarchySelection = _directoryMatchesHierarchySelection_;' +
+    '\nthis.getAccessFilterPlan = _directoryGetAccessFilterPlan_;',
   hierarchySandbox,
   { filename: 'DirectoryCoreHierarchyConsumer.js' }
 );
@@ -3476,11 +3476,11 @@ test('la instantánea de sede persiste durante la sesión y se aísla por huella
     console: { warn() {} }
   });
   vm.runInContext(
-    functions.join('\\n') +
-      '\\nthis.getCacheKey = getSiteClientCacheStorageKey;' +
-      '\\nthis.getCache = getSiteClientCacheData;' +
-      '\\nthis.rememberCache = rememberSiteClientCacheData;' +
-      '\\nthis.removeCache = removeSiteClientCacheData;',
+    functions.join('\n') +
+      '\nthis.getCacheKey = getSiteClientCacheStorageKey;' +
+      '\nthis.getCache = getSiteClientCacheData;' +
+      '\nthis.rememberCache = rememberSiteClientCacheData;' +
+      '\nthis.removeCache = removeSiteClientCacheData;',
     storageContext,
     { filename: 'DirectorySessionCache.js' }
   );
