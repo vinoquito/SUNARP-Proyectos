@@ -1643,6 +1643,17 @@ function _directoryBuildFormCatalogPayload_(auth, requestStartedAt, authorizatio
     activeStructures,
     { sites: activeSites }
   );
+  const activeStructureTypesById = _directoryCreateMap_(
+    (context.tiposEstructura || []).filter(_directoryIsActive_)
+  );
+  const activeStructuresById = _directoryCreateMap_(activeStructures);
+  organizationHierarchy.nodes.forEach(node => {
+    const sourceNode = activeStructuresById.get(_directoryKey_(node.id));
+    const type = sourceNode
+      ? activeStructureTypesById.get(_directoryKey_(sourceNode.tipo_estructura_id))
+      : null;
+    node.tipo_estructura_name = type ? _directoryText_(type.name) : '';
+  });
   const moduleId = 'MOD_INFO_PERSONAL';
   const moduleAccess = (auth.moduleAccess || []).find(item =>
     _directoryKey_(item.modulo_id) === moduleId
@@ -2014,7 +2025,7 @@ function getDirectorySiteData(sedeId) {
       typeof SUNARPCore.getOrBuildCachedValue === 'function' &&
       _directoryKey_(authorization.auth && authorization.auth.personaId)) {
     const authorizationFingerprint = _directoryAuthorizationCacheFingerprint_(authorization);
-    const cacheKey = 'directory-site-snapshot:v6:' +
+    const cacheKey = 'directory-site-snapshot:v7:' +
       _directoryKey_(authorization.auth.personaId) + ':' +
       selectedSedeId + ':' + authorizationFingerprint;
     const cacheLookupStartedAt = Date.now();
@@ -2105,7 +2116,7 @@ function getDirectoryAuthorizedData() {
     validateSnapshot: false
   };
   const authorizationFingerprint = _directoryAuthorizationCacheFingerprint_(authorization);
-  const cacheKey = 'directory-authorized-snapshot:v2:' +
+  const cacheKey = 'directory-authorized-snapshot:v3:' +
     _directoryKey_(authorization.auth && authorization.auth.personaId) + ':' +
     authorizationFingerprint;
   const cacheStartedAt = Date.now();
@@ -2431,6 +2442,16 @@ function _directoryBuildSiteData_(
     scopedStructures,
     { sites: scopedSedes }
   );
+  const scopedStructureTypesById = _directoryCreateMap_(context.tiposEstructura);
+  // El tipo de estructura es metadato del Gestor; el árbol y sus relaciones
+  // siguen siendo los objetos canónicos construidos por Core.
+  scopedOrganizationHierarchy.nodes.forEach(node => {
+    const sourceNode = structureMap.get(_directoryKey_(node.id));
+    const type = sourceNode
+      ? scopedStructureTypesById.get(_directoryKey_(sourceNode.tipo_estructura_id))
+      : null;
+    node.tipo_estructura_name = type ? _directoryText_(type.name) : '';
+  });
 
   const structureCatalogMap = _directoryCreateMap_(context.estructuraOrg);
   const localCatalogMap = _directoryCreateMap_(context.locales);
