@@ -36,6 +36,11 @@ test('construye jerarquía, rutas e índices de hijos ordenados por sede', () =>
   assert.deepEqual(JSON.parse(JSON.stringify(hierarchy.roots.map(node => node.id))), ['ORG_A', 'ORG_F']);
   const contractUnit = hierarchy.nodes.find(node => node.id === 'ORG_C');
   assert.equal(contractUnit.path, 'Gerencia General / Oficina de Asesoría / Unidad de Contratos');
+  assert.deepEqual(JSON.parse(JSON.stringify(contractUnit.orderPath)), [
+    { order: 1, name: 'Gerencia General' },
+    { order: 1, name: 'Oficina de Asesoría' },
+    { order: 1, name: 'Unidad de Contratos' }
+  ]);
   assert.deepEqual(JSON.parse(JSON.stringify(contractUnit.ancestorIds)), ['ORG_A', 'ORG_B']);
   assert.deepEqual(JSON.parse(JSON.stringify(contractUnit.descendantIds)), []);
   const office = hierarchy.nodes.find(node => node.id === 'ORG_B');
@@ -59,6 +64,24 @@ test('permite cortar el árbol desde una raíz autorizada sin cambiar el catálo
   assert.equal(root.path, 'Oficina de Asesoría');
   assert.equal(data.records.find(node => node.id === 'ORG_B').parent_id, 'ORG_A');
   assert.equal(hierarchy.nodes.some(node => node.id === 'ORG_A'), false);
+});
+
+test('permite incluir nodos inactivos solo cuando se solicita para resolver rutas históricas', () => {
+  const data = fixture();
+  const activeOnly = sandbox.buildOrganizationHierarchy(data.records, { sites: data.sites });
+  assert.equal(activeOnly.nodes.some(node => node.id === 'ORG_E'), false);
+
+  const historical = sandbox.buildOrganizationHierarchy(data.records, {
+    includeInactive: true,
+    sites: data.sites
+  });
+  const inactiveNode = historical.nodes.find(node => node.id === 'ORG_E');
+  assert.ok(inactiveNode);
+  assert.equal(inactiveNode.path, 'Gerencia General / Oficina Desactivada');
+  assert.deepEqual(JSON.parse(JSON.stringify(inactiveNode.orderPath)), [
+    { order: 1, name: 'Gerencia General' },
+    { order: 3, name: 'Oficina Desactivada' }
+  ]);
 });
 
 test('resuelve ruta exacta dentro de una sede y no depende de nombres de otra sede', () => {
