@@ -24,3 +24,19 @@ Los datos exportados usan las columnas de la tabla, en el mismo orden, excluyend
 El menú se filtra en el servidor antes de entregarse al shell. Una ruta de módulo debe estar asociada a un permiso activo cuyo `modulo_id` corresponda a un módulo registrado y activo en el catálogo que ya viene en el contexto de autorización. Las únicas rutas sin permiso son las rutas públicas de inicio configuradas expresamente; los nodos contenedores se conservan solo cuando tienen descendientes visibles. No se muestran opciones deshabilitadas como sustituto de una autorización denegada.
 
 La lógica reutiliza `auth.modules`, `auth.permissionsCatalog`, `auth.moduleAccess` y `hasPermission_` del Gestor/Core. No se agrega una consulta paralela ni una nueva API pública a SUNARP Core.
+
+## Campos de detalle y exportación explícitos
+
+Además del comportamiento general basado en columnas, el DataTable admite `recordFields` como arreglo o función. Cuando un módulo necesita que «Ver», Excel y PDF muestren los campos completos del formulario de edición, debe proporcionar una única definición funcional mediante esta opción.
+
+Cada elemento puede identificar `key`, `label` y un `value(row)` para resolver campos derivados. SUNARP UI resuelve esa definición una sola vez para la ficha y las exportaciones, de modo que ambas operaciones conservan los mismos campos y el mismo orden. No se deben inferir los campos completos a partir de las columnas de la tabla ni exportar indiscriminadamente todas las propiedades del objeto.
+
+Si el módulo no declara `recordFields`, se conserva el comportamiento general del componente: la ficha usa las columnas y las propiedades de negocio no técnicas del registro; la exportación usa las columnas exportables. Por ello, cada módulo con formulario más amplio que su tabla debe declarar el esquema funcional explícito.
+
+Agentes SUNARP adopta este patrón mediante `AGENT_RECORD_FIELD_DEFINITIONS` y `recordFields: getAgentRecordFields`. La tabla muestra Agente, Sede, Ubicación resumida y Estado; la ficha y Excel/PDF muestran los campos editables y el identificador de solo lectura. Se omite Sede cuando el formulario la fija por ámbito y no la presenta como selector. El campo Estado no se exporta porque no forma parte del formulario de edición.
+
+## Disposición de resumen y paginación
+
+- Resumen y selector de tamaño de página se colocan arriba de la tabla.
+- El selector de descarga se ubica a la derecha de esa misma franja.
+- El número de página y los botones «Anterior» / «Siguiente» permanecen debajo de la tabla.
