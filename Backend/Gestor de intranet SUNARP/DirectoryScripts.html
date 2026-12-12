@@ -1276,6 +1276,13 @@ const DirectoryPage = (() => {
       pageSizeOptions: [10, 25, 50],
       rowActions: [
         {
+          label: 'Ver',
+          icon: 'visibility',
+          variant: 'outline',
+          title: 'Ver datos personales y todas las asignaciones autorizadas',
+          onClick: record => openDirectoryPersonView(record)
+        },
+        {
           label: 'Editar',
           icon: 'edit',
           variant: 'primary',
@@ -1296,7 +1303,12 @@ const DirectoryPage = (() => {
             window.SUNARPAccessHistory.open(
               'SERVIDOR',
               record.persona_id,
-              [record.nombres, record.apellidos].filter(Boolean).join(' ')
+              [record.nombres, record.apellidos].filter(Boolean).join(' '),
+              {
+                beginLoading: content => beginDirectorySectionLoading(content, {
+                  message: 'Consultando el historial del servidor...'
+                })
+              }
             );
           }
         },
@@ -1360,6 +1372,188 @@ const DirectoryPage = (() => {
      8. FORMULARIO: CONTENIDO
      ===================================================== */
 
+  function resolveDirectoryDocumentTypeId(value, documentTypes) {
+    const current = key(value).trim().toLowerCase();
+    const match = (documentTypes || []).find(item =>
+      key(item.id).trim().toLowerCase() === current ||
+      key(item.name).trim().toLowerCase() === current
+    );
+    return match ? key(match.id) : key(value);
+  }
+
+  function resolveDirectoryPhotoUrl(value) {
+    const path = key(value).trim();
+    if (
+      !path ||
+      path.startsWith('/') ||
+      path.includes('\\') ||
+      path.includes('?') ||
+      path.includes('#') ||
+      !/^imagenes\/[A-Za-z0-9._/-]+$/.test(path) ||
+      path.split('/').some(segment => !segment || segment === '.' || segment === '..') ||
+      !/\.(?:jpe?g|png|webp)$/i.test(path)
+    ) return '';
+
+    try {
+      const base = new URL(document.baseURI);
+      const resolved = new URL(path, base);
+      return resolved.origin === base.origin ? resolved.href : '';
+    } catch (_error) {
+      return '';
+    }
+  }
+
+  function renderDirectoryPhotoPreview(imageId, host) {
+    if (!host) return;
+    host.replaceChildren();
+    const path = key(imageId).trim();
+    if (!path) {
+      const empty = document.createElement('span');
+      empty.textContent = 'No se ha registrado una fotografía.';
+      host.appendChild(empty);
+      return;
+    }
+    const url = resolveDirectoryPhotoUrl(path);
+    if (!url) {
+      const invalid = document.createElement('span');
+      invalid.textContent = 'La ruta no es relativa o no cumple el formato admitido.';
+      host.appendChild(invalid);
+      return;
+    }
+    const image = document.createElement('img');
+    image.className = 'directory-photo-preview-image';
+    image.alt = 'Fotografía del servidor';
+    image.loading = 'lazy';
+    const status = document.createElement('span');
+    status.textContent = 'Cargando fotografía...';
+    image.addEventListener('load', () => status.remove(), { once: true });
+    image.addEventListener('error', () => {
+      image.remove();
+      status.textContent = 'No se pudo cargar la fotografía desde esta ruta.';
+    }, { once: true });
+    host.append(image, status);
+    image.src = url;
+  }
+
+  function appendDirectoryDetailFields(list, fields) {
+    fields.forEach(field => {
+      const term = document.createElement('dt');
+      term.textContent = field.label;
+      const description = document.createElement('dd');
+      const value = field.value;
+      description.textContent = value === null || value === undefined || String(value).trim() === ''
+        ? '—'
+        : String(value);
+      list.append(term, description);
+    });
+  }
+
+  function buildDirectoryPersonViewContent(detail) {
+    const content = document.createElement('div');
+    content.className = 'directory-person-view';
+
+    const personalSection = document.createElement('section');
+    personalSection.className = 'directory-person-view-section';
+    const personalHeading = document.createElement('h3');
+    personalHeading.textContent = 'Datos personales';
+    const personalList = document.createElement('dl');
+    personalList.className = 'directory-person-view-fields';
+    appendDirectoryDetailFields(personalList, [
+      { label: 'Nombres', value: detail.nombres },
+      { label: 'Apellidos', value: detail.apellidos },
+      { label: 'Correo institucional', value: detail.correo_institucional },
+      { label: 'Tipo de documento', value: detail.personalData && detail.personalData.tipo_documento_name },
+      { label: 'Número de documento', value: detail.personalData && detail.personalData.numero_documento },
+      { label: 'Fecha de nacimiento', value: detail.personalData && detail.personalData.fecha_nacimiento },
+      { label: 'Fecha de inicio de servicios', value: detail.personalData && detail.personalData.fecha_inicio_servicios },
+      { label: 'Fecha de cese', value: detail.personalData && detail.personalData.fecha_cese },
+      { label: 'Ruta de fotografía', value: detail.personalData && detail.personalData.image_id }
+    ]);
+    const photoPreview = document.createElement('div');
+    photoPreview.className = 'directory-photo-preview';
+    renderDirectoryPhotoPreview(detail.personalData && detail.personalData.image_id, photoPreview);
+    personalSection.append(personalHeading, personalList, photoPreview);
+    content.appendChild(personalSection);
+
+    const assignmentsSection = document.createElement('section');
+    assignmentsSection.className = 'directory-person-view-section';
+    const assignmentsHeading = document.createElement('h3');
+    assignmentsHeading.textContent = 'Asignaciones';
+    assignmentsSection.appendChild(assignmentsHeading);
+
+    const assignments = Array.isArray(detail.assignments) ? detail.assignments : [];
+    if (!assignments.length) {
+      const empty = document.createElement('p');
+      empty.className = 'directory-person-view-empty';
+      empty.textContent = 'No hay asignaciones dentro del ámbito autorizado.';
+      assignmentsSection.appendChild(empty);
+    } else {
+      assignments.forEach((assignment, index) => {
+        const card = document.createElement('article');
+        card.className = 'directory-person-view-assignment';
+        const heading = document.createElement('h4');
+        heading.textContent = 'Asignación ' + (index + 1);
+        const list = document.createElement('dl');
+        list.className = 'directory-person-view-fields';
+        appendDirectoryDetailFields(list, [
+          { label: 'Cargo', value: assignment.cargo_name || assignment.cargo_id },
+          { label: 'Condición del cargo', value: assignment.condicion_cargo_name || assignment.condicion_cargo },
+          { label: 'Sede', value: assignment.sede_name },
+          { label: 'Local', value: assignment.local_name },
+          { label: 'Dependencia / órgano / unidad', value: assignment.estructura_path || assignment.estructura_name },
+          { label: 'Referencia o ubicación', value: assignment.referencia },
+          { label: 'Anexo', value: assignment.anexo },
+          { label: 'Observaciones', value: assignment.observaciones },
+          { label: 'Estado', value: isActive(assignment) ? 'Activo' : 'Inactivo' },
+          { label: 'Orden', value: assignment.order }
+        ]);
+        card.append(heading, list);
+        assignmentsSection.appendChild(card);
+      });
+    }
+    content.appendChild(assignmentsSection);
+    return content;
+  }
+
+  async function openDirectoryPersonView(record) {
+    if (!record || !key(record.persona_id)) {
+      notify('warning', 'No se pudo identificar al servidor que se desea consultar.');
+      return;
+    }
+    const loadingContent = document.createElement('div');
+    loadingContent.className = 'directory-form-loading-placeholder';
+    SUNARPUI.openModal({
+      title: 'Detalle de información de personal',
+      content: loadingContent,
+      size: 'xl'
+    });
+    const modalBody = document.getElementById('sunarpModalBody');
+    const finishLoading = beginDirectorySectionLoading(modalBody || loadingContent, {
+      message: 'Consultando los datos personales y las asignaciones autorizadas...'
+    });
+    try {
+      const detail = await callServer('getDirectoryPersonViewById', record.persona_id);
+      if (!detail) throw new Error('No se encontró la ficha dentro del ámbito autorizado.');
+      const content = buildDirectoryPersonViewContent(detail);
+      const closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.className = 'sunarp-btn sunarp-btn--outline';
+      closeButton.textContent = 'Cerrar';
+      closeButton.addEventListener('click', () => SUNARPUI.closeModal());
+      SUNARPUI.openModal({
+        title: 'Detalle de información de personal',
+        content,
+        footer: closeButton,
+        size: 'xl'
+      });
+    } catch (error) {
+      notify('error', error.message || 'No se pudo consultar la ficha del servidor.');
+      SUNARPUI.closeModal();
+    } finally {
+      finishLoading();
+    }
+  }
+
   function buildDirectoryForm(record) {
     const editing=Boolean(record),scopes=state.formScopes||[];
     const siteScopes=scopes.filter(s=>s.type==='SEDE'&&s.referenceId);
@@ -1373,8 +1567,9 @@ const DirectoryPage = (() => {
     localScopes.forEach(s=>{const n=localMap.get(key(s.referenceId));if(n&&n.sede_id)allowed.add(key(n.sede_id));});
     const fixed=!total&&allowed.size===1?Array.from(allowed)[0]:'';
     const selected=record?key(record.sede_id||fixed):fixed;
+    const selectedDocumentTypeId=resolveDirectoryDocumentTypeId(record&&record.tipo_documento,state.catalogs.documentTypes||[]);
     const docTypes=(state.catalogs.documentTypes||[]).filter(isActive).map(x=>
-      '<option value="'+escapeHtml(x.id)+'"'+(key(record&&record.tipo_documento)===key(x.id)?' selected':'')+'>'+escapeHtml(x.name)+'</option>'
+      '<option value="'+escapeHtml(x.id)+'"'+(key(selectedDocumentTypeId)===key(x.id)?' selected':'')+'>'+escapeHtml(x.name)+'</option>'
     ).join('');
     const html=[
       '<form id="directoryForm" class="directory-form"><input type="hidden" id="directoryFormPersonaId" value="'+escapeHtml(record&&record.persona_id||'')+'">',
@@ -1391,6 +1586,7 @@ const DirectoryPage = (() => {
       '<div class="sunarp-form-field"><label for="directoryFormNombres">Nombres *</label><input id="directoryFormNombres" type="text" class="sunarp-input" maxlength="100" value="'+escapeHtml(record&&record.nombres||'')+'" required></div>',
       '<div class="sunarp-form-field"><label for="directoryFormApellidos">Apellidos *</label><input id="directoryFormApellidos" type="text" class="sunarp-input" maxlength="150" value="'+escapeHtml(record&&record.apellidos||'')+'" required></div>',
       '<div class="sunarp-form-field directory-form-field-full"><label for="directoryFormCorreoInstitucional">Correo institucional</label><input id="directoryFormCorreoInstitucional" type="email" class="sunarp-input" maxlength="150" placeholder="usuario@sunarp.gob.pe" value="'+escapeHtml(record&&record.correo_institucional||'')+'"><small>Se utiliza para vincular la identidad con la cuenta institucional de acceso.</small></div>',
+      '<div class="sunarp-form-field directory-form-field-full"><label for="directoryFormImageId">Ruta de fotografía</label><input id="directoryFormImageId" type="text" class="sunarp-input" maxlength="500" autocomplete="off" placeholder="imagenes/upload/fotografias-personal/..." value="'+escapeHtml(record&&record.image_id||'')+'"><small>Ingresa la ruta relativa de la fotografía. Este formulario no carga archivos.</small><div id="directoryPhotoPreview" class="directory-photo-preview" aria-live="polite"></div></div>',
       '<div class="directory-form-dates-grid"><div class="sunarp-form-field"><label for="directoryFormFechaNacimiento">Fecha de nacimiento</label><input id="directoryFormFechaNacimiento" type="date" class="sunarp-input" value="'+escapeHtml(record&&record.fecha_nacimiento||'')+'"></div>',
       '<div class="sunarp-form-field"><label for="directoryFormFechaInicio">Fecha de inicio de servicios</label><input id="directoryFormFechaInicio" type="date" class="sunarp-input" value="'+escapeHtml(record&&record.fecha_inicio_servicios||'')+'"></div>',
       '<div class="sunarp-form-field"><label for="directoryFormFechaCese">Fecha de cese</label><input id="directoryFormFechaCese" type="date" class="sunarp-input" value="'+escapeHtml(record&&record.fecha_cese||'')+'"></div></div></fieldset></section>',
@@ -1494,6 +1690,13 @@ const DirectoryPage = (() => {
     const formData=buildDirectoryForm(person),template=document.createElement('template');
     template.innerHTML=formData.html.trim();
     SUNARPUI.openModal({title:modalTitle,content:template.content,size:'xl'});
+    const photoInput=document.getElementById('directoryFormImageId');
+    const photoPreview=document.getElementById('directoryPhotoPreview');
+    if(photoInput&&photoPreview){
+      const refreshPhotoPreview=()=>renderDirectoryPhotoPreview(photoInput.value,photoPreview);
+      photoInput.addEventListener('input',refreshPhotoPreview);
+      refreshPhotoPreview();
+    }
     const diagnostics=response.diagnostics||{};
     console.info('[DirectoryPage] Formulario preparado:',{
       mode:editing?'edit':'create',
@@ -1915,6 +2118,7 @@ const DirectoryPage = (() => {
         fecha_nacimiento:document.getElementById('directoryFormFechaNacimiento').value||'',
         fecha_inicio_servicios:document.getElementById('directoryFormFechaInicio').value||'',
         fecha_cese:document.getElementById('directoryFormFechaCese').value||'',
+        image_id:key(document.getElementById('directoryFormImageId').value),
         assignments:draft.map(item=>({asignacion_id:key(item.asignacion_id),cargo_id:key(item.cargo_id),
           condicion_cargo:conditionId(item.condicion_cargo),
           anexo:item.anexo===''||item.anexo===null||item.anexo===undefined?'':Number(item.anexo),
