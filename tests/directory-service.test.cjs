@@ -264,7 +264,15 @@ test('la búsqueda documental devuelve coincidencia y ausencia de duplicados', (
 test('las asignaciones se administran desde una tabla editable y un editor único', () => {
   assert.match(frontendSource, /directoryAssignmentEditorHost/);
   assert.match(frontendSource, /directoryAssignmentsTableHost/);
-  assert.match(frontendSource, /getDirectoryPersonViewById/);
+  assert.match(frontendSource, /getDirectoryPersonPersonalDataBySite/);
+  assert.match(frontendSource, /state\.records \|\| \[\]/);
+  assert.doesNotMatch(
+    frontendSource.slice(
+      frontendSource.indexOf('async function openDirectoryPersonView(record)'),
+      frontendSource.indexOf('function buildDirectoryForm(record', frontendSource.indexOf('async function openDirectoryPersonView(record)'))
+    ),
+    /getDirectoryPersonViewById/
+  );
   assert.match(frontendSource, /directory-person-view-assignment/);
   assert.match(frontendSource, /label: 'Ver'/);
   assert.match(frontendSource, /directory-assignment-table/);
@@ -2670,6 +2678,67 @@ test('getDirectoryPersonViewById autoriza la ficha exclusivamente con INFORMACIO
   assert.equal(detail.assignments.length, 1);
 });
 
+test('Ver reutiliza las asignaciones de la instantánea autorizada y consulta solo datos personales', () => {
+  const vmContext = vm.createContext({});
+  vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
+  let siteRequested = '';
+  let lookupCalls = 0;
+  vmContext.getDirectorySiteData = siteId => {
+    siteRequested = siteId;
+    return {
+      records: [
+        { asignacion_id: 'ASG_001', persona_id: 'PER_001', active: true, order: 1 },
+        { asignacion_id: 'ASG_002', persona_id: 'PER_001', active: false, order: 2 },
+        { asignacion_id: 'ASG_003', persona_id: 'PER_002', active: true, order: 1 }
+      ],
+      catalogs: {
+        tiposDocumento: [{ id: 'DNI', name: 'DNI' }]
+      },
+      diagnostics: { cache: { siteSnapshotCacheHit: true } }
+    };
+  };
+  vmContext._directorySource_ = name => name;
+  vmContext._directoryGetPublicImageBaseUrl_ = () => 'https://intranet.example/intranet/';
+  vmContext.SUNARPCore = {
+    findRecordsByFields: (source, filters) => {
+      lookupCalls++;
+      assert.equal(source, 'servidores datos personales');
+      assert.deepEqual(JSON.parse(JSON.stringify(filters)), { servidor_id: 'PER_001' });
+      return {
+        records: [{
+          servidor_id: 'PER_001',
+          tipo_documento: 'DNI',
+          numero_documento: '12345678',
+          fecha_nacimiento: '',
+          fecha_inicio_servicios: '',
+          fecha_cese: '',
+          image_id: 'imagenes/foto.jpg'
+        }],
+        total: 1
+      };
+    }
+  };
+
+  const result = vmContext.getDirectoryPersonPersonalDataBySite('PER_001', 'SEDE_1');
+  assert.equal(siteRequested, 'SEDE_1');
+  assert.equal(lookupCalls, 1);
+  assert.equal(result.personalData.tipo_documento_name, 'DNI');
+  assert.equal(result.personalData.numero_documento, '12345678');
+  assert.equal(result.photoBaseUrl, 'https://intranet.example/intranet/');
+  assert.equal(result.diagnostics.assignmentsReusedFromSnapshot, 2);
+  assert.equal(result.diagnostics.siteSnapshotCacheHit, true);
+
+  const functionStart = serviceSource.indexOf('function getDirectoryPersonPersonalDataBySite(');
+  const functionEnd = serviceSource.indexOf('function getDirectoryAssignmentsByPersonId(', functionStart);
+  const implementation = serviceSource.slice(functionStart, functionEnd);
+  assert.doesNotMatch(implementation, /_directoryExecuteAssignmentQuery_/);
+  assert.doesNotMatch(implementation, /_directoryBuildPersonDetail_/);
+
+  vmContext.getDirectorySiteData = () => ({ records: [], catalogs: { tiposDocumento: [] } });
+  assert.equal(vmContext.getDirectoryPersonPersonalDataBySite('PER_999', 'SEDE_1'), null);
+  assert.equal(lookupCalls, 1, 'Sin una asignación visible no se consulta información personal.');
+});
+
 test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuario, ámbito y generación de fuentes', () => {
   const vmContext = vm.createContext({});
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
@@ -3349,7 +3418,10 @@ test('el ingreso no carga personas, asignaciones ni datos personales; la sede se
   assert.match(serviceSource, /filter_local_id: local \? _directoryKey_\(local\.id\) : _directoryKey_\(assignment\.local_id\)/);
   assert.match(serviceSource, /function _directoryGetPersonDetailForPermission_\([\s\S]*?_directoryBuildPersonDetail_\(id, authorization\)/s);
   assert.match(serviceSource, /function getDirectoryPersonViewById\(personaId\)/);
+  assert.match(serviceSource, /function getDirectoryPersonPersonalDataBySite\(personaId, sedeId\)/);
   assert.match(frontendScript, /callServer\('getDirectoryPersonById',\s*record\.persona_id\)/);
+  assert.match(frontendScript, /callServer\(\s*'getDirectoryPersonPersonalDataBySite'/);
+  assert.match(frontendScript, /assignmentsReused: assignments\.length/);
 });
 
 test('la autorización y el enriquecimiento reutilizan la adscripción resuelta una sola vez', () => {
