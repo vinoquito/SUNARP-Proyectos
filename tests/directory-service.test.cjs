@@ -312,7 +312,7 @@ test('la cascada de asignaciones reutiliza el mismo resolver jerárquico que usa
   assert.doesNotMatch(frontendSource, /function renderFormHierarchy\(/);
 });
 
-const sandbox = vm.createContext({});
+const sandbox = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
 vm.runInContext(coreOrganizationHierarchySource, sandbox, {
   filename: 'CoreOrganizationHierarchy.js'
 });
@@ -425,7 +425,7 @@ test('Información de personal consume el árbol e índices entregados por SUNAR
 
   assert.match(serviceSource, /SUNARPCore\.buildOrganizationHierarchy\(/);
   assert.match(serviceSource, /node\.ancestorIds/);
-  assert.match(serviceSource, /node\.orderPath/);
+  assert.match(serviceSource, /hierarchyNode\.orderPath/);
   assert.doesNotMatch(serviceSource, /function _directoryGetStructurePath_\(/);
   assert.doesNotMatch(serviceSource, /function _directoryGetStructureOrderPath_\(/);
   assert.doesNotMatch(serviceSource, /while\s*\(current\)[\s\S]{0,500}current\.parent_id/);
@@ -855,8 +855,8 @@ test('el árbol Core conserva rutas y nodos intermedios no seleccionables sin in
     { estructura_id: '', filter_sede_id: 'SEDE_A', filter_local_id: 'LOCAL_B' }
   ];
   const selected = hierarchySandbox.buildLocalHierarchyFilterSets(records, index, 'LOCAL_A', 'SEDE_A');
-  assert.deepEqual([...selected].sort(), ['AC', 'DTR', 'GG', 'TD', 'UF_INT']);
-  assert.equal(selected.has('UF_GD'), false, 'El ancestro sin registros no se ofrece como filtro');
+  assert.deepEqual([...selected].sort(), ['AC', 'DTR', 'GG', 'TD', 'UF_GD', 'UF_INT']);
+  assert.equal(selected.has('UF_GD'), true, 'El ancestro real se conserva para navegar hasta los nietos con asignaciones');
   const gg = index.structureById.get('GG');
   assert.deepEqual(Array.from(gg.children, node => node.id), ['UF_INT', 'UF_GD']);
   assert.deepEqual(
@@ -1038,6 +1038,7 @@ test('el catálogo de tipos de documento se resuelve exclusivamente desde Global
     return { sourceKey, sheetName, headerRow };
   };
   sandbox.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     getSourceInfoCached: source => ({
       headers: ['id', 'name']
     })
@@ -1211,7 +1212,7 @@ test('la eliminación de persona comprueba la ficha en el snapshot de datos pers
 
 
 function createDirectorySandbox() {
-  const context = vm.createContext({});
+  const context = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
   context._directoryAssertAllowedFields_ = () => true;
   context._directoryLoadContext_ = () => ({ datosPersonales: [] });
@@ -1233,6 +1234,7 @@ function createDirectorySandbox() {
   context._directoryInvalidateCache_ = () => {};
   context._directorySource_ = name => name;
   context.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: (source, filters) => {
       const snapshot = context._directoryLoadContext_() || {};
       const field = Object.keys(filters)[0];
@@ -1297,6 +1299,7 @@ test('si falla la primera asignación, el alta coordinada compensa persona y fic
   context._saveDirectoryPersonalData_ = () => ({ personalData: { servidor_id: 'PER_002' } });
   context.saveDirectoryAssignment = () => { throw new Error('fallo de asignación'); };
   context.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     deleteRecord: (source, field, id) => {
       deleted.push([source, field, id]);
       return { success: true };
@@ -1416,7 +1419,7 @@ test('la edición rechaza una asignación que pertenece a otra persona antes de 
 
 
 test('guardar datos personales consulta únicamente las asignaciones de la persona', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const person = {
     persona_id: 'PER_015',
@@ -1456,6 +1459,7 @@ test('guardar datos personales consulta únicamente las asignaciones de la perso
   });
   vmContext._accessRunAudited_ = (_auth, _event, callback) => callback().value;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: (source, filters) => {
       lookupCalls.push({ source, filters });
       if (source === 'personas') return { records: [person], total: 1 };
@@ -1487,7 +1491,7 @@ test('guardar datos personales consulta únicamente las asignaciones de la perso
 });
 
 test('la edición de datos personales conserva image_id cuando el payload no lo incluye', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const person = {
     persona_id: 'PER_015', nombres: 'Ana', apellidos: 'Pérez',
@@ -1514,6 +1518,7 @@ test('la edición de datos personales conserva image_id cuando el payload no lo 
   vmContext._accessRunAudited_ = (_auth, _event, callback) => callback().value;
   vmContext._directorySource_ = name => name;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: source => {
       if (source === 'personas') return { records: [person], total: 1 };
       if (source === 'asignaciones') return { records: [assignment], total: 1 };
@@ -1567,7 +1572,7 @@ test('el formulario usa búsqueda documental y administra asignaciones en una ta
 });
 
 test('saveDirectoryEntry coordina todas las asignaciones dentro del formulario de persona', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   let firstPayload = null;
   const extraAssignments = [];
@@ -1638,7 +1643,7 @@ test('la consulta del Directorio traduce SEDE en relaciones y adscripciones dire
   sandbox.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow, spreadsheetId: 'SPREADSHEET_' + sourceKey
   });
-  sandbox.SUNARPCore = {};
+  sandbox.SUNARPCore = { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy };
   const context = assignmentContext();
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1', incluir_descendientes: false }
@@ -1664,7 +1669,7 @@ test('la consulta de ESTRUCTURA_ORG incluye descendientes pero no asignaciones d
   sandbox.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow, spreadsheetId: 'SPREADSHEET_' + sourceKey
   });
-  sandbox.SUNARPCore = {};
+  sandbox.SUNARPCore = { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy };
   const context = assignmentContext();
   context.estructuraOrg.push({
     id: 'EST_CHILD', name: 'Unidad hija', parent_id: 'EST_1',
@@ -1686,7 +1691,7 @@ test('la consulta de LOCAL incluye asignaciones por relación y asignaciones dir
   sandbox.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow, spreadsheetId: 'SPREADSHEET_' + sourceKey
   });
-  sandbox.SUNARPCore = {};
+  sandbox.SUNARPCore = { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy };
   const context = assignmentContext();
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'LOCAL', referencia_id: 'LOC_1', incluir_descendientes: false }
@@ -1705,7 +1710,7 @@ test('la consulta de LOCAL incluye asignaciones por relación y asignaciones dir
 });
 
 test('listDirectoryPeople consulta personas distintas y recupera solo las asignaciones de la página', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
 
   vmContext.getIntranetDataSource = (_key, sheetName) => ({ sheetName });
@@ -1766,6 +1771,7 @@ test('listDirectoryPeople consulta personas distintas y recupera solo las asigna
     };
   };
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: (source, filters, options) => {
       assert.equal(source.sheetName, 'personas');
       assert.equal(options.searchField, 'persona_id');
@@ -1830,7 +1836,7 @@ test('listDirectoryAssignments pagina mediante Core y no carga asignaciones comp
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1', incluir_descendientes: false }
   ]);
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow
@@ -1845,6 +1851,7 @@ test('listDirectoryAssignments pagina mediante Core y no carga asignaciones comp
   });
   let query;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     queryRecords: (source, options) => {
       query = { source, options };
       return {
@@ -1875,7 +1882,7 @@ test('listDirectoryAssignments pagina mediante Core y no carga asignaciones comp
 });
 
 test('el ámbito TOTAL exclusivo omite catálogos de estructura y locales al autorizar Información de personal', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const requests = [];
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
@@ -1883,6 +1890,7 @@ test('el ámbito TOTAL exclusivo omite catálogos de estructura y locales al aut
   });
   vmContext._directorySource_ = sheetName => ({ sourceKey: 'DIRECTORY', sheetName });
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     listRecordsFromSourcesCached: items => {
       requests.push(items);
       return { estructuraOrg: [], locales: [] };
@@ -1903,7 +1911,7 @@ test('el ámbito TOTAL exclusivo omite catálogos de estructura y locales al aut
 
 
 test('los ámbitos SEDE y ESTRUCTURA_ORG cargan solo estructura orgánica y locales, sin releer Sedes', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   let requested = null;
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
@@ -1911,6 +1919,7 @@ test('los ámbitos SEDE y ESTRUCTURA_ORG cargan solo estructura orgánica y loca
   });
   vmContext._directorySource_ = sheetName => ({ sourceKey: 'DIRECTORY', sheetName });
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     listRecordsFromSourcesCached: items => {
       requested = items;
       return {
@@ -1939,7 +1948,7 @@ test('los ámbitos SEDE y ESTRUCTURA_ORG cargan solo estructura orgánica y loca
 
 
 test('el ámbito LOCAL carga únicamente el catálogo de locales', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   let requested = null;
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
@@ -1947,6 +1956,7 @@ test('el ámbito LOCAL carga únicamente el catálogo de locales', () => {
   });
   vmContext._directorySource_ = sheetName => ({ sourceKey: 'DIRECTORY', sheetName });
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     listRecordsFromSourcesCached: items => {
       requested = items;
       return { locales: [{ id: 'LOCAL_1', active: true }] };
@@ -1972,7 +1982,7 @@ test('getDirectoryInitialData devuelve sedes autorizadas sin consultar asignacio
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'TOTAL', referencia_id: '', incluir_descendientes: false }
   ]);
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext.requirePermission_ = (permissionCode, moduleId) => {
     assert.equal(permissionCode, 'INFORMACION_PERSONAL_VER');
@@ -1995,6 +2005,7 @@ test('getDirectoryInitialData devuelve sedes autorizadas sin consultar asignacio
     { id: 'SEDE_3', name: 'Inactiva', active: false }
   ];
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     authorizationHasPermission: () => false,
     listRecordsFromSourcesCached: (requests, ttl) => {
       catalogRequests = { requests, ttl };
@@ -2106,7 +2117,7 @@ test('getDirectoryAuthorizedData agrega todas las sedes solo bajo un ámbito TOT
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'TOTAL', referencia_id: '', incluir_descendientes: false }
   ]);
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext._directoryAuthorizationContext_ = () => authorization;
   vmContext._directoryAuthorizationCacheFingerprint_ = () => 'authorized-fingerprint';
@@ -2125,6 +2136,7 @@ test('getDirectoryAuthorizedData agrega todas las sedes solo bajo un ámbito TOT
     };
   };
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     getOrBuildCachedValue: (key, sources, builder, ttl) => {
       assert.match(key, /^directory-authorized-snapshot:v2:/);
       assert.deepEqual(Array.from(sources), ['authorized-sources']);
@@ -2165,7 +2177,7 @@ test('getDirectorySiteData entrega catálogos exclusivos de la sede elegida incl
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'TOTAL', referencia_id: '', incluir_descendientes: false }
   ]);
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow
@@ -2209,11 +2221,12 @@ test('el snapshot agregado vuelve a verificar TOTAL y limita estructuras, locale
 test('el enriquecimiento de asignaciones resuelve personas en una sola búsqueda proyectada por lote', () => {
   const context = assignmentContext();
   context.personas = [];
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext._directorySource_ = name => name;
   const lookups = [];
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: (source, filters, options) => {
       lookups.push({ source, filters, options });
       return {
@@ -2252,11 +2265,12 @@ test('el enriquecimiento de asignaciones resuelve personas en una sola búsqueda
 
 test('el enriquecimiento usa las personas ya cargadas en el contexto y evita una segunda lectura masiva', () => {
   const context = assignmentContext();
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext._directorySource_ = name => name;
   let peopleQueries = 0;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: () => {
       peopleQueries++;
       throw new Error('No debe volver a consultar personas: ya están en el contexto agrupado.');
@@ -2319,7 +2333,7 @@ test('Piura se resuelve por estructura_local_id sin depender de local_id físico
 });
 
 test('el diagnóstico del Directorio conserva los tiempos internos y la caché de cada página Core', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
 
   const firstPage = vmContext._directoryBuildCorePageDiagnostics_({
@@ -2394,7 +2408,7 @@ test('el diagnóstico del Directorio conserva los tiempos internos y la caché d
 });
 
 test('warmDirectoryContextCache exige permiso y precarga contexto sin devolver personas ni asignaciones', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   let requiredPermission = '';
   let receivedOptions = null;
@@ -2438,7 +2452,7 @@ test('el caché del sitio depende de identidad, permisos y generaciones de las f
   assert.match(serviceSource, /DIRECTORY_CATALOG_CACHE_TTL = 300/);
   assert.match(serviceSource, /DIRECTORY_SITE_SNAPSHOT_CACHE_TTL = 600/);
   assert.match(serviceSource, /DIRECTORY_ASSIGNMENT_QUERY_CACHE_TTL = 300/);
-  assert.match(serviceSource, /directory-site-snapshot:v6:/);
+  assert.match(serviceSource, /directory-site-snapshot:v7:/);
   assert.match(serviceSource, /_directoryAuthorizationCacheFingerprint_/);
   assert.match(serviceSource, /_directoryGetSiteDataCacheSources_/);
   assert.match(serviceSource, /cacheSeconds: DIRECTORY_ASSIGNMENT_QUERY_CACHE_TTL/);
@@ -2495,7 +2509,7 @@ test('getDirectorySiteData carga todas las asignaciones de una sola sede con pag
   const authorization = createDirectoryQueryAuthorization(context, [
     { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1', incluir_descendientes: false }
   ]);
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
     sourceKey, sheetName, headerRow
@@ -2572,7 +2586,7 @@ test('getDirectorySiteData carga todas las asignaciones de una sola sede con pag
 });
 
 test('getDirectoryPersonViewById autoriza la ficha exclusivamente con INFORMACION_PERSONAL_VER', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   let requestedPermission = '';
   vmContext._directoryAuthorizationContext_ = permissionCode => {
@@ -2589,6 +2603,7 @@ test('getDirectoryPersonViewById autoriza la ficha exclusivamente con INFORMACIO
     permission: authorization.permissionCode
   });
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     getOrBuildCachedValue: (_key, _sources, builder) => ({
       value: builder(), cacheHit: false, cacheStored: false
     })
@@ -2601,7 +2616,7 @@ test('getDirectoryPersonViewById autoriza la ficha exclusivamente con INFORMACIO
 });
 
 test('Ver reutiliza las asignaciones de la instantánea autorizada y consulta solo datos personales', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   let siteRequested = '';
   let lookupCalls = 0;
@@ -2622,6 +2637,7 @@ test('Ver reutiliza las asignaciones de la instantánea autorizada y consulta so
   vmContext._directorySource_ = name => name;
   vmContext._directoryGetPublicImageBaseUrl_ = () => 'https://intranet.example/intranet/';
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: (source, filters) => {
       lookupCalls++;
       assert.equal(source, 'servidores datos personales');
@@ -2662,7 +2678,7 @@ test('Ver reutiliza las asignaciones de la instantánea autorizada y consulta so
 });
 
 test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuario, ámbito y generación de fuentes', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const assignment = {
     asignacion_id: 'ASG_007', persona_id: 'PER_007', cargo_id: 'CAR_001',
@@ -2712,6 +2728,7 @@ test('getDirectoryPersonById revalida permisos y reutiliza el detalle por usuari
   };
   vmContext._directorySource_ = name => name;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     getOrBuildCachedValue: (key, sources, builder, ttl) => {
       cacheKey = key;
       cacheSources = sources;
@@ -2773,7 +2790,7 @@ test('las consultas puntuales de asignaciones comprueban permiso y ámbito en Co
 
 
 test('deleteDirectoryPerson elimina persona, ficha y asignaciones cuando no hay acciones operativas', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const person = { persona_id: 'PER_009', nombres: 'Ana', apellidos: 'Pérez' };
   const linkedAssignment = {
@@ -2797,6 +2814,7 @@ test('deleteDirectoryPerson elimina persona, ficha y asignaciones cuando no hay 
   vmContext._accessSecuritySource_ = name => name;
   vmContext.ACCESS_MANAGEMENT_CONFIG = { sheets: { audit: 'Auditoria' } };
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: (source, filters) => {
       if (source === 'asignaciones') {
         assert.deepEqual(JSON.parse(JSON.stringify(filters)), { persona_id: 'PER_009' });
@@ -2826,7 +2844,7 @@ test('deleteDirectoryPerson elimina persona, ficha y asignaciones cuando no hay 
 });
 
 test('deleteDirectoryPerson bloquea la eliminación si hay acciones externas registradas', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const person = { persona_id: 'PER_009', nombres: 'Ana', apellidos: 'Pérez' };
   let deleted = false;
@@ -2838,6 +2856,7 @@ test('deleteDirectoryPerson bloquea la eliminación si hay acciones externas reg
   vmContext._accessSecuritySource_ = name => name;
   vmContext.ACCESS_MANAGEMENT_CONFIG = { sheets: { audit: 'Auditoria' } };
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: source => {
       assert.ok(source === 'asignaciones' || source === 'servidores datos personales');
       return { records: [], total: 0 };
@@ -3050,6 +3069,7 @@ test('el cambio de estado funciona para una asignación vinculada directamente a
   sandbox._directoryFindAuthorizedAssignmentById_ = (_context, _authorization, id) =>
     context.asignaciones.find(item => item.asignacion_id === id) || null;
   sandbox.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: () => ({ records: context.personas, total: context.personas.length }),
     setRecordStatus: (...args) => { statusCall = args; return { success: true }; }
   };
@@ -3077,6 +3097,7 @@ test('la eliminación funciona para una asignación vinculada directamente a un 
   sandbox._directoryFindAuthorizedAssignmentById_ = (_context, _authorization, id) =>
     context.asignaciones.find(item => item.asignacion_id === id) || null;
   sandbox.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: () => ({ records: context.personas, total: context.personas.length }),
     deleteRecord: (...args) => { deleteCall = args; return { success: true }; }
   };
@@ -3087,7 +3108,7 @@ test('la eliminación funciona para una asignación vinculada directamente a un 
 
 
 function createAssignmentWriteSandbox(context) {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const writes = [];
   vmContext._directoryAuthorizationContext_ = () => ({ auth: {}, structures: [] });
@@ -3101,6 +3122,7 @@ function createAssignmentWriteSandbox(context) {
   vmContext._accessRecordIsAllowed_ = () => true;
   vmContext._accessRunAudited_ = (auth, event, callback) => callback().value;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     findRecordsByFields: () => ({
       records: (context.personas || []).slice(),
       total: (context.personas || []).length
@@ -3121,7 +3143,7 @@ function createAssignmentWriteSandbox(context) {
 
 
 test('_directoryGetNextOrderForLocation_ consulta mediante Core y calcula el orden por adscripción exacta', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const candidates = [
     { asignacion_id: 'ASG_1', estructura_local_id: 'REL_1', local_id: '', order: 4 },
@@ -3157,7 +3179,7 @@ test('_directoryGetNextOrderForLocation_ consulta mediante Core y calcula el ord
 });
 
 test('editar una asignación la consulta puntualmente y no carga todas las asignaciones', () => {
-  const vmContext = vm.createContext({});
+  const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const context = assignmentContext();
   context.asignaciones = [];
@@ -3198,6 +3220,7 @@ test('editar una asignación la consulta puntualmente y no carga todas las asign
   vmContext._accessRunAudited_ = (_auth, _event, callback) => callback().value;
   vmContext._directorySource_ = name => name;
   vmContext.SUNARPCore = {
+    buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
     assertValidRecord: () => true,
     updateRecord: (...args) => {
       updateCall = args;
@@ -3539,11 +3562,12 @@ test('Información de personal carga por sede una vez y usa filtros, búsqueda y
   assert.match(frontendSource, /DIRECTORY_SITE_CLIENT_CACHE_MAX_ENTRIES = 5/);
   assert.match(frontendSource, /function getSiteClientCacheData\(/);
   assert.match(frontendSource, /function rememberSiteClientCacheData\(/);
-  assert.match(frontendSource, /callServer\('warmDirectoryContextCache'\)/);
-  assert.match(frontendSource, /await state\.contextWarmupPromise/);
-  assert.match(frontendSource, /contextWarmupWaitMs/);
+  assert.match(frontendSource, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(entry\)\)/);
+  assert.match(frontendSource, /sessionStorage\.getItem\(storageKey\)/);
+  assert.match(frontendSource, /authorizationCacheFingerprint/);
+  assert.doesNotMatch(frontendSource, /warmDirectoryContextCache|contextWarmupPromise|contextWarmupWaitMs/);
   assert.match(frontendSource, /Date\.now\(\) - entry\.loadedAt >= DIRECTORY_SITE_CLIENT_CACHE_TTL_MS/);
-  assert.match(frontendSource, /state\.siteDataCache\.set\(id, \{ data, loadedAt: Date\.now\(\) \}\)/);
+  assert.match(frontendSource, /state\.siteDataCache\.set\(id, entry\)/);
   assert.match(frontendSource, /state\.catalogs = result\.catalogs;/);
   assert.doesNotMatch(frontendSource, /state\.catalogs = Object\.assign\(\{\}, result\.catalogs, \{\s*sedes: state\.authorizedSedes/);
   assert.match(frontendSource, /async function refreshActiveSede\(/);
