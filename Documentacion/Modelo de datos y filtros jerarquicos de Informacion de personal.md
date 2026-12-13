@@ -759,3 +759,34 @@ El manifiesto `Backend/Gestor de intranet SUNARP/appsscript.json` declara la bib
 
 No se ha realizado `clasp push`, publicación de versión de SUNARP Core ni despliegue del Gestor. Tampoco se ha ejecutado una prueba funcional contra las hojas reales como parte de esta actualización.
 
+---
+
+## 18. Ficha de edición, consulta y exportación
+
+### 18.1. Normalización de fechas y tipo documental
+
+La ficha de Información de personal conserva como fuente la pestaña servidores datos personales. La respuesta de edición normaliza fecha_nacimiento, fecha_inicio_servicios y fecha_cese a AAAA-MM-DD, que es el formato requerido por los controles de fecha del navegador. El normalizador acepta objetos Date, cadenas ISO válidas, fechas dd/mm/aaaa y serializaciones de JavaScript Date que Apps Script puede devolver al convertir valores de Sheets. Las fechas inexistentes o no interpretables no se inyectan en el control.
+
+El catálogo tipo_documento_identidad se resuelve desde Global parameters, no desde la instantánea de sede. Esta última se construye sin el catálogo documental para no cargarlo en la tabla operativa. La consulta de la ficha utiliza el catálogo maestro cacheado y entrega por separado el identificador y la denominación del tipo documental; la edición compara el valor con el catálogo del formulario.
+
+### 18.2. Caché de la ficha Ver
+
+La consulta de datos personales de Ver continúa exigiendo que la persona tenga al menos una asignación visible en la instantánea autorizada de la sede seleccionada. Después de esa comprobación, el registro personal y el catálogo documental se recuperan mediante SUNARP Core y se cachean por sede/persona durante 120 segundos, con dependencias de generación de ambas fuentes. La autorización y pertenencia a la instantánea se vuelven a comprobar en cada solicitud; la caché no sustituye la comprobación de permisos.
+
+### 18.3. Esquema de exportación
+
+Excel y PDF parten de las filas que cumplen los filtros y la búsqueda de la tabla, aunque estén en páginas diferentes. El navegador remite al servidor únicamente los asignacion_id de esas filas. getDirectoryExportData() vuelve a consultar la instantánea autorizada de la sede y rechaza cualquier identificador que no pertenezca a ella antes de recuperar los datos personales mediante las lecturas cacheadas de SUNARP Core.
+
+El esquema de exportación corresponde a los campos funcionales del formulario de edición y conserva una fila por asignación:
+
+- Identidad: Nombres, Apellidos, Tipo de documento, Número de documento y Correo institucional.
+- Datos personales: Ruta de fotografía (image_id), Fecha de nacimiento, Fecha de inicio de servicios y Fecha de cese.
+- Asignación: Cargo, Condición del cargo, Sede, Local, Dependencia / órgano / unidad, Referencia / ubicación, Anexo y Observaciones.
+
+No se exportan identificadores técnicos de persona o asignación, el estado de la fila ni columnas de presentación exclusivas de la tabla. Tampoco se agrega un campo de teléfono: el contrato actual no define una fuente y relación verificadas de números telefónicos para Información de personal.
+
+### 18.4. Presentación de archivos
+
+El XLSX utiliza xlsx-js-style para aplicar fondo negro y texto blanco al encabezado. El encabezado de la tabla PDF tiene fondo gris claro. En el PDF de Información de personal, Sede, Local y Dependencia se presentan como niveles de agrupación, en ese orden; la ruta de la dependencia se conserva como una cadena íntegra con sus separadores « / ». Los demás campos editables se muestran en las filas de cada grupo.
+
+La validación automatizada comprueba la normalización de fechas, la resolución del catálogo maestro, el rechazo de identificadores de asignación fuera de la instantánea autorizada y el contrato de exportación del DataTable. Estas pruebas no sustituyen la verificación funcional con las hojas reales de Sheets.
