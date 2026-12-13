@@ -13,6 +13,8 @@ const coreTestsPath = path.join(root, 'Backend/SUNARP Core/DataCoreTests.js');
 const coreRepositoryPath = path.join(root, 'Backend/SUNARP Core/DataRepository.js');
 const coreOrganizationHierarchyPath = path.join(root, 'Backend/SUNARP Core/CoreOrganizationHierarchy.js');
 const uiDataTablePath = path.join(root, 'Backend/SUNARP UI/UIDataTableScripts.html');
+const uiServerPath = path.join(root, 'Backend/SUNARP UI/UI.js');
+const uiServerSource = fs.readFileSync(uiServerPath, 'utf8');
 const uiScriptsPath = path.join(root, 'Backend/SUNARP UI/UIScripts.html');
 const uiStylesPath = path.join(root, 'Backend/SUNARP UI/UIStyles.html');
 
@@ -1098,6 +1100,98 @@ test('Ver muestra documento y fotografía; distribuye los campos de asignaciones
   assert.match(frontendSource, /formatDirectoryDisplayDate/);
   assert.match(frontendSource, /directory-person-view-profile/);
   assert.match(viewSource, /directory-person-view-fields\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test('normaliza fechas de Sheets serializadas como texto y fechas dd/mm/aaaa', () => {
+  const context = vm.createContext({
+    Utilities: {
+      formatDate: date => date.toISOString().slice(0, 10)
+    },
+    Session: { getScriptTimeZone: () => 'America/Lima' }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  assert.equal(context._directoryFormatDateInput_('2026-12-13'), '2026-12-13');
+  assert.equal(context._directoryFormatDateInput_('03/12/1971'), '1971-12-03');
+  assert.equal(
+    context._directoryFormatDateInput_('Fri Dec 03 1971 00:00:00 GMT-0500 (hora estándar de Perú)'),
+    '1971-12-03'
+  );
+  assert.equal(context._directoryFormatDateInput_('2026-02-30'), '');
+});
+
+test('la exportación solo devuelve asignaciones de la instantánea autorizada y campos del formulario', () => {
+  const context = vm.createContext({
+    Utilities: { formatDate: date => date.toISOString().slice(0, 10) },
+    Session: { getScriptTimeZone: () => 'America/Lima' },
+    SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  context._directorySource_ = name => name;
+  context._directoryResolveDocumentTypesSource_ = () => 'tipo_documento_identidad';
+  context.getDirectorySiteData = siteId => {
+    assert.equal(siteId, 'SEDE_1');
+    return {
+      records: [{
+        asignacion_id: 'ASG_001',
+        persona_id: 'PER_001',
+        nombres: 'Ana',
+        apellidos: 'Pérez',
+        correo_institucional: 'ana@sunarp.gob.pe',
+        cargo_name: 'Analista',
+        condicion_cargo_name: 'Designado',
+        sede_name: 'Sede Central',
+        local_name: 'Edificio principal',
+        estructura_path: 'Gerencia General / Oficina de Comunicaciones',
+        referencia: 'Piso 2',
+        anexo: 1234,
+        observaciones: 'Observación'
+      }]
+    };
+  };
+  context.SUNARPCore.listRecordsFromSourcesCached = requests => {
+    assert.deepEqual(requests.map(item => item.key), ['personalData', 'documentTypes']);
+    return {
+      personalData: [{
+        servidor_id: 'PER_001',
+        tipo_documento: 'TD_001',
+        numero_documento: '12345678',
+        fecha_nacimiento: '03/12/1971',
+        fecha_inicio_servicios: '2020-01-02',
+        fecha_cese: '',
+        image_id: 'imagenes/foto.jpg'
+      }],
+      documentTypes: [{ id: 'TD_001', name: 'DNI' }]
+    };
+  };
+
+  const rows = context.getDirectoryExportData('SEDE_1', ['ASG_001']);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].tipo_documento, 'DNI');
+  assert.equal(rows[0].fecha_nacimiento, '1971-12-03');
+  assert.equal(rows[0].cargo, 'Analista');
+  assert.equal(rows[0].dependencia, 'Gerencia General / Oficina de Comunicaciones');
+  assert.equal(rows[0].anexo, 1234);
+  assert.equal(rows[0].image_id, 'imagenes/foto.jpg');
+  assert.equal(Object.prototype.hasOwnProperty.call(rows[0], 'persona_id'), false);
+  assert.throws(
+    () => context.getDirectoryExportData('SEDE_1', ['ASG_NO_AUTORIZADA']),
+    /no pertenece al conjunto autorizado/i
+  );
+});
+
+test('Información de personal exporta los campos de edición y agrupa el PDF por sede, local y dependencia', () => {
+  assert.match(frontendSource, /recordFields:\s*\[/);
+  assert.match(frontendSource, /getDirectoryExportData/);
+  assert.match(frontendSource, /exportPdfColumns/);
+  assert.match(frontendSource, /exportPdfBody/);
+  assert.match(frontendSource, /DEPENDENCIA:/);
+  assert.match(uiDataTableSource, /const filteredRows = getFilteredData\(\)/);
+  assert.match(uiDataTableSource, /options\.exportData\(\{/);
+  assert.match(uiDataTableSource, /options\.exportPdfBody/);
+  assert.match(uiDataTableSource, /fillColor:\s*\[232,\s*232,\s*232\]/);
+  assert.match(uiDataTableSource, /FF000000/);
+  assert.match(uiDataTableSource, /FFFFFFFF/);
+  assert.match(uiServerSource, /xlsx-js-style@1\.2\.0\/dist\/xlsx\.min\.js/);
 });
 
 test('acepta fechas ISO válidas y campos de fecha vacíos', () => {
@@ -2637,9 +2731,14 @@ test('Ver reutiliza las asignaciones de la instantánea autorizada y consulta so
     };
   };
   vmContext._directorySource_ = name => name;
+  vmContext._directoryResolveDocumentTypesSource_ = () => 'tipo_documento_identidad';
   vmContext._directoryGetPublicImageBaseUrl_ = () => 'https://intranet.example/intranet/';
   vmContext.SUNARPCore = {
     buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy,
+    listRecordsFromSourcesCached: requests => {
+      assert.equal(requests[0].key, 'documentTypes');
+      return { documentTypes: [{ id: 'DNI', name: 'Documento nacional de identidad' }] };
+    },
     findRecordsByFields: (source, filters) => {
       lookupCalls++;
       assert.equal(source, 'servidores datos personales');
@@ -2662,7 +2761,8 @@ test('Ver reutiliza las asignaciones de la instantánea autorizada y consulta so
   const result = vmContext.getDirectoryPersonPersonalDataBySite('PER_001', 'SEDE_1');
   assert.equal(siteRequested, 'SEDE_1');
   assert.equal(lookupCalls, 1);
-  assert.equal(result.personalData.tipo_documento_name, 'DNI');
+  assert.equal(result.personalData.tipo_documento_name, 'Documento nacional de identidad');
+  assert.equal(result.personalData.tipo_documento_id, 'DNI');
   assert.equal(result.personalData.numero_documento, '12345678');
   assert.equal(result.photoBaseUrl, 'https://intranet.example/intranet/');
   assert.equal(result.diagnostics.assignmentsReusedFromSnapshot, 2);
