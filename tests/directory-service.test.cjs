@@ -1149,7 +1149,7 @@ test('la exportación solo devuelve asignaciones de la instantánea autorizada y
     };
   };
   context.SUNARPCore.listRecordsFromSourcesCached = requests => {
-    assert.deepEqual(requests.map(item => item.key), ['personalData', 'documentTypes']);
+    assert.deepEqual(JSON.parse(JSON.stringify(requests.map(item => item.key))), ['personalData', 'documentTypes']);
     return {
       personalData: [{
         servidor_id: 'PER_001',
