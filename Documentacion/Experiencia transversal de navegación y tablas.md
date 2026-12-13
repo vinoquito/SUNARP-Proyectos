@@ -49,3 +49,11 @@ El historial de Información de personal también utiliza el componente comparti
 ### Rendimiento de Información de personal
 
 El precalentamiento de contexto y el bootstrap de formulario no leen el conjunto completo de personas: utilizan las fuentes de catálogos agrupadas y cacheadas por SUNARP Core. «Ver» y «Editar» localizan la identidad por `persona_id`, mantienen la consulta autorizada de asignaciones y obtienen los datos personales por `servidor_id`. El historial conserva la caché central compartida y registra tiempos de autorización, consulta del índice y mapeo en el log del servidor.
+
+### Exportación completa de Información de personal
+
+El DataTable admite exportData también en modo cliente. El proveedor recibe las filas que ya cumplen la búsqueda y los filtros, sin limitarse a la página visible. Información de personal envía únicamente sus identificadores de asignación; el backend verifica que todos pertenezcan a la instantánea autorizada de la sede y devuelve los campos funcionales del formulario de edición.
+
+recordFields define el conjunto y el orden de campos para XLSX y PDF. exportPdfColumns y exportPdfBody permiten una disposición PDF específica sin modificar el conjunto de datos de Excel. Información de personal utiliza estas opciones para agrupar el PDF por Sede → Local → Dependencia, y mantiene la ruta de dependencia completa, incluidos sus separadores « / ».
+
+La exportación Excel utiliza xlsx-js-style para el encabezado negro con texto blanco. El encabezado PDF compartido utiliza gris claro. Los estilos son parte del archivo generado, no solo de la vista HTML.
