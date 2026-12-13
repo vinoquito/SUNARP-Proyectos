@@ -63,7 +63,7 @@ test('el DataTable oculta Historial y Eliminar para el rol efectivo Editor', () 
 test('el encabezado no tiene monograma y SUNARP UI carga los exportadores', () => {
   assert.doesNotMatch(layout, /sunarp-brand-mark/);
   assert.match(layout, /Gestor de contenidos Sunarp/);
-  assert.match(uiLoader, /xlsx@0\.18\.5/);
+  assert.match(uiLoader, /xlsx-js-style@1\.2\.0/);
   assert.match(uiLoader, /jspdf-autotable/);
 });
 
