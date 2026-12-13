@@ -1054,6 +1054,75 @@ const DirectoryPage = (() => {
           })
         }
       ],
+      recordFields: [
+        { key: 'nombres', label: 'Nombres' },
+        { key: 'apellidos', label: 'Apellidos' },
+        { key: 'tipo_documento', label: 'Tipo de documento' },
+        { key: 'numero_documento', label: 'Número de documento' },
+        { key: 'correo_institucional', label: 'Correo institucional' },
+        { key: 'image_id', label: 'Ruta de fotografía' },
+        { key: 'fecha_nacimiento', label: 'Fecha de nacimiento', value: row => formatDirectoryDisplayDate(row.fecha_nacimiento) },
+        { key: 'fecha_inicio_servicios', label: 'Fecha de inicio de servicios', value: row => formatDirectoryDisplayDate(row.fecha_inicio_servicios) },
+        { key: 'fecha_cese', label: 'Fecha de cese', value: row => formatDirectoryDisplayDate(row.fecha_cese) },
+        { key: 'cargo', label: 'Cargo' },
+        { key: 'condicion_cargo', label: 'Condición del cargo' },
+        { key: 'sede', label: 'Sede' },
+        { key: 'local', label: 'Local' },
+        { key: 'dependencia', label: 'Dependencia / órgano / unidad' },
+        { key: 'referencia', label: 'Referencia / ubicación' },
+        { key: 'anexo', label: 'Anexo' },
+        { key: 'observaciones', label: 'Observaciones' }
+      ],
+      exportFileName: 'informacion-personal',
+      exportData: ({ rows }) => {
+        const assignmentIds = Array.from(new Set((rows || [])
+          .map(row => key(row && row.asignacion_id))
+          .filter(Boolean)));
+        if (!assignmentIds.length) return [];
+        return callServer('getDirectoryExportData', state.activeSedeId, assignmentIds);
+      },
+      exportPdfColumns: columns => columns.filter(column =>
+        !['sede', 'local', 'dependencia'].includes(key(column.key))
+      ),
+      exportPdfBody: ({ exportRows, columns, getValue }) => {
+        const sites = new Map();
+        (exportRows || []).forEach(row => {
+          const siteName = key(row.sede) || 'Sin sede';
+          const localName = key(row.local) || 'Sin local';
+          // Mantener la ruta completa; no separar ni reconstruir sus niveles.
+          const structurePath = key(row.dependencia) || 'Sin dependencia orgánica';
+          if (!sites.has(siteName)) sites.set(siteName, new Map());
+          const locals = sites.get(siteName);
+          if (!locals.has(localName)) locals.set(localName, new Map());
+          const structures = locals.get(localName);
+          if (!structures.has(structurePath)) structures.set(structurePath, []);
+          structures.get(structurePath).push(row);
+        });
+
+        const body = [];
+        const groupRow = (label, fillColor) => [{
+          content: label,
+          colSpan: columns.length,
+          styles: {
+            fillColor,
+            textColor: [35, 35, 35],
+            fontStyle: 'bold'
+          }
+        }];
+        sites.forEach((locals, siteName) => {
+          body.push(groupRow('SEDE: ' + siteName, [224, 224, 224]));
+          locals.forEach((structures, localName) => {
+            body.push(groupRow('LOCAL: ' + localName, [239, 239, 239]));
+            structures.forEach((rows, structurePath) => {
+              body.push(groupRow('DEPENDENCIA: ' + structurePath, [248, 248, 248]));
+              rows.forEach(row => {
+                body.push(columns.map(column => getValue(column, row)));
+              });
+            });
+          });
+        });
+        return body;
+      },
       pageSize: 10,
       pageSizeOptions: [10, 25, 50],
       rowActions: [
