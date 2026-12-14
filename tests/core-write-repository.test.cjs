@@ -82,11 +82,12 @@ function createSandbox(initialRecords = []) {
               entries.push(entry);
             }
             values.forEach((value, columnOffset) => {
-              entry.values[columnOffset] = value;
-              entry.record[headers[columnOffset]] = value;
+              const targetColumn = column - 1 + columnOffset;
+              entry.values[targetColumn] = value;
+              entry.record[headers[targetColumn]] = value;
             });
-            writes++;
           });
+          writes++;
         }
       };
     },
@@ -148,6 +149,69 @@ function createRecords(count = 150) {
     };
   });
 }
+
+test('updateRecordsByIdBatch actualiza una secuencia completa bajo un bloqueo e invalida una sola vez', () => {
+  const sandbox = createSandbox(createRecords());
+  const result = sandbox.context.updateRecordsByIdBatch(
+    { sheetName: 'Test' },
+    'id',
+    [
+      { id: 'PER_003', updates: { name: 'Tercera posición', active: false } },
+      { id: 'PER_001', updates: { name: 'Primera posición', active: true } },
+      { id: 'PER_002', updates: { name: 'Segunda posición', active: true } }
+    ]
+  );
+
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+    success: true,
+    updated: 3,
+    ids: ['PER_003', 'PER_001', 'PER_002']
+  });
+  assert.equal(sandbox.entries.find(entry => entry.record.id === 'PER_001').record.name, 'Primera posición');
+  assert.equal(sandbox.entries.find(entry => entry.record.id === 'PER_002').record.name, 'Segunda posición');
+  assert.equal(sandbox.entries.find(entry => entry.record.id === 'PER_003').record.name, 'Tercera posición');
+  assert.equal(sandbox.entries.find(entry => entry.record.id === 'PER_003').record.active, false);
+  assert.equal(sandbox.getWrites(), 2, 'Dos columnas modificadas se escriben con una escritura agrupada por columna.');
+  assert.equal(sandbox.getInvalidations(), 1, 'La fuente se invalida una sola vez.');
+});
+
+test('updateRecordsByIdBatch valida todos los identificadores y parches antes de escribir', () => {
+  const missing = createSandbox(createRecords(3));
+  assert.throws(() => missing.context.updateRecordsByIdBatch(
+    { sheetName: 'Test' }, 'id',
+    [
+      { id: 'PER_001', updates: { name: 'No se escribe' } },
+      { id: 'PER_999', updates: { name: 'No existe' } }
+    ]
+  ), /no se encontraron todos los identificadores/);
+  assert.equal(missing.getWrites(), 0);
+  assert.equal(missing.getInvalidations(), 0);
+
+  const duplicated = createSandbox(createRecords(3));
+  assert.throws(() => duplicated.context.updateRecordsByIdBatch(
+    { sheetName: 'Test' }, 'id',
+    [
+      { id: 'PER_001', updates: { name: 'Primera' } },
+      { id: 'PER_001', updates: { name: 'Duplicada' } }
+    ]
+  ), /identificador duplicado/);
+  assert.equal(duplicated.getWrites(), 0);
+  assert.equal(duplicated.getInvalidations(), 0);
+});
+
+test('updateRecordsByIdBatch rechaza cambios de identificador y columnas no existentes', () => {
+  const sandbox = createSandbox(createRecords(3));
+  assert.throws(() => sandbox.context.updateRecordsByIdBatch(
+    { sheetName: 'Test' }, 'id',
+    [{ id: 'PER_001', updates: { id: 'PER_NEW' } }]
+  ), /no está permitido modificar el campo identificador/);
+  assert.throws(() => sandbox.context.updateRecordsByIdBatch(
+    { sheetName: 'Test' }, 'id',
+    [{ id: 'PER_001', updates: { unknown: 'valor' } }]
+  ), /no existe en la fuente/);
+  assert.equal(sandbox.getWrites(), 0);
+  assert.equal(sandbox.getInvalidations(), 0);
+});
 
 test('insertRecord valida ID y unicidad sin leer todas las filas y agrega el registro', () => {
   const sandbox = createSandbox(createRecords());
