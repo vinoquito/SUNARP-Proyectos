@@ -3455,6 +3455,49 @@ test('la edición permite pasar de ambos identificadores a local-only vaciando l
   assert.equal(fixture.writes[0].patch.local_id, 'LOC_1');
 });
 
+test('una nueva asignación usa el máximo del grupo local + estructura aunque cambie la relación física', () => {
+  const context = assignmentContext();
+  context.estructuraLocal.push({
+    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1'
+  });
+  context.asignaciones = [
+    { asignacion_id: 'ASG_040', persona_id: 'PER_001', cargo_id: 'CAR_001',
+      estructura_local_id: 'REL_1', local_id: '', active: true, order: 3 },
+    { asignacion_id: 'ASG_041', persona_id: 'PER_001', cargo_id: 'CAR_001',
+      estructura_local_id: 'REL_2', local_id: 'LOC_1', active: false, order: 8 },
+    { asignacion_id: 'ASG_042', persona_id: 'PER_001', cargo_id: 'CAR_001',
+      estructura_local_id: '', local_id: 'LOC_1', active: true, order: 30 }
+  ];
+  const fixture = createAssignmentWriteSandbox(context);
+  fixture.context.saveDirectoryAssignment({
+    persona_id: 'PER_001',
+    cargo_id: 'CAR_001',
+    estructura_local_id: 'REL_2',
+    local_id: 'LOC_1'
+  });
+  assert.equal(fixture.writes[0].record.order, 9);
+});
+
+test('cambiar la relación física sin cambiar local y estructura conserva el orden existente', () => {
+  const context = assignmentContext();
+  context.estructuraLocal.push({
+    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1'
+  });
+  context.asignaciones = [{
+    asignacion_id: 'ASG_043', persona_id: 'PER_001', cargo_id: 'CAR_001',
+    estructura_local_id: 'REL_1', local_id: '', active: true, order: 6
+  }];
+  const fixture = createAssignmentWriteSandbox(context);
+  fixture.context.saveDirectoryAssignment({
+    asignacion_id: 'ASG_043',
+    estructura_local_id: 'REL_2',
+    local_id: 'LOC_1'
+  });
+  assert.equal(fixture.writes[0].patch.estructura_local_id, 'REL_2');
+  assert.equal(fixture.writes[0].patch.order, 6);
+});
+
+
 
 test('el Directorio utiliza exclusivamente la caché central de SUNARP Core con lecturas agrupadas', () => {
   assert.match(serviceSource, /SUNARPCore\.listRecordsFromSourcesCached\(requests, Math\.min\(/);
