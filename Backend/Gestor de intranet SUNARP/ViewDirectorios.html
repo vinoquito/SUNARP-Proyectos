@@ -86,6 +86,7 @@
   .directory-order-move:disabled,.directory-order-save:disabled,.directory-order-cancel:disabled{opacity:.48;cursor:not-allowed}
   .directory-order-empty{padding:18px 12px;border:1px dashed var(--ui-border);border-radius:8px;color:var(--ui-muted);font-size:12px;text-align:center}
   .directory-order-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:8px;padding-top:4px}
+  .directory-order-availability-message{margin:-4px 0 12px;padding:0 2px;color:var(--ui-muted);font-size:12px;line-height:1.5}
   @media(max-width:640px){.directory-order-item{grid-template-columns:minmax(0,1fr);gap:9px}.directory-order-controls{justify-content:flex-end}.directory-order-move{flex:1 1 0}}
 </style>
 
@@ -120,6 +121,13 @@
           </select>
         </div>
       </div>
+
+      <p
+        id="directoryOrderAvailabilityMessage"
+        class="directory-order-availability-message"
+        role="status"
+        aria-live="polite"
+        hidden></p>
 
       <div id="directoryTableContainer" aria-live="polite"></div>
     </article>
