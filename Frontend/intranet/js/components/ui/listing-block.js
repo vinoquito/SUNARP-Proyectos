@@ -627,12 +627,14 @@ const ListingBlock = {
 
         resolvedExportColumns() {
 
+            let columns = [];
+
             if (
                 this.exportColumns &&
                 this.exportColumns.length
             ) {
 
-                return this.exportColumns.map(column => {
+                columns = this.exportColumns.map(column => {
 
                     if (typeof column === 'string') {
 
@@ -650,22 +652,29 @@ const ListingBlock = {
 
                 });
 
+            } else {
+
+                if (!this.items.length) {
+                    return [];
+                }
+
+                columns = this.detectVisibleKeys(
+                    this.items
+                ).map(key => ({
+
+                    key,
+
+                    label:
+                        this.getColumnLabel(key)
+
+                }));
+
             }
 
-            if (!this.items.length) {
-                return [];
-            }
-
-            return this.detectVisibleKeys(
-                this.items
-            ).map(key => ({
-
-                key,
-
-                label:
-                    this.getColumnLabel(key)
-
-            }));
+            return columns.filter(column =>
+                column?.key &&
+                !this.isExcludedExportField(column.key)
+            );
 
         }
 
@@ -769,6 +778,30 @@ const ListingBlock = {
          * DETECTAR COLUMNAS
          * ============================================================
          */
+
+        isExcludedExportField(key) {
+
+            const normalized = this.normalizeFieldName(key)
+                .replace(/[^a-z0-9]/g, '');
+
+            const contentFields = [
+
+                'group',
+                'category',
+                'categoria',
+                'subgroup',
+                'subcategory',
+                'subcategoria',
+                'description',
+                'descripcion'
+
+            ];
+
+            return this.isTechnicalField(key) ||
+                contentFields.includes(normalized);
+
+        },
+
 
         isTechnicalField(key) {
 
