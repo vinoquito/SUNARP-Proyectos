@@ -825,7 +825,7 @@ El Gestor vuelve a consultar el conjunto autorizado antes de guardar y comprueba
 
 La persistencia se realiza mediante la función pública `SUNARPCore.updateRecordsByIdBatch()`. Core valida todos los IDs y parches antes de la primera escritura, ejecuta la operación bajo un único `ScriptLock`, agrupa las escrituras por columna y finaliza con una invalidación de caché de la fuente `asignaciones`. Si se produce un error después de iniciar la escritura, Core advierte que pueden existir cambios parciales y exige verificar los datos antes de reintentar; no ofrece rollback transaccional.
 
-La operación requiere el permiso existente `INFORMACION_PERSONAL_EDITAR`, comprueba el ámbito de la unidad y registra un único evento de auditoría `REORDENAR_ASIGNACIONES_DIRECTORIO`. No se crea un permiso adicional ni se escribe directamente en Google Sheets desde el Gestor.
+La operación requiere el permiso existente `INFORMACION_PERSONAL_EDITAR`, comprueba el ámbito de la unidad y registra un único evento de auditoría `REORDENAR_ASIGNACIONES_DIRECTORIO`. Los ámbitos `TOTAL`, `SEDE` y `ESTRUCTURA_ORG` deben cubrir toda la unidad; un ámbito `LOCAL` solo se admite cuando cubre cada ubicación física relacionada con ella. Si el usuario solo puede consultar una parte de esas ubicaciones, el servidor rechaza el ordenamiento para impedir que se guarde una secuencia incompleta. No se crea un permiso adicional ni se escribe directamente en Google Sheets desde el Gestor.
 
 ### 19.4. Orden de presentación
 
