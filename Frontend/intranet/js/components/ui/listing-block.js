@@ -805,10 +805,27 @@ const ListingBlock = {
                 return [];
             }
 
+            const excluded = [
+
+                'id',
+                'block',
+                'mode',
+                'type',
+                'order',
+                'state',
+                'page',
+                'image_id',
+                'image_name',
+                'icon',
+                'url_destination',
+                'target'
+
+            ];
+
             return Object.keys(rows[0])
                 .filter(
                     key =>
-                        !this.isTechnicalField(key)
+                        !excluded.includes(key)
                 );
 
         },
