@@ -1430,6 +1430,113 @@ function updateRecord(source, idField, id, updates, options) {
 
 
 /**
+ * Actualiza varios registros por identificador dentro de una única operación
+ * protegida por ScriptLock. Valida el conjunto completo antes de escribir,
+ * agrupa las escrituras por columna y publica una sola invalidación de fuente.
+ *
+ * changes: [{ id, updates: { campo: valor } }, ...]
+ */
+function updateRecordsByIdBatch(source, idField, changes, options) {
+  options = options || {};
+  if (!Array.isArray(changes)) {
+    throw new Error('SUNARP Core: changes debe ser un arreglo.');
+  }
+  if (!changes.length) {
+    return { success: true, updated: 0, ids: [] };
+  }
+
+  return _coreWithWriteLock_(() => {
+    const table = _coreGetTableMetadata_(source);
+    const idIndex = _coreGetFieldIndex_(table, idField);
+    const normalizedChanges = [];
+    const requestedIds = new Set();
+
+    changes.forEach((change, index) => {
+      if (!change || typeof change !== 'object' || Array.isArray(change)) {
+        throw new Error('SUNARP Core: el cambio ' + (index + 1) + ' no es válido.');
+      }
+      const id = String(change.id === null || change.id === undefined ? '' : change.id).trim();
+      if (!id) {
+        throw new Error('SUNARP Core: cada cambio requiere un identificador no vacío.');
+      }
+      if (requestedIds.has(id)) {
+        throw new Error('SUNARP Core: el lote contiene el identificador duplicado "' + id + '".');
+      }
+      requestedIds.add(id);
+
+      const updates = change.updates;
+      if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+        throw new Error('SUNARP Core: cada cambio requiere un objeto updates.');
+      }
+      const fields = _coreValidateRecordFields_(updates, table.headers);
+      if (!fields.length) {
+        throw new Error('SUNARP Core: cada cambio debe modificar al menos un campo.');
+      }
+      if (fields.includes(idField)) {
+        throw new Error('SUNARP Core: no está permitido modificar el campo identificador "' + idField + '".');
+      }
+      if (options.schema) {
+        assertValidRecord(updates, options.schema, { partial: true });
+      }
+      normalizedChanges.push({ id, updates, fields });
+    });
+
+    const dataStartRow = table.config.headerRow + 1;
+    const rowCount = Math.max(0, table.sheet.getLastRow() - table.config.headerRow);
+    const idValues = rowCount
+      ? table.sheet.getRange(dataStartRow, idIndex + 1, rowCount, 1).getValues()
+      : [];
+    const rowById = new Map();
+
+    idValues.forEach((row, offset) => {
+      const id = String(row[0] === null || row[0] === undefined ? '' : row[0]).trim();
+      if (!requestedIds.has(id)) return;
+      if (rowById.has(id)) {
+        throw new Error('SUNARP Core: el identificador "' + id + '" está duplicado en la fuente.');
+      }
+      rowById.set(id, dataStartRow + offset);
+    });
+
+    const missing = Array.from(requestedIds).filter(id => !rowById.has(id));
+    if (missing.length) {
+      throw new Error('SUNARP Core: no se encontraron todos los identificadores del lote: ' + missing.join(', ') + '.');
+    }
+
+    const targetRows = normalizedChanges.map(change => rowById.get(change.id));
+    const firstRow = Math.min.apply(null, targetRows);
+    const lastRow = Math.max.apply(null, targetRows);
+    const rowSpan = lastRow - firstRow + 1;
+    const updateFields = Array.from(new Set(
+      normalizedChanges.flatMap(change => change.fields)
+    ));
+    const writes = updateFields.map(field => {
+      const column = _coreGetFieldIndex_(table, field) + 1;
+      const values = table.sheet.getRange(firstRow, column, rowSpan, 1).getValues();
+      normalizedChanges.forEach(change => {
+        if (!Object.prototype.hasOwnProperty.call(change.updates, field)) return;
+        const rowOffset = rowById.get(change.id) - firstRow;
+        const value = change.updates[field];
+        values[rowOffset][0] = value === null || value === undefined ? '' : value;
+      });
+      return { column, values };
+    });
+
+    return _coreRunSourceWrite_(source, markWriteStarted => {
+      writes.forEach(write => {
+        markWriteStarted();
+        table.sheet.getRange(firstRow, write.column, rowSpan, 1).setValues(write.values);
+      });
+      return {
+        success: true,
+        updated: normalizedChanges.length,
+        ids: normalizedChanges.map(change => change.id)
+      };
+    });
+  });
+}
+
+
+/**
  * Modifica el valor de un campo de estado.
  *
  * Permite activar, desactivar o cambiar cualquier estado
