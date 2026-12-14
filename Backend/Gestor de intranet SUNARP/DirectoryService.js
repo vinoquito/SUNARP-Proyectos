@@ -2701,8 +2701,11 @@ function _directoryAssertPersonnelOrderScope_(structureId, sedeId, authorization
   if (structureScopes.some(scope => {
     const referenceId = _directoryKey_(scope.referencia_id);
     if (!referenceId) return false;
+    const includeDescendants = _directoryNormalizeBoolean_(
+      scope.incluir_descendientes === undefined ? false : scope.incluir_descendientes
+    );
     return referenceId === selectedStructureId ||
-      (_directoryNormalizeBoolean_(scope.incluir_descendientes) &&
+      (includeDescendants &&
         (node.ancestorIds || []).some(id => _directoryKey_(id) === referenceId));
   })) return true;
 
