@@ -828,7 +828,10 @@ const DirectoryPage = (() => {
    */
   function renderHierarchyFilters() {
     const container = getElements().hierarchyFilters;
-    if (!container) return;
+    if (!container) {
+      setPageActions();
+      return;
+    }
     container.replaceChildren();
     const elements = getElements();
     const siteId = key(elements.sedeFilter && elements.sedeFilter.value);
@@ -840,6 +843,7 @@ const DirectoryPage = (() => {
       state.hierarchyPath = [];
       state.hierarchySelectableIds = new Set();
       container.hidden = true;
+      setPageActions();
       return;
     }
 
@@ -860,6 +864,7 @@ const DirectoryPage = (() => {
         state.hierarchyPath = [];
         state.hierarchySelectableIds = new Set();
         container.hidden = true;
+        setPageActions();
         return;
       }
       state.hierarchySelectableIds = _directoryBuildLocalHierarchyFilterSets_(
@@ -870,11 +875,13 @@ const DirectoryPage = (() => {
     if (!selectableIds.size) {
       state.hierarchyPath = [];
       container.hidden = true;
+      setPageActions();
       return;
     }
     appendHierarchyLevel('', 0);
     container.hidden = container.childElementCount === 0;
     if (container.hidden) state.hierarchyPath = [];
+    setPageActions();
   }
 
   function hasAvailableFilterSelection(filter) {
@@ -917,6 +924,7 @@ const DirectoryPage = (() => {
     renderHierarchyFilters();
     const hierarchyOptionsMs = performance.now() - hierarchyStartedAt;
     renderTable();
+    setPageActions();
     console.info('[DirectoryPage] Filtros dependientes actualizados:', {
       changedFilter,
       cargoOptionsMs: Math.round(cargoOptionsMs),
@@ -2121,30 +2129,297 @@ async function deleteDirectoryEntry(record) {
     return Boolean(active && active.dataset.navRoute === 'informacion-personal');
   }
 
+  function getSelectedHierarchyStructureId() {
+    return key(state.hierarchyPath && state.hierarchyPath.length
+      ? state.hierarchyPath[state.hierarchyPath.length - 1]
+      : '');
+  }
+
+
   function setPageActions() {
-
     if (!isCurrentPage()) return;
+    if (!window.SUNARPUI || typeof SUNARPUI.setPageActions !== 'function') return;
 
+    const actions = [{
+      label: 'Nuevo servidor',
+      icon: 'add',
+      variant: 'primary',
+      onClick: () => openDirectoryForm(null)
+    }];
+    const selectedStructureId = getSelectedHierarchyStructureId();
     if (
-      !window.SUNARPUI ||
-      typeof SUNARPUI.setPageActions !== 'function'
+      state.formAccessCapabilities &&
+      state.formAccessCapabilities.canEdit === true &&
+      state.activeSedeId &&
+      selectedStructureId
     ) {
+      actions.push({
+        label: 'Ordenar personal',
+        icon: 'list-ordered',
+        variant: 'outline',
+        onClick: () => openPersonnelOrderModal()
+      });
+    }
+
+    SUNARPUI.setPageActions(actions);
+    state.pageActionsActive = true;
+  }
+
+
+  async function openPersonnelOrderModal() {
+    const selectedStructureId = getSelectedHierarchyStructureId();
+    const selectedSedeId = key(state.activeSedeId);
+    if (!selectedStructureId || !selectedSedeId) {
+      notify('warning', 'Selecciona una unidad orgánica concreta antes de ordenar el personal.');
+      return;
+    }
+    if (!state.formAccessCapabilities || state.formAccessCapabilities.canEdit !== true) {
+      notify('warning', 'No tienes permiso para ordenar personal.');
       return;
     }
 
-    SUNARPUI.setPageActions([
+    const placeholder = document.createElement('div');
+    placeholder.className = 'directory-form-loading-placeholder';
+    placeholder.setAttribute('aria-hidden', 'true');
+    SUNARPUI.openModal({
+      title: 'Ordenar personal',
+      content: placeholder,
+      size: 'xl'
+    });
 
-      {
-        label: 'Nuevo servidor',
-        icon: 'add',
-        variant: 'primary',
-        onClick: () => openDirectoryForm(null)
+    const modalBody = document.getElementById('sunarpModalBody');
+    const finishLoading = modalBody
+      ? beginDirectorySectionLoading(modalBody, {
+          message: 'Consultando todas las asignaciones de la unidad seleccionada...'
+        })
+      : function () {};
+    let result;
+    try {
+      result = await callServer(
+        'getDirectoryPersonnelOrderData',
+        selectedStructureId,
+        selectedSedeId
+      );
+      if (!result || !Array.isArray(result.assignments)) {
+        throw new Error('El servidor devolvió una lista incompleta para ordenar.');
+      }
+    } catch (error) {
+      const activeModal = document.getElementById('sunarpModalLayer');
+      if (activeModal && !activeModal.hidden) SUNARPUI.closeModal();
+      notify('error', error.message || 'No se pudo cargar la lista completa de asignaciones.');
+      return;
+    } finally {
+      finishLoading();
+    }
+
+    const activeModal = document.getElementById('sunarpModalLayer');
+    if (!activeModal || activeModal.hidden) return;
+
+    const assignments = result.assignments.slice();
+    const seenIds = new Set();
+    assignments.forEach(item => {
+      const id = key(item && item.asignacion_id);
+      if (!id || seenIds.has(id)) {
+        throw new Error('La lista recibida contiene identificadores de asignación vacíos o duplicados.');
+      }
+      seenIds.add(id);
+    });
+
+    let ordered = assignments;
+    const originalIds = ordered.map(item => key(item.asignacion_id));
+    let saving = false;
+
+    const content = document.createElement('div');
+    content.className = 'directory-order-modal';
+
+    const contextLine = document.createElement('p');
+    contextLine.className = 'directory-order-context';
+    const contextLabel = document.createElement('strong');
+    contextLabel.textContent = 'Unidad orgánica seleccionada: ';
+    contextLine.append(contextLabel, document.createTextNode(key(result.structureName) || selectedStructureId));
+
+    const instructions = document.createElement('p');
+    instructions.className = 'directory-order-instructions';
+    instructions.textContent = 'Organiza todas las asignaciones de esta unidad. Usa Subir y Bajar para cambiar su posición.';
+
+    const searchField = document.createElement('div');
+    searchField.className = 'directory-order-search';
+    const searchLabel = document.createElement('label');
+    searchLabel.htmlFor = 'directoryPersonnelOrderSearch';
+    searchLabel.textContent = 'Buscar personal';
+    const searchInput = document.createElement('input');
+    searchInput.id = 'directoryPersonnelOrderSearch';
+    searchInput.type = 'search';
+    searchInput.className = 'sunarp-input';
+    searchInput.placeholder = 'Buscar por nombre, cargo o ubicación...';
+    searchInput.autocomplete = 'off';
+    searchField.append(searchLabel, searchInput);
+
+    const changes = document.createElement('p');
+    changes.className = 'directory-order-changes';
+    changes.setAttribute('aria-live', 'polite');
+
+    const list = document.createElement('ol');
+    list.className = 'directory-order-list';
+    list.setAttribute('aria-label', 'Secuencia completa de asignaciones');
+
+    const footer = document.createElement('div');
+    footer.className = 'directory-order-actions';
+    const cancelButton = document.createElement('button');
+    cancelButton.type = 'button';
+    cancelButton.className = 'sunarp-btn-outline directory-order-cancel';
+    cancelButton.textContent = 'Cancelar';
+    const saveButton = document.createElement('button');
+    saveButton.type = 'button';
+    saveButton.className = 'sunarp-btn-primary directory-order-save';
+    saveButton.textContent = 'Guardar orden';
+    footer.append(cancelButton, saveButton);
+    content.append(contextLine, instructions, searchField, changes, list, footer);
+    SUNARPUI.openModal({ title: 'Ordenar personal', content, size: 'xl' });
+
+    function getPendingCount() {
+      return ordered.reduce((count, item, index) =>
+        count + (key(item.asignacion_id) !== originalIds[index] ? 1 : 0), 0
+      );
+    }
+
+    function createOrderButton(label, ariaLabel, disabled, onClick) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sunarp-btn-outline directory-order-move';
+      button.textContent = label;
+      button.setAttribute('aria-label', ariaLabel);
+      button.disabled = disabled || saving;
+      button.addEventListener('click', onClick);
+      return button;
+    }
+
+    function renderOrderList() {
+      const query = key(searchInput.value).toLocaleLowerCase('es');
+      list.replaceChildren();
+
+      const pendingCount = getPendingCount();
+      changes.textContent = 'Cambios pendientes: ' + pendingCount;
+      saveButton.disabled = saving || pendingCount === 0 || ordered.length === 0;
+      cancelButton.disabled = saving;
+
+      if (!ordered.length) {
+        const empty = document.createElement('li');
+        empty.className = 'directory-order-empty';
+        empty.textContent = 'La unidad seleccionada no tiene asignaciones para ordenar.';
+        list.appendChild(empty);
+        return;
       }
 
-    ]);
+      const visibleItems = ordered.map((item, index) => ({ item, index })).filter(entry => {
+        if (!query) return true;
+        const item = entry.item;
+        const searchable = [
+          item.nombres,
+          item.apellidos,
+          item.cargo_name,
+          item.condicion_cargo,
+          item.local_name,
+          item.referencia,
+          item.display_location,
+          item.anexo
+        ].map(value => key(value).toLocaleLowerCase('es')).join(' ');
+        return searchable.includes(query);
+      });
 
-    state.pageActionsActive = true;
+      if (!visibleItems.length) {
+        const empty = document.createElement('li');
+        empty.className = 'directory-order-empty';
+        empty.textContent = 'No se encontraron asignaciones con ese criterio. La secuencia completa se conserva.';
+        list.appendChild(empty);
+        return;
+      }
 
+      visibleItems.forEach(({ item, index }) => {
+        const row = document.createElement('li');
+        row.className = 'directory-order-item';
+
+        const main = document.createElement('div');
+        main.className = 'directory-order-item-main';
+        const heading = document.createElement('div');
+        heading.className = 'directory-order-item-heading';
+        const position = document.createElement('span');
+        position.className = 'directory-order-position';
+        position.textContent = String(index + 1) + '.';
+        const name = document.createElement('strong');
+        name.textContent = [item.nombres, item.apellidos].map(key).filter(Boolean).join(' ') || key(item.persona_id);
+        heading.append(position, name);
+
+        const metadata = document.createElement('p');
+        metadata.className = 'directory-order-item-metadata';
+        const roleAndCondition = [item.cargo_name, item.condicion_cargo].map(key).filter(Boolean).join(' · ');
+        const localAndReference = [item.local_name, item.referencia].map(key).filter(Boolean).join(' · ');
+        metadata.textContent = [roleAndCondition, localAndReference].filter(Boolean).join(' — ') || 'Sin detalle adicional de cargo o ubicación.';
+
+        const status = document.createElement('span');
+        status.className = 'directory-order-status ' + (isActive(item)
+          ? 'directory-order-status--active'
+          : 'directory-order-status--inactive');
+        status.textContent = isActive(item) ? 'Activo' : 'Inactivo';
+        main.append(heading, metadata, status);
+
+        const controls = document.createElement('div');
+        controls.className = 'directory-order-controls';
+        const fullName = [item.nombres, item.apellidos].map(key).filter(Boolean).join(' ') || key(item.persona_id);
+        controls.append(
+          createOrderButton('Subir', 'Subir ' + fullName, index === 0, () => {
+            const moved = ordered.splice(index, 1)[0];
+            ordered.splice(index - 1, 0, moved);
+            renderOrderList();
+          }),
+          createOrderButton('Bajar', 'Bajar ' + fullName, index === ordered.length - 1, () => {
+            const moved = ordered.splice(index, 1)[0];
+            ordered.splice(index + 1, 0, moved);
+            renderOrderList();
+          })
+        );
+
+        row.append(main, controls);
+        list.appendChild(row);
+      });
+    }
+
+    searchInput.addEventListener('input', renderOrderList);
+    cancelButton.addEventListener('click', () => SUNARPUI.closeModal());
+    saveButton.addEventListener('click', async () => {
+      if (saving || getPendingCount() === 0) return;
+      saving = true;
+      saveButton.disabled = true;
+      cancelButton.disabled = true;
+      const finishSaveLoading = beginDirectorySectionLoading(
+        document.getElementById('sunarpModalBody'),
+        { message: 'Guardando la secuencia completa de asignaciones...' }
+      );
+      try {
+        const assignmentIds = ordered.map(item => key(item.asignacion_id));
+        const saved = await callServer(
+          'saveDirectoryPersonnelOrder',
+          selectedStructureId,
+          selectedSedeId,
+          assignmentIds
+        );
+        if (!saved || saved.success !== true) {
+          throw new Error('El servidor no confirmó el guardado del orden.');
+        }
+        removeSiteClientCacheData(selectedSedeId);
+        SUNARPUI.closeModal();
+        await refreshActiveSede();
+        notify('success', saved.message || 'El orden del personal se guardó correctamente.');
+      } catch (error) {
+        saving = false;
+        renderOrderList();
+        notify('error', error.message || 'No se pudo guardar el orden del personal.');
+      } finally {
+        finishSaveLoading();
+      }
+    });
+
+    renderOrderList();
   }
 
 
