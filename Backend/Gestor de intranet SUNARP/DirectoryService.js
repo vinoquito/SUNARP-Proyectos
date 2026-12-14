@@ -1514,6 +1514,14 @@ function _directoryGetNextOrderForLocation_(context, authorization, targetLocati
     targetLocation && targetLocation.local && targetLocation.local.id
   );
   const targetStructureId = _directoryKey_(targetLocation && targetLocation.estructura_id);
+  if (targetStructureId) {
+    _directoryAssertPersonnelOrderScope_(
+      targetStructureId,
+      _directoryKey_(targetLocation && targetLocation.sede_id),
+      authorization,
+      context
+    );
+  }
 
   // La secuencia orgánica abarca todas las ubicaciones físicas de la unidad.
   const relationIds = targetStructureId
@@ -2661,6 +2669,62 @@ function _directoryBuildSiteData_(
  * Obtiene el conjunto completo de asignaciones directas de una unidad para
  * ordenar. La selección se limita a estructura_org.id exacto, no a sus hijos.
  */
+/**
+ * Garantiza que el usuario pueda ver la secuencia completa de la unidad.
+ * Un ámbito LOCAL parcial no puede reordenar una unidad que opera en otros
+ * locales, porque dejaría registros fuera de la lista que se va a guardar.
+ */
+function _directoryAssertPersonnelOrderScope_(structureId, sedeId, authorization, context) {
+  const selectedStructureId = _directoryKey_(structureId);
+  const selectedSedeId = _directoryKey_(sedeId);
+  const moduleAccess = (authorization.auth.moduleAccess || []).find(item =>
+    _directoryKey_(item.modulo_id) === _directoryKey_(authorization.moduleId)
+  );
+  const scopes = (moduleAccess && moduleAccess.scopes || []).filter(_directoryIsActive_);
+  const exclusiveTotal = scopes.length === 1 &&
+    _directoryText_(scopes[0].tipo_ambito_id).toUpperCase() === 'TOTAL' &&
+    !_directoryKey_(scopes[0].referencia_id);
+  if (exclusiveTotal) return true;
+
+  if (scopes.some(scope =>
+    _directoryText_(scope.tipo_ambito_id).toUpperCase() === 'SEDE' &&
+    _directoryKey_(scope.referencia_id) === selectedSedeId
+  )) return true;
+
+  const hierarchy = _directoryGetOrganizationHierarchy_(context.estructuraOrg || [], true);
+  const node = hierarchy.nodesById.get(selectedStructureId);
+  if (!node) throw new Error('No se pudo comprobar la ruta de la unidad orgánica seleccionada.');
+
+  const structureScopes = scopes.filter(scope =>
+    _directoryText_(scope.tipo_ambito_id).toUpperCase() === 'ESTRUCTURA_ORG'
+  );
+  if (structureScopes.some(scope => {
+    const referenceId = _directoryKey_(scope.referencia_id);
+    if (!referenceId) return false;
+    return referenceId === selectedStructureId ||
+      (_directoryNormalizeBoolean_(scope.incluir_descendientes) &&
+        (node.ancestorIds || []).some(id => _directoryKey_(id) === referenceId));
+  })) return true;
+
+  const localScopeIds = new Set(scopes.filter(scope =>
+    _directoryText_(scope.tipo_ambito_id).toUpperCase() === 'LOCAL'
+  ).map(scope => _directoryKey_(scope.referencia_id)).filter(Boolean));
+  const relationLocalIds = (context.estructuraLocal || [])
+    .filter(relation => _directoryKey_(relation.estructura_id) === selectedStructureId)
+    .map(relation => _directoryKey_(relation.local_id))
+    .filter(Boolean);
+  const uniqueRelationLocalIds = Array.from(new Set(relationLocalIds));
+  if (uniqueRelationLocalIds.length &&
+      uniqueRelationLocalIds.every(localId => localScopeIds.has(localId))) {
+    return true;
+  }
+
+  throw new Error(
+    'Para ordenar el personal debes tener ámbito sobre todas las ubicaciones físicas de la unidad orgánica seleccionada.'
+  );
+}
+
+
 function _directoryGetPersonnelOrderAssignments_(structureId, sedeId, authorization, context) {
   const selectedStructureId = _directoryKey_(structureId);
   const selectedSedeId = _directoryKey_(sedeId);
@@ -2674,10 +2738,11 @@ function _directoryGetPersonnelOrderAssignments_(structureId, sedeId, authorizat
   if (_directoryKey_(structure.sede_id) !== selectedSedeId) {
     throw new Error('La unidad orgánica no pertenece a la sede seleccionada.');
   }
-  _directoryAssertScope_(
+  _directoryAssertPersonnelOrderScope_(
+    selectedStructureId,
+    selectedSedeId,
     authorization,
-    { estructura_id: selectedStructureId, sede_id: selectedSedeId },
-    'No tienes ámbito de acceso para ordenar esta unidad orgánica.'
+    context
   );
 
   const relationIds = Array.from(new Set((context.estructuraLocal || [])
@@ -2725,14 +2790,6 @@ function _directoryGetPersonnelOrderAssignments_(structureId, sedeId, authorizat
           _directoryKey_(location.estructura_id) !== selectedStructureId ||
           _directoryKey_(location.sede_id) !== selectedSedeId
         ) return;
-        _directoryAssertScope_(
-          authorization,
-          Object.assign({}, record, {
-            estructura_id: location.estructura_id,
-            sede_id: location.sede_id
-          }),
-          'Una asignación de la unidad se encuentra fuera de tus ámbitos autorizados.'
-        );
         const assignmentId = _directoryKey_(record.asignacion_id);
         if (!assignmentId) throw new Error('Existe una asignación sin asignacion_id.');
         if (recordsById.has(assignmentId)) {
