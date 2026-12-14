@@ -3568,12 +3568,13 @@ test('Ordenar personal guarda todos los IDs mediante el lote Core y rechaza una 
   assert.equal(auditEvent.accion, 'REORDENAR_ASIGNACIONES_DIRECTORIO');
 });
 
-test('Ordenar personal permanece visible y se desactiva hasta seleccionar una unidad terminal', () => {
+test('Ordenar personal permanece visible, sin texto de icono y desactivado hasta seleccionar una unidad terminal', () => {
   assert.match(frontendScript, /label:\s*['"]Ordenar personal['"]/);
+  assert.match(frontendScript, /visible:\s*true/);
   assert.match(frontendScript, /disabled:\s*!orderActionState\.enabled/);
   assert.match(frontendScript, /title:\s*orderActionState\.message/);
-  assert.match(frontendScript, /icon:\s*['"]format_list_numbered['"]/);
-  assert.doesNotMatch(frontendScript, /icon:\s*['"]list-ordered['"]/);
+  assert.doesNotMatch(frontendScript, /label:\s*['"]Ordenar personal['"],\s*icon:/);
+  assert.match(frontendScript, /availabilityMessage\.textContent = orderActionState\.enabled \? '' : orderActionState\.message/);
   assert.match(viewSource, /id="directoryOrderAvailabilityMessage"/);
   assert.match(frontendScript, /callServer\(\s*['"]getDirectoryPersonnelOrderData['"]/);
   assert.match(frontendScript, /callServer\(\s*['"]saveDirectoryPersonnelOrder['"]/);
@@ -3612,6 +3613,33 @@ test('la habilitación de Ordenar personal exige unidad terminal y reconoce el �
   assert.equal(withoutSelection.enabled, false);
   assert.match(withoutSelection.message, /órgano o dependencia del último nivel/i);
 
+  const missingSite = context.getOrderActionState({
+    ...common,
+    sedeId: '',
+    selectedStructureId: ''
+  });
+  assert.equal(missingSite.enabled, false);
+  assert.match(missingSite.message, /Selecciona una sede.*local.*órgano o dependencia/i);
+
+  const missingLocal = context.getOrderActionState({
+    ...common,
+    localId: '',
+    selectedStructureId: ''
+  });
+  assert.equal(missingLocal.enabled, false);
+  assert.match(missingLocal.message, /Selecciona un local.*órgano o dependencia/i);
+
+  const siteScopeWithoutLocal = context.getOrderActionState({
+    ...common,
+    localId: '',
+    selectedStructureId: '',
+    filterContract: {
+      scopes: [{ type: 'SEDE', referenceId: 'SEDE_1', includeDescendants: false }]
+    }
+  });
+  assert.equal(siteScopeWithoutLocal.enabled, false);
+  assert.match(siteScopeWithoutLocal.message, /Selecciona un local/i);
+
   const parentSelection = context.getOrderActionState({
     ...common,
     selectedStructureId: 'ORG_PARENT'
@@ -3645,7 +3673,18 @@ test('la habilitación de Ordenar personal exige unidad terminal y reconoce el �
     }
   });
   assert.equal(parentStructureScope.enabled, false);
-  assert.match(parentStructureScope.message, /ámbito corresponde a una unidad/i);
+  assert.match(parentStructureScope.message, /ámbito de acceso corresponde a una unidad/i);
+
+  const parentWithDescendantsScope = context.getOrderActionState({
+    ...common,
+    localId: '',
+    selectedStructureId: '',
+    filterContract: {
+      scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_PARENT', includeDescendants: true }]
+    }
+  });
+  assert.equal(parentWithDescendantsScope.enabled, false);
+  assert.match(parentWithDescendantsScope.message, /selecciona un órgano o dependencia del último nivel/i);
 
   const missingEditPermission = context.getOrderActionState({
     ...common,
@@ -3653,7 +3692,7 @@ test('la habilitación de Ordenar personal exige unidad terminal y reconoce el �
     selectedStructureId: 'ORG_LEAF'
   });
   assert.equal(missingEditPermission.enabled, false);
-  assert.match(missingEditPermission.message, /INFORMACION_PERSONAL_EDITAR/);
+  assert.match(missingEditPermission.message, /permiso efectivo INFORMACION_PERSONAL_EDITAR/);
 });
 
 test('el guardado persiste exactamente los tres modelos de adscripción', () => {
