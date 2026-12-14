@@ -2246,7 +2246,7 @@ async function deleteDirectoryEntry(record) {
 
     const instructions = document.createElement('p');
     instructions.className = 'directory-order-instructions';
-    instructions.textContent = 'Organiza todas las asignaciones de esta unidad. Usa Subir y Bajar para cambiar su posición.';
+    instructions.textContent = 'Organiza todas las asignaciones de esta unidad con Subir y Bajar. El buscador solo filtra lo visible; las posiciones y el guardado siempre usan la secuencia completa.';
 
     const searchField = document.createElement('div');
     searchField.className = 'directory-order-search';
@@ -2415,10 +2415,15 @@ async function deleteDirectoryEntry(record) {
         if (!saved || saved.success !== true) {
           throw new Error('El servidor no confirmó el guardado del orden.');
         }
+
         removeSiteClientCacheData(selectedSedeId);
         SUNARPUI.closeModal();
-        await refreshActiveSede();
         notify('success', saved.message || 'El orden del personal se guardó correctamente.');
+        try {
+          await refreshActiveSede();
+        } catch (refreshError) {
+          notify('warning', 'El orden se guardó, pero no se pudo actualizar la tabla. Vuelve a consultar la sede.');
+        }
       } catch (error) {
         saving = false;
         renderOrderList();
