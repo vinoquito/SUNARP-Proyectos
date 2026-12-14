@@ -770,11 +770,10 @@ const ListingBlock = {
          * ============================================================
          */
 
-        detectVisibleKeys(rows) {
+        isTechnicalField(key) {
 
-            if (!rows.length) {
-                return [];
-            }
+            const normalized = this.normalizeFieldName(key)
+                .replace(/[^a-z0-9]/g, '');
 
             const excluded = [
 
@@ -785,18 +784,31 @@ const ListingBlock = {
                 'order',
                 'state',
                 'page',
-                'image_id',
-                'image_name',
+                'imageid',
+                'imagename',
                 'icon',
-                'url_destination',
-                'target'
+                'urldestination',
+                'target',
+                'active'
 
             ];
+
+            return excluded.includes(normalized) ||
+                normalized.endsWith('id');
+
+        },
+
+
+        detectVisibleKeys(rows) {
+
+            if (!rows.length) {
+                return [];
+            }
 
             return Object.keys(rows[0])
                 .filter(
                     key =>
-                        !excluded.includes(key)
+                        !this.isTechnicalField(key)
                 );
 
         },
@@ -943,7 +955,8 @@ const ListingBlock = {
                 .filter(
                     column =>
                         column.key !== 'text' &&
-                        this.getStructureLevelNumber(column.key) === 0
+                        this.getStructureLevelNumber(column.key) === 0 &&
+                        !this.isTechnicalField(column.key)
                 )
 
                 .map(column => ({
