@@ -772,7 +772,9 @@ const ListingBlock = {
 
         isTechnicalField(key) {
 
-            const normalized = this.normalizeFieldName(key)
+            const raw = String(key ?? '').trim();
+
+            const normalized = this.normalizeFieldName(raw)
                 .replace(/[^a-z0-9]/g, '');
 
             const excluded = [
@@ -793,8 +795,12 @@ const ListingBlock = {
 
             ];
 
+            const isIdField =
+                /(?:^|[\\s_-])id$/i.test(raw) ||
+                /(?:Id|ID)$/.test(raw);
+
             return excluded.includes(normalized) ||
-                normalized.endsWith('id');
+                isIdField;
 
         },
 
