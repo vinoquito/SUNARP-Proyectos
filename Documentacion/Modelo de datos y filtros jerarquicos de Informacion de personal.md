@@ -792,39 +792,43 @@ El XLSX utiliza xlsx-js-style para aplicar fondo negro y texto blanco al encabez
 La validación automatizada comprueba la normalización de fechas, la resolución del catálogo maestro, el rechazo de identificadores de asignación fuera de la instantánea autorizada y el contrato de exportación del DataTable. Estas pruebas no sustituyen la verificación funcional con las hojas reales de Sheets.
 ---
 
-## 19. Orden de asignaciones por adscripción lógica — 13 de diciembre de 2026
+## 19. Orden de asignaciones por unidad orgánica — 13 y 14 de diciembre de 2026
 
-El campo asignaciones.order representa la posición de una asignación dentro de su **grupo lógico de ubicación**, no dentro de una fila física de estructura_local.
+El campo `asignaciones.order` representa la posición de una asignación dentro de la unidad orgánica a la que pertenece. Una unidad puede estar relacionada con varios locales o tener varias filas `estructura_local`; todos sus registros comparten una única secuencia.
 
 La clave del grupo es:
 
-- **Asignación con estructura orgánica:** (local_id canónico, estructura_org.id).
-- **Asignación sin estructura orgánica:** (local_id canónico, sin estructura).
+- **Asignación con estructura orgánica:** `estructura_org.id`, sin fragmentar la secuencia por local ni por `estructura_local.id`.
+- **Asignación sin estructura orgánica:** local canónico, como secuencia independiente.
 
-Para resolver el local canónico se utiliza estructura_local.local_id cuando existe estructura_local_id; si la asignación es local-only, se utiliza asignaciones.local_id. La unidad orgánica se obtiene por estructura_local.estructura_id. No se utiliza estructura_local.id como parte de la clave de orden.
+Para resolver una asignación estructurada se usa `estructura_local.estructura_id`; para mostrar su ubicación se conservan `estructura_local.local_id`, `locales` y `referencia`. El local ya no forma parte de la clave de orden de las unidades orgánicas.
 
-### 19.1. Efecto en relaciones físicas múltiples
+### 19.1. Secuencia y alta de asignaciones
 
-Una misma combinación de estructura orgánica y local puede tener varias filas en estructura_local, por ejemplo, por distintas referencias o ubicaciones físicas. Las asignaciones vinculadas a cualquiera de esas relaciones comparten una sola secuencia order.
+Todas las relaciones físicas de la misma unidad comparten el máximo `order`. Una nueva asignación de esa unidad se agrega después de la última posición, aunque su local físico sea distinto. Una asignación local-only mantiene un contador propio por local. Las asignaciones activas e inactivas se consideran en el cálculo para no reutilizar posiciones históricas.
 
-Cambiar una asignación de una relación física a otra no reinicia su orden cuando se conserva el mismo local_id canónico y el mismo estructura_org.id. Si cambia el local o cambia la estructura (incluido pasar a una asignación local-only), se incorpora al final del grupo de destino.
+Si una asignación cambia de una relación física a otra de la misma unidad, conserva su orden incluso si cambia de local. Si cambia de unidad orgánica, pasa al final de la nueva secuencia. Al pasar a local-only, usa el contador de ese local.
 
-Las asignaciones local-only se ordenan por separado de las asignaciones orgánicas del mismo local. No se mezclan sus contadores.
+### 19.2. Ordenar personal en la interfaz
 
-### 19.2. Cálculo y autorización
+La acción independiente **Ordenar personal** aparece cuando hay una unidad orgánica concreta seleccionada en la cascada y el usuario tiene el permiso efectivo `INFORMACION_PERSONAL_EDITAR`.
 
-En altas, el servicio calcula el máximo order del grupo lógico utilizando el contexto completo cargado para la validación de la escritura. En ediciones que cambian de grupo, consulta las asignaciones de destino mediante _directoryExecuteAssignmentQuery_() y SUNARP Core. Para una estructura con varias relaciones físicas, consulta cada estructura_local.id que corresponda al mismo par estructura/local y combina los resultados sin duplicar asignaciones. Para un grupo local-only, consulta el local y descarta los registros que tengan estructura orgánica.
+La ventana consulta todas las asignaciones directas de la unidad seleccionada, incluidas las vinculadas a otras ubicaciones físicas de esa misma unidad. La consulta exige autorización en el servidor y utiliza los endpoints de Información de personal. No incluye asignaciones de unidades descendientes ni las asignaciones local-only.
 
-Las consultas incluyen asignaciones activas e inactivas, para no reutilizar posiciones históricas. El resultado se limita a los registros que Core permite consultar dentro del ámbito autorizado. La operación no modifica el orden de otras asignaciones ni renumera grupos anteriores.
+Cada elemento que se ordena es `asignacion_id`, no `persona_id`. Por tanto, una persona con varios cargos en la misma unidad aparece tantas veces como asignaciones tenga; cargo, local y referencia distinguen sus registros.
 
-### 19.3. Reglas al editar
+La interacción utiliza controles **Subir** y **Bajar**. El buscador solo filtra visualmente los elementos para localizarlos; no modifica el arreglo completo ni el conjunto enviado al guardar. El contador muestra cuántas posiciones de la secuencia difieren del orden original. Guardar remite todos los identificadores, no solamente los que permanecen visibles tras la búsqueda.
 
-Si cambia únicamente estructura_local_id y la relación de destino resuelve al mismo local y estructura orgánica, se conserva order. Si cambia el par lógico, se calcula el siguiente orden disponible en el grupo de destino. El campo order explícito, cuando una operación autorizada lo proporciona, continúa validándose como entero positivo.
+### 19.3. Escritura por lote en SUNARP Core
 
-La ordenación de presentación mantiene sus niveles actuales: sede, orden físico del local y ruta orgánica construida por SUNARP Core; dentro de una misma combinación local/estructura, asignaciones.order determina la precedencia de las asignaciones. Las asignaciones local-only conservan su secuencia independiente.
+El Gestor vuelve a consultar el conjunto autorizado antes de guardar y comprueba que la lista recibida contenga exactamente todos los `asignacion_id` actuales de la unidad, sin omisiones ni duplicados. El cliente solo envía la secuencia de IDs; el servidor calcula los valores consecutivos `order = 1..N`.
 
-### 19.4. Alcance
+La persistencia se realiza mediante la función pública `SUNARPCore.updateRecordsByIdBatch()`. Core valida todos los IDs y parches antes de la primera escritura, ejecuta la operación bajo un único `ScriptLock`, agrupa las escrituras por columna y finaliza con una invalidación de caché de la fuente `asignaciones`. Si se produce un error después de iniciar la escritura, Core advierte que pueden existir cambios parciales y exige verificar los datos antes de reintentar; no ofrece rollback transaccional.
 
-Este cambio no altera locales.order, estructura_org.order, estructura_org.parent_id ni el modelo de jerarquía de SUNARP Core. No crea columnas ni pestañas y no requiere modificar los datos físicos de las hojas. Tampoco implementa todavía un movimiento administrativo de personal: destaques, rotaciones y traslados requieren un flujo de solicitud y aprobación separado del CRUD de asignaciones.
+La operación requiere el permiso existente `INFORMACION_PERSONAL_EDITAR`, comprueba el ámbito de la unidad y registra un único evento de auditoría `REORDENAR_ASIGNACIONES_DIRECTORIO`. No se crea un permiso adicional ni se escribe directamente en Google Sheets desde el Gestor.
 
-La validación automatizada cubre el contador de altas, la consulta de todas las relaciones físicas del grupo, la separación de grupos local-only, la inclusión de asignaciones inactivas y la conservación del orden cuando cambia solo la relación física.
+### 19.4. Orden de presentación
+
+La presentación mantiene la sede como primer nivel. Dentro de una sede, las asignaciones orgánicas se agrupan por la ruta construida por SUNARP Core y respetan la secuencia `asignaciones.order` de cada unidad, con el local como información de ubicación y desempate. Las asignaciones local-only se agrupan por el orden físico del local y conservan su secuencia independiente.
+
+`locales.order`, `estructura_org.order` y `estructura_org.parent_id` mantienen sus funciones propias; el cambio no los modifica. No se renumeran datos automáticamente al desplegar esta implementación: la secuencia se actualiza al utilizar explícitamente **Ordenar personal**.
