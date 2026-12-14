@@ -2217,13 +2217,19 @@ async function deleteDirectoryEntry(record) {
 
     const assignments = result.assignments.slice();
     const seenIds = new Set();
-    assignments.forEach(item => {
-      const id = key(item && item.asignacion_id);
-      if (!id || seenIds.has(id)) {
-        throw new Error('La lista recibida contiene identificadores de asignación vacíos o duplicados.');
-      }
-      seenIds.add(id);
-    });
+    try {
+      assignments.forEach(item => {
+        const id = key(item && item.asignacion_id);
+        if (!id || seenIds.has(id)) {
+          throw new Error('La lista recibida contiene identificadores de asignación vacíos o duplicados.');
+        }
+        seenIds.add(id);
+      });
+    } catch (error) {
+      SUNARPUI.closeModal();
+      notify('error', error.message || 'La lista de asignaciones no es válida.');
+      return;
+    }
 
     let ordered = assignments;
     const originalIds = ordered.map(item => key(item.asignacion_id));
