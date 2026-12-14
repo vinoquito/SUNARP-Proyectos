@@ -208,7 +208,7 @@ test('updateRecordsByIdBatch rechaza cambios de identificador y columnas no exis
   assert.throws(() => sandbox.context.updateRecordsByIdBatch(
     { sheetName: 'Test' }, 'id',
     [{ id: 'PER_001', updates: { unknown: 'valor' } }]
-  ), /no existe en la fuente/);
+  ), /no existe en la estructura de datos/);
   assert.equal(sandbox.getWrites(), 0);
   assert.equal(sandbox.getInvalidations(), 0);
 });
