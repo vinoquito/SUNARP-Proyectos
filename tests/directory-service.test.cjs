@@ -963,7 +963,7 @@ test('las asignaciones se agrupan por jerarquía, respetan order por unidad y co
   const ordered = api.sortAssignments(records, context);
   assert.deepEqual(
     ordered.map(record => record.asignacion_id),
-    ['GG_01', 'GG_02', 'UF_INT_01', 'TD_01', 'AC_01', 'DTR_01', 'LOCAL_ONLY_01', 'GG_03']
+    ['GG_01', 'GG_02', 'GG_03', 'UF_INT_01', 'TD_01', 'AC_01', 'DTR_01', 'LOCAL_ONLY_01']
   );
 });
 test('el servicio, el frontend y las pruebas Core tienen sintaxis válida', () => {
@@ -1268,7 +1268,7 @@ test('genera el siguiente identificador sin reutilizar los existentes', () => {
   );
 });
 
-test('calcula el orden por local canónico y estructura orgánica, no por relación física', () => {
+test('calcula el orden por unidad orgánica en todas sus ubicaciones y por local para asignaciones local-only', () => {
   const context = assignmentContext();
   context.estructuraLocal.push({
     id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1'
@@ -1302,7 +1302,7 @@ test('calcula el orden por local canónico y estructura orgánica, no por relaci
     { estructura_local_id: 'REL_4', local_id: '' }, context, true
   );
 
-  assert.equal(api.getNextOrder(records, structuredTarget, context), 9);
+  assert.equal(api.getNextOrder(records, structuredTarget, context), 71);
   assert.equal(api.getNextOrder(records, localOnlyTarget, context), 51);
   assert.equal(api.getNextOrder(records, otherLocalTarget, context), 71);
 });
@@ -3278,13 +3278,17 @@ function createAssignmentWriteSandbox(context) {
 
 
 
-test('_directoryGetNextOrderForLocation_ consulta todas las relaciones físicas del mismo grupo lógico mediante Core', () => {
+test('_directoryGetNextOrderForLocation_ consulta todas las ubicaciones físicas de la unidad mediante Core', () => {
   const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   const context = assignmentContext();
+  context.locales.push({
+    id: 'LOC_2', name: 'Otro local', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
+  });
   context.estructuraLocal.push(
     { id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1' },
-    { id: 'REL_3', estructura_id: 'EST_2', local_id: 'LOC_1' }
+    { id: 'REL_3', estructura_id: 'EST_2', local_id: 'LOC_1' },
+    { id: 'REL_4', estructura_id: 'EST_1', local_id: 'LOC_2' }
   );
   context.estructuraOrg.push({
     id: 'EST_2', name: 'Otra oficina', parent_id: '', sede_id: 'SEDE_1', tipo_estructura_id: 'TE_1'
@@ -3293,7 +3297,8 @@ test('_directoryGetNextOrderForLocation_ consulta todas las relaciones físicas 
     { asignacion_id: 'ASG_1', estructura_local_id: 'REL_1', local_id: '', order: 4 },
     { asignacion_id: 'ASG_2', estructura_local_id: 'REL_2', local_id: 'LOC_1', order: 8 },
     { asignacion_id: 'ASG_3', estructura_local_id: '', local_id: 'LOC_1', order: 12 },
-    { asignacion_id: 'ASG_4', estructura_local_id: 'REL_3', local_id: '', order: 70 }
+    { asignacion_id: 'ASG_4', estructura_local_id: 'REL_3', local_id: '', order: 70 },
+    { asignacion_id: 'ASG_5', estructura_local_id: 'REL_4', local_id: 'LOC_2', order: 9 }
   ];
   const calls = [];
   vmContext._directoryExecuteAssignmentQuery_ = (...args) => {
@@ -3318,11 +3323,12 @@ test('_directoryGetNextOrderForLocation_ consulta todas las relaciones físicas 
     context, { permissionCode: 'INFORMACION_PERSONAL_CREAR' }, localOnlyTarget
   );
 
-  assert.equal(relationOrder, 9);
-  assert.equal(localOrder, 13);
+  assert.equal(relationOrder, 10, 'La unidad comparte secuencia entre LOC_1 y LOC_2.');
+  assert.equal(localOrder, 13, 'La adscripción local-only conserva su secuencia independiente.');
   assert.deepEqual(JSON.parse(JSON.stringify(calls.map(item => item[2]))), [
     { active: 'all', estructuraLocalId: 'REL_1' },
     { active: 'all', estructuraLocalId: 'REL_2' },
+    { active: 'all', estructuraLocalId: 'REL_4' },
     { active: 'all', localId: 'LOC_1' }
   ]);
   calls.forEach(args => {
@@ -3397,6 +3403,124 @@ test('editar una asignación la consulta puntualmente y no carga todas las asign
   assert.equal(updateCall[3].observaciones, 'Actualizada');
   assert.equal(updateCall[3].order, 4);
   assert.equal(result.assignment.asignacion_id, 'ASG_025');
+});
+
+test('Ordenar personal recupera todas las relaciones de la unidad seleccionada y exige permiso EDITAR', () => {
+  const context = vm.createContext({
+    SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  const data = assignmentContext();
+  data.locales.push({
+    id: 'LOC_2', name: 'Local secundario', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
+  });
+  data.estructuraLocal.push({
+    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_2'
+  });
+  const recordsByRelation = {
+    REL_1: [{
+      asignacion_id: 'ASG_1', persona_id: 'PER_001',
+      estructura_local_id: 'REL_1', local_id: '', order: 2, active: true
+    }],
+    REL_2: [{
+      asignacion_id: 'ASG_2', persona_id: 'PER_002',
+      estructura_local_id: 'REL_2', local_id: 'LOC_2', order: 1, active: false
+    }]
+  };
+  const queried = [];
+  let requiredPermission = '';
+  context._directoryAuthorizationContext_ = permission => {
+    requiredPermission = permission;
+    return { auth: {}, moduleId: 'MOD_INFO_PERSONAL', permissionCode: permission };
+  };
+  context._directoryLoadContext_ = options => {
+    assert.equal(options.includeAssignments, false);
+    assert.equal(options.includePeople, false);
+    return data;
+  };
+  context._directoryAssertScope_ = () => true;
+  context._directoryBuildAssignmentQuery_ = (_context, _authorization, options) => {
+    queried.push(options.estructuraLocalId);
+    return { queryOptions: { anyOf: [{}] } };
+  };
+  context._directoryExecuteAssignmentQuery_ = (_context, _authorization, options) => {
+    const records = recordsByRelation[options.estructuraLocalId] || [];
+    return { records, total: records.length, hasMore: false };
+  };
+  context._directoryEnrichAssignmentRecords_ = records => records.map(record =>
+    Object.assign({}, record, { nombres: record.asignacion_id, cargo_name: 'Cargo' })
+  );
+
+  const result = context.getDirectoryPersonnelOrderData('EST_1', 'SEDE_1');
+  assert.equal(requiredPermission, 'INFORMACION_PERSONAL_EDITAR');
+  assert.deepEqual(queried, ['REL_1', 'REL_2']);
+  assert.equal(result.total, 2);
+  assert.deepEqual(result.assignments.map(item => item.asignacion_id), ['ASG_2', 'ASG_1']);
+  assert.equal(result.assignments.some(item => item.active === false), true,
+    'La lista incluye asignaciones inactivas existentes para conservar la secuencia completa.');
+});
+
+test('Ordenar personal guarda todos los IDs mediante el lote Core y rechaza una lista parcial', () => {
+  const context = vm.createContext({
+    SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  const current = {
+    structure: { id: 'EST_1', name: 'Unidad de prueba', sede_id: 'SEDE_1' },
+    records: [
+      { asignacion_id: 'ASG_1', order: 1 },
+      { asignacion_id: 'ASG_2', order: 2 }
+    ]
+  };
+  let batchCall = null;
+  let auditEvent = null;
+  context._directoryAuthorizationContext_ = permission => ({
+    auth: { id: 'AUTH' },
+    moduleId: 'MOD_INFO_PERSONAL',
+    permissionCode: permission
+  });
+  context._directoryLoadContext_ = () => ({});
+  context._directoryGetPersonnelOrderAssignments_ = () => current;
+  context._directorySource_ = name => name;
+  context._accessRunAudited_ = (_auth, event, callback) => {
+    auditEvent = event;
+    return callback().value;
+  };
+  context.SUNARPCore = {
+    updateRecordsByIdBatch: (...args) => {
+      batchCall = args;
+      return { success: true, updated: 2 };
+    }
+  };
+
+  assert.throws(
+    () => context.saveDirectoryPersonnelOrder('EST_1', 'SEDE_1', ['ASG_2']),
+    /lista de asignaciones cambió o está incompleta/
+  );
+  assert.equal(batchCall, null, 'Una lista parcial no debe llegar a Core.');
+
+  const result = context.saveDirectoryPersonnelOrder(
+    'EST_1', 'SEDE_1', ['ASG_2', 'ASG_1']
+  );
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 2);
+  assert.equal(batchCall[0], 'asignaciones');
+  assert.equal(batchCall[1], 'asignacion_id');
+  assert.deepEqual(JSON.parse(JSON.stringify(batchCall[2])), [
+    { id: 'ASG_2', updates: { order: 1 } },
+    { id: 'ASG_1', updates: { order: 2 } }
+  ]);
+  assert.equal(batchCall[3].schema.order.type, 'integer');
+  assert.equal(auditEvent.accion, 'REORDENAR_ASIGNACIONES_DIRECTORIO');
+});
+
+test('la interfaz expone Ordenar personal solo con la selección orgánica y guarda la lista completa', () => {
+  assert.match(frontendScript, /label:\s*['"]Ordenar personal['"]/);
+  assert.match(frontendScript, /state\.formAccessCapabilities\.canEdit/);
+  assert.match(frontendScript, /callServer\(['"]getDirectoryPersonnelOrderData['"]/);
+  assert.match(frontendScript, /callServer\(['"]saveDirectoryPersonnelOrder['"]/);
+  assert.match(frontendScript, /type\s*=\s*['"]search['"]/);
+  assert.match(frontendScript, /ordered\.map\(item\s*=>\s*key\(item\.asignacion_id\)\)/);
 });
 
 test('el guardado persiste exactamente los tres modelos de adscripción', () => {
