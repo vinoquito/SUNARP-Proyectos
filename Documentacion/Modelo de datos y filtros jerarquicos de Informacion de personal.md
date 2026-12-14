@@ -790,3 +790,41 @@ No se exportan identificadores técnicos de persona o asignación, el estado de 
 El XLSX utiliza xlsx-js-style para aplicar fondo negro y texto blanco al encabezado. El encabezado de la tabla PDF tiene fondo gris claro. En el PDF de Información de personal, Sede, Local y Dependencia se presentan como niveles de agrupación, en ese orden; la ruta de la dependencia se conserva como una cadena íntegra con sus separadores « / ». Los demás campos editables se muestran en las filas de cada grupo.
 
 La validación automatizada comprueba la normalización de fechas, la resolución del catálogo maestro, el rechazo de identificadores de asignación fuera de la instantánea autorizada y el contrato de exportación del DataTable. Estas pruebas no sustituyen la verificación funcional con las hojas reales de Sheets.
+---
+
+## 19. Orden de asignaciones por adscripción lógica — 13 de diciembre de 2026
+
+El campo asignaciones.order representa la posición de una asignación dentro de su **grupo lógico de ubicación**, no dentro de una fila física de estructura_local.
+
+La clave del grupo es:
+
+- **Asignación con estructura orgánica:** (local_id canónico, estructura_org.id).
+- **Asignación sin estructura orgánica:** (local_id canónico, sin estructura).
+
+Para resolver el local canónico se utiliza estructura_local.local_id cuando existe estructura_local_id; si la asignación es local-only, se utiliza asignaciones.local_id. La unidad orgánica se obtiene por estructura_local.estructura_id. No se utiliza estructura_local.id como parte de la clave de orden.
+
+### 19.1. Efecto en relaciones físicas múltiples
+
+Una misma combinación de estructura orgánica y local puede tener varias filas en estructura_local, por ejemplo, por distintas referencias o ubicaciones físicas. Las asignaciones vinculadas a cualquiera de esas relaciones comparten una sola secuencia order.
+
+Cambiar una asignación de una relación física a otra no reinicia su orden cuando se conserva el mismo local_id canónico y el mismo estructura_org.id. Si cambia el local o cambia la estructura (incluido pasar a una asignación local-only), se incorpora al final del grupo de destino.
+
+Las asignaciones local-only se ordenan por separado de las asignaciones orgánicas del mismo local. No se mezclan sus contadores.
+
+### 19.2. Cálculo y autorización
+
+En altas, el servicio calcula el máximo order del grupo lógico utilizando el contexto completo cargado para la validación de la escritura. En ediciones que cambian de grupo, consulta las asignaciones de destino mediante _directoryExecuteAssignmentQuery_() y SUNARP Core. Para una estructura con varias relaciones físicas, consulta cada estructura_local.id que corresponda al mismo par estructura/local y combina los resultados sin duplicar asignaciones. Para un grupo local-only, consulta el local y descarta los registros que tengan estructura orgánica.
+
+Las consultas incluyen asignaciones activas e inactivas, para no reutilizar posiciones históricas. El resultado se limita a los registros que Core permite consultar dentro del ámbito autorizado. La operación no modifica el orden de otras asignaciones ni renumera grupos anteriores.
+
+### 19.3. Reglas al editar
+
+Si cambia únicamente estructura_local_id y la relación de destino resuelve al mismo local y estructura orgánica, se conserva order. Si cambia el par lógico, se calcula el siguiente orden disponible en el grupo de destino. El campo order explícito, cuando una operación autorizada lo proporciona, continúa validándose como entero positivo.
+
+La ordenación de presentación mantiene sus niveles actuales: sede, orden físico del local y ruta orgánica construida por SUNARP Core; dentro de una misma combinación local/estructura, asignaciones.order determina la precedencia de las asignaciones. Las asignaciones local-only conservan su secuencia independiente.
+
+### 19.4. Alcance
+
+Este cambio no altera locales.order, estructura_org.order, estructura_org.parent_id ni el modelo de jerarquía de SUNARP Core. No crea columnas ni pestañas y no requiere modificar los datos físicos de las hojas. Tampoco implementa todavía un movimiento administrativo de personal: destaques, rotaciones y traslados requieren un flujo de solicitud y aprobación separado del CRUD de asignaciones.
+
+La validación automatizada cubre el contador de altas, la consulta de todas las relaciones físicas del grupo, la separación de grupos local-only, la inclusión de asignaciones inactivas y la conservación del orden cuando cambia solo la relación física.
