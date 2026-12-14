@@ -6,7 +6,7 @@
 
 Este documento enumera la superficie global que Apps Script expone a los proyectos consumidores, describe los parámetros y las respuestas observables en el código y diferencia expresamente las lecturas completas de las consultas selectivas. Las funciones privadas cuyos nombres empiezan y terminan con guion bajo no forman parte de la API de la biblioteca.
 
-> **Actualización de contrato — 4 de diciembre de 2026.** En la rama `feat/directorio-personas-datos-asignaciones` se añade `CoreOrganizationHierarchy.js` y se exponen cuatro funciones públicas para construir árboles, obtener antecesores/descendientes y resolver rutas. El inventario vigente de este código contiene 36 funciones públicas. El manifiesto del Gestor referencia SUNARP Core versión 16 en modo desarrollo; la integración aún requiere sincronización manual y pruebas en el entorno Apps Script del usuario. No se ha ejecutado `clasp push`, creado una versión de biblioteca ni modificado un despliegue. Las notas posteriores que describen Core v12/v10 deben leerse como antecedentes históricos de etapas anteriores, no como el estado de esta incorporación.
+> **Actualización de contrato — 4 de diciembre de 2026.** En la rama `feat/directorio-personas-datos-asignaciones` se añade `CoreOrganizationHierarchy.js` y se exponen cuatro funciones públicas para construir árboles, obtener antecesores/descendientes y resolver rutas. El inventario vigente de este código contiene 37 funciones públicas. El manifiesto del Gestor referencia SUNARP Core versión 16 en modo desarrollo; la integración aún requiere sincronización manual y pruebas en el entorno Apps Script del usuario. No se ha ejecutado `clasp push`, creado una versión de biblioteca ni modificado un despliegue. Las notas posteriores que describen Core v12/v10 deben leerse como antecedentes históricos de etapas anteriores, no como el estado de esta incorporación.
 
 ## 1. Convenciones comunes
 
@@ -70,6 +70,7 @@ En el HEAD auditado se identificaron **36 funciones globales públicas**. La lis
 | Repositorio | `searchRecordsByFields` | `(source, query, fields, options)` |
 | Repositorio | `insertRecord` | `(source, record, options)` |
 | Repositorio | `updateRecord` | `(source, idField, id, updates, options)` |
+| Repositorio por lotes | `updateRecordsByIdBatch` | `(source, idField, changes, options)` |
 | Repositorio | `setRecordStatus` | `(source, idField, id, statusField, statusValue, options)` |
 | Repositorio | `deleteRecord` | `(source, idField, id)` |
 | Repositorio | `listRecordsFromSourcesCached` | `(requests, expirationSeconds)` |
@@ -83,6 +84,10 @@ En el HEAD auditado se identificaron **36 funciones globales públicas**. La lis
 | Jerarquía organizacional | `getOrganizationDescendants` | `(records, nodeId, options)` |
 | Jerarquía organizacional | `resolveOrganizationPath` | `(records, siteId, names, options)` |
 | Pruebas Apps Script | `runCoreTests` | `()` |
+
+### Actualización de varios registros por identificador
+
+`updateRecordsByIdBatch(source, idField, changes, options)` recibe `changes` como una lista de objetos `{ id, updates }`. Bajo un único `ScriptLock`, valida los identificadores y todos los campos, verifica que cada registro exista una sola vez y prepara el conjunto completo antes de la primera escritura. Agrupa las modificaciones por columna, escribe los rangos correspondientes y ejecuta una sola finalización e invalidación de caché para la fuente. Si la escritura falla después de comenzar, Core informa que pueden existir cambios parciales y exige comprobar los datos antes de reintentar; no presenta la operación como una transacción con rollback.
 
 ### 2.1 Jerarquía organizacional
 
