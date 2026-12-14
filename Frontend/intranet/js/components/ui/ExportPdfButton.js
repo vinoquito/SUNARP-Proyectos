@@ -14,7 +14,7 @@ const ExportPdfButton = {
 
       return String(value ?? '')
         .normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]/g, '');
 
@@ -32,7 +32,8 @@ const ExportPdfButton = {
         fechadeaprobacion: 30,
         observaciones: 48,
         tipodedocumento: 38,
-        tipodedocumentonormativo: 43
+        tipodedocumentonormativo: 43,
+        tipodocumentonormativo: 43
       };
 
       if (widths[key]) {
