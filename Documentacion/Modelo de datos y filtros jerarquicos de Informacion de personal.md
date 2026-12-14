@@ -811,7 +811,7 @@ Si una asignación cambia de una relación física a otra de la misma unidad, co
 
 ### 19.2. Ordenar personal en la interfaz
 
-La acción independiente **Ordenar personal** aparece cuando hay una unidad orgánica concreta seleccionada en la cascada y el usuario tiene el permiso efectivo `INFORMACION_PERSONAL_EDITAR`.
+La acción independiente **Ordenar personal** permanece visible en la barra superior. Está desactivada cuando falta el permiso efectivo `INFORMACION_PERSONAL_EDITAR`, no se ha seleccionado el contexto requerido o la unidad seleccionada tiene dependencias hijas. Para ámbitos `TOTAL`, `SEDE` y `LOCAL`, el usuario debe seleccionar primero el local cuando corresponda y continuar por la cascada hasta una unidad orgánica terminal (sin hijos). Si el único ámbito `ESTRUCTURA_ORG` autorizado identifica por sí mismo una unidad terminal, la acción se habilita directamente para esa unidad. El motivo de deshabilitación se muestra como texto junto a los filtros y como ayuda en el botón.
 
 La ventana consulta todas las asignaciones directas de la unidad seleccionada, incluidas las vinculadas a otras ubicaciones físicas de esa misma unidad. La consulta exige autorización en el servidor y utiliza los endpoints de Información de personal. No incluye asignaciones de unidades descendientes ni las asignaciones local-only.
 
