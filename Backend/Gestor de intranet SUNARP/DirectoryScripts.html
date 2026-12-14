@@ -166,12 +166,12 @@
     const disabled = message => ({ enabled: false, structureId: '', message });
 
     if (input.canEdit !== true) {
-      return disabled('No cuentas con el permiso INFORMACION_PERSONAL_EDITAR para ordenar el personal.');
+      return disabled('No tienes el permiso efectivo INFORMACION_PERSONAL_EDITAR para ordenar el personal.');
     }
 
     const sedeId = keyOf(input.sedeId);
     if (!sedeId) {
-      return disabled('Selecciona una sede y, cuando corresponda, un local; luego elige un órgano o dependencia de último nivel para ordenar al personal.');
+      return disabled('Selecciona una sede y, cuando corresponda, un local; después elige un órgano o dependencia del último nivel de la jerarquía (sin unidades hijas) para ordenar al personal.');
     }
 
     const nodesById = input.hierarchyIndex && input.hierarchyIndex.structureById;
@@ -189,7 +189,7 @@
         return disabled('No se pudo identificar la unidad orgánica seleccionada. Vuelve a elegirla en la jerarquía.');
       }
       if (!isTerminalNode(selectedNode)) {
-        return disabled('La unidad seleccionada tiene dependencias hijas. Selecciona una de ellas y continúa hasta llegar a un órgano o dependencia sin más unidades hijas para ordenar al personal.');
+        return disabled('La unidad seleccionada tiene dependencias hijas. Selecciona una de esas unidades y continúa hasta llegar al último nivel de la jerarquía para ordenar al personal.');
       }
       return { enabled: true, structureId: selectedId, message: '' };
     }
@@ -209,16 +209,16 @@
         if (belongsToSelectedSite(scopeNode) && scopeNode &&
             Array.isArray(scopeNode.children) && scopeNode.children.length > 0 &&
             !structureScopes.some(scope => keyOf(scope.referenceId) === scopeId && scope.includeDescendants === true)) {
-          return disabled('Tu ámbito corresponde a una unidad que tiene dependencias hijas. Para ordenar al personal necesitas un ámbito que permita seleccionar una unidad del último nivel.');
+          return disabled('Tu ámbito de acceso corresponde a una unidad con dependencias hijas y no incluye esas unidades. Para ordenar el personal, necesitas un ámbito que permita seleccionar una unidad del último nivel.');
         }
       }
     }
 
     if (accessPlan.hierarchyMode === 'local' && !keyOf(input.localId)) {
-      return disabled('Selecciona un local y, dentro de él, un órgano o dependencia de último nivel (sin unidades hijas) para poder ordenar al personal.');
+      return disabled('Selecciona un local y, dentro de él, un órgano o dependencia del último nivel de la jerarquía (sin unidades hijas) para ordenar al personal.');
     }
 
-    return disabled('Para ordenar al personal, selecciona un órgano o dependencia del último nivel de la jerarquía, es decir, una unidad que ya no tenga dependencias hijas.');
+    return disabled('Para ordenar al personal, selecciona un órgano o dependencia del último nivel de la jerarquía, es decir, una unidad que ya no tenga unidades hijas.');
   }
 
   function _directoryBuildLocalHierarchyFilterSets_(records, hierarchyIndex, localId, siteId) {
@@ -2229,7 +2229,7 @@ async function deleteDirectoryEntry(record) {
       onClick: () => openDirectoryForm(null)
     }, {
       label: 'Ordenar personal',
-      icon: 'format_list_numbered',
+      visible: true,
       variant: 'outline',
       disabled: !orderActionState.enabled,
       title: orderActionState.message,
