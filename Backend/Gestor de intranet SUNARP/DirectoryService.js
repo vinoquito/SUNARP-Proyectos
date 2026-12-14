@@ -889,8 +889,8 @@ function _directorySortAssignments_(records, context) {
     _directoryKey_(local.id), index
   ]));
 
-  // La ruta y sus criterios de orden proceden de la jerarquía ya construida
-  // por Core; el Gestor solo asocia cada asignación con el nodo resuelto.
+  // Una unidad orgánica conserva una secuencia única aunque opere en varios
+  // locales. Las adscripciones local-only continúan ordenándose dentro de su local.
   const sortable = records.map(record => {
     const location = _directoryResolveAssignmentLocation_(record, context, false);
     const hierarchyNode = hierarchy.nodesById.get(_directoryKey_(location.estructura_id));
@@ -900,6 +900,7 @@ function _directorySortAssignments_(records, context) {
       localOrder: location.local
         ? (localOrder.get(_directoryKey_(location.local.id)) ?? Number.MAX_SAFE_INTEGER)
         : Number.MAX_SAFE_INTEGER,
+      structureId: _directoryKey_(location.estructura_id),
       structurePath: hierarchyNode ? hierarchyNode.orderPath || [] : [],
       localName: location.local ? location.local.name : ''
     };
@@ -907,17 +908,24 @@ function _directorySortAssignments_(records, context) {
 
   sortable.sort((a, b) => {
     if (a.sedeOrder !== b.sedeOrder) return a.sedeOrder - b.sedeOrder;
-    if (a.localOrder !== b.localOrder) return a.localOrder - b.localOrder;
-    const hasStructureA = a.structurePath.length > 0;
-    const hasStructureB = b.structurePath.length > 0;
+    const hasStructureA = Boolean(a.structureId);
+    const hasStructureB = Boolean(b.structureId);
     if (hasStructureA !== hasStructureB) return hasStructureA ? -1 : 1;
-    const pathDiff = _directoryCompareStructurePaths_(a.structurePath, b.structurePath);
-    if (pathDiff) return pathDiff;
+
+    if (hasStructureA && hasStructureB) {
+      const pathDiff = _directoryCompareStructurePaths_(a.structurePath, b.structurePath);
+      if (pathDiff) return pathDiff;
+      return _directoryCompare_(Number(a.record.order), Number(b.record.order)) ||
+        _directoryCompare_(a.record.asignacion_id, b.record.asignacion_id) ||
+        _directoryCompare_(a.localOrder, b.localOrder) ||
+        _directoryCompare_(a.localName, b.localName);
+    }
+
+    // Las asignaciones sin estructura no participan en el orden de una unidad.
+    if (a.localOrder !== b.localOrder) return a.localOrder - b.localOrder;
     return _directoryCompare_(Number(a.record.order), Number(b.record.order)) ||
       _directoryCompare_(a.record.asignacion_id, b.record.asignacion_id) ||
-      _directoryCompare_(a.localName, b.localName) ||
-      _directoryCompare_(a.record.apellidos, b.record.apellidos) ||
-      _directoryCompare_(a.record.nombres, b.record.nombres);
+      _directoryCompare_(a.localName, b.localName);
   });
 
   return sortable.map(item => item.record);
@@ -976,23 +984,26 @@ function _directoryGenerateId_(records, config) {
  *
  * Cuando no existe estructura orgánica, el grupo es (local, sin estructura).
  */
-function _directoryGetNextOrder_(assignments, targetLocation, context) {
-  const targetLocalId = _directoryKey_(
-    targetLocation && targetLocation.local && targetLocation.local.id
-  );
-  const targetStructureId = _directoryKey_(
-    targetLocation && targetLocation.estructura_id
-  );
-  if (!targetLocalId) {
-    throw new Error('No se pudo resolver el local canónico para calcular el orden de la asignación.');
-  }
+function _directoryGetAssignmentOrderGroupKey_(location) {
+  const structureId = _directoryKey_(location && location.estructura_id);
+  if (structureId) return 'ESTRUCTURA:' + structureId;
+  const localId = _directoryKey_(location && location.local && location.local.id);
+  if (localId) return 'LOCAL:' + localId;
+  throw new Error('No se puede determinar el grupo lógico de orden de la asignación.');
+}
 
+
+/**
+ * Calcula el siguiente orden dentro de la unidad orgánica completa.
+ * Todas las ubicaciones físicas de una misma estructura comparten una sola
+ * secuencia. Las asignaciones sin estructura mantienen una secuencia por local.
+ */
+function _directoryGetNextOrder_(assignments, targetLocation, context) {
+  const targetGroupKey = _directoryGetAssignmentOrderGroupKey_(targetLocation);
   let maximum = 0;
   (assignments || []).forEach(record => {
     const location = _directoryResolveAssignmentLocation_(record, context, false);
-    const localId = _directoryKey_(location.local && location.local.id);
-    const structureId = _directoryKey_(location.estructura_id);
-    if (localId !== targetLocalId || structureId !== targetStructureId) return;
+    if (_directoryGetAssignmentOrderGroupKey_(location) !== targetGroupKey) return;
 
     const rawOrder = _directoryText_(record.order);
     if (!rawOrder) return;
@@ -1498,30 +1509,25 @@ function _directoryFindAuthorizedAssignmentById_(context, authorization, asignac
 
 
 function _directoryGetNextOrderForLocation_(context, authorization, targetLocation) {
+  const targetGroupKey = _directoryGetAssignmentOrderGroupKey_(targetLocation);
   const targetLocalId = _directoryKey_(
     targetLocation && targetLocation.local && targetLocation.local.id
   );
-  const targetStructureId = _directoryKey_(
-    targetLocation && targetLocation.estructura_id
-  );
-  if (!targetLocalId) {
-    throw new Error('No se pudo resolver el local de destino para calcular el orden.');
-  }
+  const targetStructureId = _directoryKey_(targetLocation && targetLocation.estructura_id);
 
-  // Consulta todas las relaciones físicas que representan el mismo par
-  // estructura_org + local. No se limita a una única estructura_local.id.
+  // La secuencia orgánica abarca todas las ubicaciones físicas de la unidad.
   const relationIds = targetStructureId
     ? Array.from(new Set((context.estructuraLocal || [])
-        .filter(relation =>
-          _directoryKey_(relation.estructura_id) === targetStructureId &&
-          _directoryKey_(relation.local_id) === targetLocalId
-        )
+        .filter(relation => _directoryKey_(relation.estructura_id) === targetStructureId)
         .map(relation => _directoryKey_(relation.id))
         .filter(Boolean)))
     : [];
 
   if (targetStructureId && !relationIds.length) {
-    throw new Error('No se encontraron relaciones estructura-local para la adscripción de destino.');
+    throw new Error('No se encontraron relaciones estructura-local para la unidad de destino.');
+  }
+  if (!targetStructureId && !targetLocalId) {
+    throw new Error('No se pudo resolver el local de destino para calcular el orden.');
   }
 
   const queryOptions = targetStructureId
@@ -1541,14 +1547,12 @@ function _directoryGetNextOrderForLocation_(context, authorization, targetLocati
     );
     const records = result.records || [];
     if (Number(result.total) > records.length) {
-      throw new Error('Hay demasiadas asignaciones en la adscripción de destino para calcular el siguiente orden de forma segura.');
+      throw new Error('Hay demasiadas asignaciones en el grupo de destino para calcular el siguiente orden de forma segura.');
     }
 
     records.forEach(record => {
       const location = _directoryResolveAssignmentLocation_(record, context, false);
-      const localId = _directoryKey_(location.local && location.local.id);
-      const structureId = _directoryKey_(location.estructura_id);
-      if (localId !== targetLocalId || structureId !== targetStructureId) return;
+      if (_directoryGetAssignmentOrderGroupKey_(location) !== targetGroupKey) return;
       const assignmentId = _directoryKey_(record.asignacion_id);
       if (assignmentId) recordsById.set(assignmentId, record);
     });
@@ -2651,6 +2655,230 @@ function _directoryBuildSiteData_(
   };
 }
 
+
+
+/**
+ * Obtiene el conjunto completo de asignaciones directas de una unidad para
+ * ordenar. La selección se limita a estructura_org.id exacto, no a sus hijos.
+ */
+function _directoryGetPersonnelOrderAssignments_(structureId, sedeId, authorization, context) {
+  const selectedStructureId = _directoryKey_(structureId);
+  const selectedSedeId = _directoryKey_(sedeId);
+  if (!selectedStructureId || !selectedSedeId) {
+    throw new Error('Debes indicar la unidad orgánica y la sede.');
+  }
+  const structure = (context.estructuraOrg || []).find(item =>
+    _directoryKey_(item.id) === selectedStructureId && _directoryIsActive_(item)
+  );
+  if (!structure) throw new Error('La unidad orgánica seleccionada no existe o está inactiva.');
+  if (_directoryKey_(structure.sede_id) !== selectedSedeId) {
+    throw new Error('La unidad orgánica no pertenece a la sede seleccionada.');
+  }
+  _directoryAssertScope_(
+    authorization,
+    { estructura_id: selectedStructureId, sede_id: selectedSedeId },
+    'No tienes ámbito de acceso para ordenar esta unidad orgánica.'
+  );
+
+  const relationIds = Array.from(new Set((context.estructuraLocal || [])
+    .filter(relation => _directoryKey_(relation.estructura_id) === selectedStructureId)
+    .map(relation => _directoryKey_(relation.id))
+    .filter(Boolean)));
+
+  const recordsById = new Map();
+  const pageSize = 1000;
+  relationIds.forEach(relationId => {
+    const queryOptions = {
+      active: 'all',
+      sedeId: selectedSedeId,
+      estructuraLocalId: relationId
+    };
+    const descriptor = _directoryBuildAssignmentQuery_(context, authorization, queryOptions);
+    descriptor.queryOptions.querySession = Object.create(null);
+
+    let offset = 0;
+    let expectedTotal = null;
+    let pageCount = 0;
+    let hasMore = true;
+    let relationCount = 0;
+    while (hasMore) {
+      const page = _directoryExecuteAssignmentQuery_(
+        context,
+        authorization,
+        queryOptions,
+        'asignacion_id',
+        offset,
+        pageSize,
+        false,
+        '',
+        [],
+        [],
+        descriptor
+      );
+      const rows = page.records || [];
+      if (expectedTotal === null) expectedTotal = Number(page.total) || 0;
+      relationCount += rows.length;
+      pageCount++;
+      rows.forEach(record => {
+        const location = _directoryResolveAssignmentLocation_(record, context, false);
+        if (
+          _directoryKey_(location.estructura_id) !== selectedStructureId ||
+          _directoryKey_(location.sede_id) !== selectedSedeId
+        ) return;
+        _directoryAssertScope_(
+          authorization,
+          Object.assign({}, record, {
+            estructura_id: location.estructura_id,
+            sede_id: location.sede_id
+          }),
+          'Una asignación de la unidad se encuentra fuera de tus ámbitos autorizados.'
+        );
+        const assignmentId = _directoryKey_(record.asignacion_id);
+        if (!assignmentId) throw new Error('Existe una asignación sin asignacion_id.');
+        if (recordsById.has(assignmentId)) {
+          throw new Error('La consulta devolvió dos veces la asignación "' + assignmentId + '".');
+        }
+        recordsById.set(assignmentId, record);
+      });
+      hasMore = Boolean(page.hasMore);
+      if (!hasMore) break;
+      if (!rows.length || pageCount > 10) {
+        throw new Error('No se pudo completar la lista de asignaciones de la unidad. No se permitirá guardar una lista parcial.');
+      }
+      offset += rows.length;
+    }
+    if (relationCount !== (expectedTotal || 0)) {
+      throw new Error('La consulta de asignaciones de una ubicación quedó incompleta.');
+    }
+  });
+
+  return {
+    structure,
+    records: Array.from(recordsById.values()).sort((a, b) =>
+      _directoryCompare_(a.order, b.order) ||
+      _directoryCompare_(a.asignacion_id, b.asignacion_id)
+    )
+  };
+}
+
+
+/**
+ * Devuelve todas las asignaciones directas de la unidad seleccionada.
+ * Requiere INFORMACION_PERSONAL_EDITAR; la autorización se vuelve a evaluar
+ * en servidor y el conjunto no depende de los filtros ni de la búsqueda UI.
+ */
+function getDirectoryPersonnelOrderData(structureId, sedeId) {
+  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_EDITAR');
+  const context = _directoryLoadContext_({
+    includePersonalData: false,
+    includePeople: false,
+    includeAssignments: false,
+    includeDocumentTypes: false,
+    validateSnapshot: false
+  });
+  const result = _directoryGetPersonnelOrderAssignments_(
+    structureId, sedeId, authorization, context
+  );
+  const assignments = _directoryEnrichAssignmentRecords_(result.records, context);
+  return {
+    structureId: _directoryKey_(result.structure.id),
+    structureName: _directoryText_(result.structure.name),
+    sedeId: _directoryKey_(result.structure.sede_id),
+    assignments,
+    total: assignments.length
+  };
+}
+
+
+/**
+ * Guarda la secuencia completa de una unidad. El cliente solo remite IDs en
+ * el orden elegido; el servidor vuelve a consultar el universo autorizado,
+ * rechaza listas parciales/duplicadas y persiste order mediante Core por lote.
+ */
+function saveDirectoryPersonnelOrder(structureId, sedeId, orderedAssignmentIds) {
+  if (!Array.isArray(orderedAssignmentIds)) {
+    throw new Error('Debes enviar la secuencia completa de asignaciones.');
+  }
+  const ids = orderedAssignmentIds.map(_directoryKey_);
+  if (ids.some(id => !id)) throw new Error('La secuencia contiene un identificador de asignación vacío.');
+  if (new Set(ids).size !== ids.length) throw new Error('La secuencia contiene identificadores duplicados.');
+
+  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_EDITAR');
+  const context = _directoryLoadContext_({
+    includePersonalData: false,
+    includePeople: false,
+    includeAssignments: false,
+    includeDocumentTypes: false,
+    validateSnapshot: false
+  });
+  const current = _directoryGetPersonnelOrderAssignments_(
+    structureId, sedeId, authorization, context
+  );
+  const currentById = new Map(current.records.map(record => [
+    _directoryKey_(record.asignacion_id), record
+  ]));
+  if (ids.length !== currentById.size || ids.some(id => !currentById.has(id))) {
+    throw new Error('La lista de asignaciones cambió o está incompleta. Cierra el ordenamiento, actualiza la sede e inténtalo nuevamente.');
+  }
+  if (!ids.length) {
+    throw new Error('La unidad seleccionada no tiene asignaciones para ordenar.');
+  }
+
+  const changes = ids.map((id, index) => ({
+    id,
+    updates: { order: index + 1 }
+  }));
+  const before = current.records.map(record => ({
+    asignacion_id: _directoryKey_(record.asignacion_id),
+    order: record.order
+  }));
+  const after = changes.map(change => ({
+    asignacion_id: change.id,
+    order: change.updates.order
+  }));
+  const alreadyOrdered = changes.every(change =>
+    Number(currentById.get(change.id).order) === change.updates.order
+  );
+  if (alreadyOrdered) {
+    return {
+      success: true,
+      updated: 0,
+      message: 'La secuencia ya se encuentra guardada.'
+    };
+  }
+
+  const source = _directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.asignaciones);
+  const event = {
+    accion: 'REORDENAR_ASIGNACIONES_DIRECTORIO',
+    modulo: 'INFORMACION_PERSONAL',
+    tipo_entidad: 'UNIDAD_ORGANICA',
+    registro_id: _directoryKey_(current.structure.id),
+    registro_nombre: _directoryText_(current.structure.name),
+    detalle: 'Actualización del orden de ' + changes.length + ' asignaciones de la unidad orgánica.',
+    datos_antes: before
+  };
+
+  return _accessRunAudited_(authorization.auth, event, () => {
+    const result = SUNARPCore.updateRecordsByIdBatch(
+      source,
+      'asignacion_id',
+      changes,
+      {
+        schema: {
+          order: { label: 'Orden', required: true, type: 'integer', min: 1 }
+        }
+      }
+    );
+    return {
+      value: {
+        success: true,
+        updated: Number(result.updated) || changes.length,
+        message: 'El orden del personal se guardó correctamente.'
+      },
+      auditAfter: after
+    };
+  });
+}
 
 function listDirectoryPeople(options) {
   options = options || {};
@@ -4175,13 +4403,11 @@ function saveDirectoryAssignment(payload) {
     order: 1
   };
 
-  // El orden pertenece al par (local canónico, estructura orgánica).
-  // Cambiar solo la relación física dentro del mismo par conserva el orden.
-  const locationChanged = isUpdate && (
-    _directoryKey_(existingLocation.estructura_id) !== _directoryKey_(targetLocation.estructura_id) ||
-    _directoryKey_(existingLocation.local && existingLocation.local.id) !==
-      _directoryKey_(targetLocation.local && targetLocation.local.id)
-  );
+  // Las asignaciones con estructura comparten secuencia en toda la unidad,
+  // independientemente del local. Las local-only se agrupan por su local.
+  const locationChanged = isUpdate &&
+    _directoryGetAssignmentOrderGroupKey_(existingLocation) !==
+      _directoryGetAssignmentOrderGroupKey_(targetLocation);
   if (payload.order !== undefined) {
     record.order = _directoryNormalizeInteger_(payload.order, 'Orden', false);
   } else if (isUpdate && !locationChanged) {
