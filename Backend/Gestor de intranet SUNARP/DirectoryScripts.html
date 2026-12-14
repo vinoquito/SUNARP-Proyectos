@@ -2271,14 +2271,18 @@ async function deleteDirectoryEntry(record) {
 
     const footer = document.createElement('div');
     footer.className = 'directory-order-actions';
-    const cancelButton = document.createElement('button');
-    cancelButton.type = 'button';
-    cancelButton.className = 'sunarp-btn-outline directory-order-cancel';
-    cancelButton.textContent = 'Cancelar';
-    const saveButton = document.createElement('button');
-    saveButton.type = 'button';
-    saveButton.className = 'sunarp-btn-primary directory-order-save';
-    saveButton.textContent = 'Guardar orden';
+    const cancelButton = SUNARPUI.createButton({
+      label: 'Cancelar',
+      variant: 'outline',
+      className: 'sunarp-btn-outline directory-order-cancel',
+      onClick: () => SUNARPUI.closeModal()
+    });
+    const saveButton = SUNARPUI.createButton({
+      label: 'Guardar orden',
+      variant: 'primary',
+      className: 'sunarp-btn-primary directory-order-save',
+      onClick: () => savePersonnelOrder()
+    });
     footer.append(cancelButton, saveButton);
     content.append(contextLine, instructions, searchField, changes, list, footer);
     SUNARPUI.openModal({ title: 'Ordenar personal', content, size: 'xl' });
@@ -2290,13 +2294,14 @@ async function deleteDirectoryEntry(record) {
     }
 
     function createOrderButton(label, ariaLabel, disabled, onClick) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'sunarp-btn-outline directory-order-move';
-      button.textContent = label;
+      const button = SUNARPUI.createButton({
+        label,
+        variant: 'outline',
+        className: 'sunarp-btn-outline directory-order-move',
+        disabled: disabled || saving,
+        onClick
+      });
       button.setAttribute('aria-label', ariaLabel);
-      button.disabled = disabled || saving;
-      button.addEventListener('click', onClick);
       return button;
     }
 
@@ -2390,9 +2395,7 @@ async function deleteDirectoryEntry(record) {
       });
     }
 
-    searchInput.addEventListener('input', renderOrderList);
-    cancelButton.addEventListener('click', () => SUNARPUI.closeModal());
-    saveButton.addEventListener('click', async () => {
+    async function savePersonnelOrder() {
       if (saving || getPendingCount() === 0) return;
       saving = true;
       saveButton.disabled = true;
@@ -2423,7 +2426,9 @@ async function deleteDirectoryEntry(record) {
       } finally {
         finishSaveLoading();
       }
-    });
+    }
+
+    searchInput.addEventListener('input', renderOrderList);
 
     renderOrderList();
   }
