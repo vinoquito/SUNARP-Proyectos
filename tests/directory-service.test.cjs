@@ -1268,15 +1268,43 @@ test('genera el siguiente identificador sin reutilizar los existentes', () => {
   );
 });
 
-test('calcula el siguiente orden dentro de la misma relación estructura-local', () => {
-  assert.equal(
-    api.getNextOrder([
-      { estructura_local_id: 'REL_1', order: 2 },
-      { estructura_local_id: 'REL_1', order: 7 },
-      { estructura_local_id: 'REL_2', order: 20 }
-    ], 'REL_1'),
-    8
+test('calcula el orden por local canónico y estructura orgánica, no por relación física', () => {
+  const context = assignmentContext();
+  context.estructuraLocal.push({
+    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1'
+  });
+  context.estructuraOrg.push({
+    id: 'EST_2', name: 'Otra oficina', parent_id: '', sede_id: 'SEDE_1', tipo_estructura_id: 'TE_1'
+  });
+  context.locales.push({
+    id: 'LOC_2', name: 'Otro local', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
+  });
+  context.estructuraLocal.push({
+    id: 'REL_3', estructura_id: 'EST_2', local_id: 'LOC_1'
+  }, {
+    id: 'REL_4', estructura_id: 'EST_1', local_id: 'LOC_2'
+  });
+
+  const records = [
+    { estructura_local_id: 'REL_1', local_id: '', order: 3 },
+    { estructura_local_id: 'REL_2', local_id: 'LOC_1', order: 8 },
+    { estructura_local_id: 'REL_3', local_id: '', order: 90 },
+    { estructura_local_id: '', local_id: 'LOC_1', order: 50 },
+    { estructura_local_id: 'REL_4', local_id: '', order: 70 }
+  ];
+  const structuredTarget = api.resolveAssignmentLocation(
+    { estructura_local_id: 'REL_2', local_id: 'LOC_1' }, context, true
   );
+  const localOnlyTarget = api.resolveAssignmentLocation(
+    { estructura_local_id: '', local_id: 'LOC_1' }, context, true
+  );
+  const otherLocalTarget = api.resolveAssignmentLocation(
+    { estructura_local_id: 'REL_4', local_id: '' }, context, true
+  );
+
+  assert.equal(api.getNextOrder(records, structuredTarget, context), 9);
+  assert.equal(api.getNextOrder(records, localOnlyTarget, context), 51);
+  assert.equal(api.getNextOrder(records, otherLocalTarget, context), 71);
 });
 
 test('normaliza estados booleanos y rechaza valores ambiguos', () => {
@@ -3103,16 +3131,22 @@ test('el enriquecimiento de una adscripción por relación expone el local canó
   assert.equal(enriched.filter_sede_id, 'SEDE_1');
 });
 
-test('el orden se calcula por la combinación exacta de relación y local', () => {
+test('los órdenes de una estructura se comparten entre relaciones del mismo local y se aíslan de local-only', () => {
+  const context = assignmentContext();
+  context.estructuraLocal.push({ id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1' });
   const records = [
-    { estructura_local_id: 'REL_1', local_id: '', order: 3 },
-    { estructura_local_id: '', local_id: 'LOC_1', order: 5 },
-    { estructura_local_id: 'REL_1', local_id: 'LOC_1', order: 7 },
-    { estructura_local_id: '', local_id: 'LOC_2', order: 20 }
+    { asignacion_id: 'ASG_1', estructura_local_id: 'REL_1', local_id: '', order: 2 },
+    { asignacion_id: 'ASG_2', estructura_local_id: 'REL_2', local_id: 'LOC_1', order: 7 },
+    { asignacion_id: 'ASG_3', estructura_local_id: '', local_id: 'LOC_1', order: 20 }
   ];
-  assert.equal(api.getNextOrder(records, 'REL_1', ''), 4);
-  assert.equal(api.getNextOrder(records, '', 'LOC_1'), 6);
-  assert.equal(api.getNextOrder(records, 'REL_1', 'LOC_1'), 8);
+  const structured = api.resolveAssignmentLocation(
+    { estructura_local_id: 'REL_1', local_id: '' }, context, true
+  );
+  const localOnly = api.resolveAssignmentLocation(
+    { estructura_local_id: '', local_id: 'LOC_1' }, context, true
+  );
+  assert.equal(api.getNextOrder(records, structured, context), 8);
+  assert.equal(api.getNextOrder(records, localOnly, context), 21);
 });
 
 
@@ -3217,8 +3251,8 @@ function createAssignmentWriteSandbox(context) {
   vmContext._directoryLoadContext_ = () => context;
   vmContext._directoryFindAuthorizedAssignmentById_ = (_context, _authorization, id) =>
     (context.asignaciones || []).find(item => String(item.asignacion_id) === String(id)) || null;
-  vmContext._directoryGetNextOrderForLocation_ = (_context, _authorization, structureLocalId, localId) =>
-    api.getNextOrder(context.asignaciones || [], structureLocalId, localId);
+  vmContext._directoryGetNextOrderForLocation_ = (_context, _authorization, targetLocation) =>
+    api.getNextOrder(context.asignaciones || [], targetLocation, context);
   vmContext._directorySource_ = name => name;
   vmContext._directoryInvalidateCache_ = () => {};
   vmContext._accessRecordIsAllowed_ = () => true;
@@ -3244,32 +3278,51 @@ function createAssignmentWriteSandbox(context) {
 
 
 
-test('_directoryGetNextOrderForLocation_ consulta mediante Core y calcula el orden por adscripción exacta', () => {
+test('_directoryGetNextOrderForLocation_ consulta todas las relaciones físicas del mismo grupo lógico mediante Core', () => {
   const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
+  const context = assignmentContext();
+  context.estructuraLocal.push(
+    { id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1' },
+    { id: 'REL_3', estructura_id: 'EST_2', local_id: 'LOC_1' }
+  );
+  context.estructuraOrg.push({
+    id: 'EST_2', name: 'Otra oficina', parent_id: '', sede_id: 'SEDE_1', tipo_estructura_id: 'TE_1'
+  });
   const candidates = [
     { asignacion_id: 'ASG_1', estructura_local_id: 'REL_1', local_id: '', order: 4 },
-    { asignacion_id: 'ASG_2', estructura_local_id: 'REL_1', local_id: 'LOC_1', order: 40 },
-    { asignacion_id: 'ASG_3', estructura_local_id: '', local_id: 'LOC_1', order: 8 },
-    { asignacion_id: 'ASG_4', estructura_local_id: 'REL_2', local_id: '', order: 70 }
+    { asignacion_id: 'ASG_2', estructura_local_id: 'REL_2', local_id: 'LOC_1', order: 8 },
+    { asignacion_id: 'ASG_3', estructura_local_id: '', local_id: 'LOC_1', order: 12 },
+    { asignacion_id: 'ASG_4', estructura_local_id: 'REL_3', local_id: '', order: 70 }
   ];
   const calls = [];
   vmContext._directoryExecuteAssignmentQuery_ = (...args) => {
     calls.push(args);
-    return { records: candidates, total: candidates.length };
+    const options = args[2];
+    const records = options.estructuraLocalId
+      ? candidates.filter(item => item.estructura_local_id === options.estructuraLocalId)
+      : candidates.filter(item => item.local_id === options.localId);
+    return { records, total: records.length };
   };
+  const structuredTarget = vmContext._directoryResolveAssignmentLocation_(
+    { estructura_local_id: 'REL_2', local_id: 'LOC_1' }, context, true
+  );
+  const localOnlyTarget = vmContext._directoryResolveAssignmentLocation_(
+    { estructura_local_id: '', local_id: 'LOC_1' }, context, true
+  );
 
   const relationOrder = vmContext._directoryGetNextOrderForLocation_(
-    {}, { permissionCode: 'INFORMACION_PERSONAL_EDITAR' }, 'REL_1', ''
+    context, { permissionCode: 'INFORMACION_PERSONAL_CREAR' }, structuredTarget
   );
   const localOrder = vmContext._directoryGetNextOrderForLocation_(
-    {}, { permissionCode: 'INFORMACION_PERSONAL_EDITAR' }, '', 'LOC_1'
+    context, { permissionCode: 'INFORMACION_PERSONAL_CREAR' }, localOnlyTarget
   );
 
-  assert.equal(relationOrder, 5);
-  assert.equal(localOrder, 9);
+  assert.equal(relationOrder, 9);
+  assert.equal(localOrder, 13);
   assert.deepEqual(JSON.parse(JSON.stringify(calls.map(item => item[2]))), [
     { active: 'all', estructuraLocalId: 'REL_1' },
+    { active: 'all', estructuraLocalId: 'REL_2' },
     { active: 'all', localId: 'LOC_1' }
   ]);
   calls.forEach(args => {
