@@ -113,7 +113,7 @@
 
                             <div class="md:col-span-2">
 
-                                <card-grid v-if="sections.find(
+                                <card-list v-if="sections.find(
                                         s =>
                                         s.title ===
                                         'recursos y servicios'
@@ -121,9 +121,10 @@
                                         s =>
                                         s.title ===
                                         'recursos y servicios'
-                                    ).items" title="Recursos y servicios" layout="horizontal"
+                                    ).items" title="Recursos y servicios" variant="grid" layout="horizontal"
                                     :columns="3">
-                                </card-grid>
+
+                                </card-list>
 
                             </div>
 
