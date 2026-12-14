@@ -3568,13 +3568,92 @@ test('Ordenar personal guarda todos los IDs mediante el lote Core y rechaza una 
   assert.equal(auditEvent.accion, 'REORDENAR_ASIGNACIONES_DIRECTORIO');
 });
 
-test('la interfaz expone Ordenar personal solo con la selección orgánica y guarda la lista completa', () => {
+test('Ordenar personal permanece visible y se desactiva hasta seleccionar una unidad terminal', () => {
   assert.match(frontendScript, /label:\s*['"]Ordenar personal['"]/);
-  assert.match(frontendScript, /state\.formAccessCapabilities\.canEdit/);
+  assert.match(frontendScript, /disabled:\s*!orderActionState\.enabled/);
+  assert.match(frontendScript, /title:\s*orderActionState\.message/);
+  assert.match(frontendScript, /icon:\s*['"]format_list_numbered['"]/);
+  assert.doesNotMatch(frontendScript, /icon:\s*['"]list-ordered['"]/);
+  assert.match(viewSource, /id="directoryOrderAvailabilityMessage"/);
   assert.match(frontendScript, /callServer\(\s*['"]getDirectoryPersonnelOrderData['"]/);
   assert.match(frontendScript, /callServer\(\s*['"]saveDirectoryPersonnelOrder['"]/);
   assert.match(frontendScript, /type\s*=\s*['"]search['"]/);
   assert.match(frontendScript, /ordered\.map\(item\s*=>\s*key\(item\.asignacion_id\)\)/);
+  assert.match(uiScriptsSource, /button\.disabled = Boolean\(action\.disabled\)/);
+  assert.match(uiScriptsSource, /if \(action\.title\)/);
+});
+
+test('la habilitación de Ordenar personal exige unidad terminal y reconoce el ámbito estructural terminal', () => {
+  const helperStart = frontendScript.indexOf('function _directoryGetAccessFilterPlan_(');
+  const helperEnd = frontendScript.indexOf('function _directoryBuildLocalHierarchyFilterSets_(', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helperSource = frontendScript.slice(helperStart, helperEnd) +
+    '\nthis.getOrderActionState = _directoryGetPersonnelOrderActionState_;';
+  const context = vm.createContext({});
+  vm.runInContext(helperSource, context);
+  const hierarchyIndex = vm.runInContext(`({
+    structureById: new Map([
+      ['ORG_PARENT', { id: 'ORG_PARENT', sede_id: 'SEDE_1', children: [{ id: 'ORG_LEAF' }] }],
+      ['ORG_LEAF', { id: 'ORG_LEAF', sede_id: 'SEDE_1', children: [] }],
+      ['SCOPE_LEAF', { id: 'SCOPE_LEAF', sede_id: 'SEDE_1', children: [] }],
+      ['SCOPE_PARENT', { id: 'SCOPE_PARENT', sede_id: 'SEDE_1', children: [{ id: 'ORG_LEAF' }] }]
+    ])
+  })`, context);
+  const totalScope = { scopes: [{ type: 'TOTAL', referenceId: '' }] };
+  const common = {
+    canEdit: true,
+    sedeId: 'SEDE_1',
+    localId: 'LOCAL_1',
+    hierarchyIndex,
+    filterContract: totalScope
+  };
+
+  const withoutSelection = context.getOrderActionState(common);
+  assert.equal(withoutSelection.enabled, false);
+  assert.match(withoutSelection.message, /órgano o dependencia del último nivel/i);
+
+  const parentSelection = context.getOrderActionState({
+    ...common,
+    selectedStructureId: 'ORG_PARENT'
+  });
+  assert.equal(parentSelection.enabled, false);
+  assert.match(parentSelection.message, /dependencias hijas/i);
+
+  const leafSelection = context.getOrderActionState({
+    ...common,
+    selectedStructureId: 'ORG_LEAF'
+  });
+  assert.equal(leafSelection.enabled, true);
+  assert.equal(leafSelection.structureId, 'ORG_LEAF');
+
+  const terminalStructureScope = context.getOrderActionState({
+    ...common,
+    localId: '',
+    selectedStructureId: '',
+    filterContract: {
+      scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_LEAF', includeDescendants: true }]
+    }
+  });
+  assert.equal(terminalStructureScope.enabled, true);
+  assert.equal(terminalStructureScope.structureId, 'SCOPE_LEAF');
+
+  const parentStructureScope = context.getOrderActionState({
+    ...common,
+    selectedStructureId: '',
+    filterContract: {
+      scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_PARENT', includeDescendants: false }]
+    }
+  });
+  assert.equal(parentStructureScope.enabled, false);
+  assert.match(parentStructureScope.message, /ámbito corresponde a una unidad/i);
+
+  const missingEditPermission = context.getOrderActionState({
+    ...common,
+    canEdit: false,
+    selectedStructureId: 'ORG_LEAF'
+  });
+  assert.equal(missingEditPermission.enabled, false);
+  assert.match(missingEditPermission.message, /INFORMACION_PERSONAL_EDITAR/);
 });
 
 test('el guardado persiste exactamente los tres modelos de adscripción', () => {
