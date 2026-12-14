@@ -3281,6 +3281,7 @@ function createAssignmentWriteSandbox(context) {
 test('_directoryGetNextOrderForLocation_ consulta todas las ubicaciones físicas de la unidad mediante Core', () => {
   const vmContext = vm.createContext({ SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy } });
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
+  vmContext._directoryAssertPersonnelOrderScope_ = () => true;
   const context = assignmentContext();
   context.locales.push({
     id: 'LOC_2', name: 'Otro local', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
@@ -3405,6 +3406,50 @@ test('editar una asignación la consulta puntualmente y no carga todas las asign
   assert.equal(result.assignment.asignacion_id, 'ASG_025');
 });
 
+test('Ordenar personal rechaza ámbitos LOCAL parciales cuando la unidad tiene varias ubicaciones', () => {
+  const context = vm.createContext({
+    SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  const data = assignmentContext();
+  data.locales.push({
+    id: 'LOC_2', name: 'Local secundario', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
+  });
+  data.estructuraLocal.push({
+    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_2'
+  });
+
+  const authorization = {
+    auth: {
+      moduleAccess: [{
+        modulo_id: 'MOD_INFO_PERSONAL',
+        scopes: [{
+          tipo_ambito_id: 'LOCAL',
+          referencia_id: 'LOC_1',
+          incluir_descendientes: false,
+          active: true
+        }]
+      }]
+    },
+    moduleId: 'MOD_INFO_PERSONAL'
+  };
+  assert.throws(
+    () => context._directoryAssertPersonnelOrderScope_('EST_1', 'SEDE_1', authorization, data),
+    /ámbito sobre todas las ubicaciones físicas/
+  );
+
+  authorization.auth.moduleAccess[0].scopes.push({
+    tipo_ambito_id: 'LOCAL',
+    referencia_id: 'LOC_2',
+    incluir_descendientes: false,
+    active: true
+  });
+  assert.equal(
+    context._directoryAssertPersonnelOrderScope_('EST_1', 'SEDE_1', authorization, data),
+    true
+  );
+});
+
 test('Ordenar personal recupera todas las relaciones de la unidad seleccionada y exige permiso EDITAR', () => {
   const context = vm.createContext({
     SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
@@ -3431,7 +3476,16 @@ test('Ordenar personal recupera todas las relaciones de la unidad seleccionada y
   let requiredPermission = '';
   context._directoryAuthorizationContext_ = permission => {
     requiredPermission = permission;
-    return { auth: {}, moduleId: 'MOD_INFO_PERSONAL', permissionCode: permission };
+    return {
+      auth: {
+        moduleAccess: [{
+          modulo_id: 'MOD_INFO_PERSONAL',
+          scopes: [{ tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1', active: true }]
+        }]
+      },
+      moduleId: 'MOD_INFO_PERSONAL',
+      permissionCode: permission
+    };
   };
   context._directoryLoadContext_ = options => {
     assert.equal(options.includeAssignments, false);
@@ -3517,8 +3571,8 @@ test('Ordenar personal guarda todos los IDs mediante el lote Core y rechaza una 
 test('la interfaz expone Ordenar personal solo con la selección orgánica y guarda la lista completa', () => {
   assert.match(frontendScript, /label:\s*['"]Ordenar personal['"]/);
   assert.match(frontendScript, /state\.formAccessCapabilities\.canEdit/);
-  assert.match(frontendScript, /callServer\(['"]getDirectoryPersonnelOrderData['"]/);
-  assert.match(frontendScript, /callServer\(['"]saveDirectoryPersonnelOrder['"]/);
+  assert.match(frontendScript, /callServer\(\s*['"]getDirectoryPersonnelOrderData['"]/);
+  assert.match(frontendScript, /callServer\(\s*['"]saveDirectoryPersonnelOrder['"]/);
   assert.match(frontendScript, /type\s*=\s*['"]search['"]/);
   assert.match(frontendScript, /ordered\.map\(item\s*=>\s*key\(item\.asignacion_id\)\)/);
 });
