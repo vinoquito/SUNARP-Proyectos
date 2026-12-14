@@ -3509,7 +3509,7 @@ test('Ordenar personal recupera todas las relaciones de la unidad seleccionada y
   assert.equal(requiredPermission, 'INFORMACION_PERSONAL_EDITAR');
   assert.deepEqual(queried, ['REL_1', 'REL_2']);
   assert.equal(result.total, 2);
-  assert.deepEqual(result.assignments.map(item => item.asignacion_id), ['ASG_2', 'ASG_1']);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.assignments.map(item => item.asignacion_id))), ['ASG_2', 'ASG_1']);
   assert.equal(result.assignments.some(item => item.active === false), true,
     'La lista incluye asignaciones inactivas existentes para conservar la secuencia completa.');
 });
