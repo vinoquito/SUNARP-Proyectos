@@ -3656,10 +3656,13 @@ test('una nueva asignación usa el máximo del grupo local + estructura aunque c
   assert.equal(fixture.writes[0].record.order, 9);
 });
 
-test('cambiar la relación física sin cambiar local y estructura conserva el orden existente', () => {
+test('mover una asignación entre locales de la misma unidad conserva el orden de la unidad', () => {
   const context = assignmentContext();
+  context.locales.push({
+    id: 'LOC_2', name: 'Local secundario', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
+  });
   context.estructuraLocal.push({
-    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1'
+    id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_2'
   });
   context.asignaciones = [{
     asignacion_id: 'ASG_043', persona_id: 'PER_001', cargo_id: 'CAR_001',
@@ -3669,9 +3672,10 @@ test('cambiar la relación física sin cambiar local y estructura conserva el or
   fixture.context.saveDirectoryAssignment({
     asignacion_id: 'ASG_043',
     estructura_local_id: 'REL_2',
-    local_id: 'LOC_1'
+    local_id: 'LOC_2'
   });
   assert.equal(fixture.writes[0].patch.estructura_local_id, 'REL_2');
+  assert.equal(fixture.writes[0].patch.local_id, 'LOC_2');
   assert.equal(fixture.writes[0].patch.order, 6);
 });
 
