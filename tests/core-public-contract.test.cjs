@@ -54,6 +54,7 @@ test('el inventario público de SUNARP Core coincide con el contrato documentado
     'syncRecordsByKey',
     'updateRecord',
     'updateRecordByFields',
+    'updateRecordsByIdBatch',
     'validateRecord'
   ].sort();
 
@@ -132,7 +133,7 @@ test('el documento del contrato declara exactamente los métodos públicos y sus
   for (const match of section[1].matchAll(rowPattern)) {
     documented.set(match[1], match[2]);
   }
-  assert.equal(documented.size, 36, 'El inventario documentado debe contener las 36 funciones públicas.');
+  assert.equal(documented.size, 37, 'El inventario documentado debe contener las 37 funciones públicas.');
 
   const declarations = new Map();
   for (const file of collectFiles(coreDir, new Set(['.js']))) {
