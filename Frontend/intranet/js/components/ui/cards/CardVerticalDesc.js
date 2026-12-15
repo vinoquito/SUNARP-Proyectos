@@ -26,6 +26,7 @@ const CardVerticalDesc = {
               :rel="isLinkAvailable(item.url) && item.target === '_blank' ? 'noopener noreferrer' : null"
               :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
               :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
+          :tabindex="isLinkAvailable(item.url) ? null : 0"
               :class="['flex items-center justify-between gap-4 group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']">
 
               <div class="flex-1">
