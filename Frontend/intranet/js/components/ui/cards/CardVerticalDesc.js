@@ -1,7 +1,7 @@
 const CardVerticalDesc = {
     props: ['title', 'items'],
     template: `
-    <div class="h-full w-full flex flex-col bg-white">
+    <div class="sunarp-card-surface h-full w-full flex flex-col bg-white">
 
       <div class="px-6 pt-4 pb-2">
         <h2 class="text-gray-800 font-bold text-xl">{{ title }}</h2>
