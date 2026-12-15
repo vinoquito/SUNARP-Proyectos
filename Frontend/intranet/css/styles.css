@@ -379,6 +379,11 @@ body {
         transform 180ms ease;
 }
 
+/* Mantiene el acento lateral de las tarjetas del grupo Hoy. */
+.sunarp-card-surface.card-persona-card--today {
+    border-left-width: 3px;
+}
+
 .sunarp-card-surface:hover,
 .sunarp-card-surface:focus-within,
 .sunarp-card-surface:focus-visible {
