@@ -434,3 +434,11 @@ body {
 .sunarp-link-unavailable [class*="group-hover"] {
     color: #8a918d !important;
 }
+
+
+.sunarp-link-unavailable:hover,
+.sunarp-link-unavailable:focus {
+    border-color: #e2e8e2 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
