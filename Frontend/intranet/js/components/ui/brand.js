@@ -19,7 +19,7 @@ const Brand = {
 
             <span
                 
-                class="mt-0.5 text-lg whitespace-nowrap text-sunarp-turquoise"
+                class="mt-0.5 text-lg leading-tight whitespace-normal sm:whitespace-nowrap text-sunarp-turquoise"
             >
                 para la gestión del conocimiento
             </span>
