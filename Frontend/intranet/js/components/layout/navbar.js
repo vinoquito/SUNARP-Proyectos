@@ -9,12 +9,25 @@ const NavBarIntranet = {
             default: () => []
         }
     },
+
+    methods: {
+        getBrandImageUrl() {
+            if (!this.brand?.image_id) {
+                return '';
+            }
+
+            return typeof buildImageUrl === 'function'
+                ? buildImageUrl(this.brand.image_id)
+                : '';
+        }
+    },
+
     template: `
         <nav class="col-span-2 row-start-1 bg-white border-b border-gray-200 flex items-center px-4">
             <div class="w-full px-3 py-3 lg:px-5 lg:pl-3">
                 <div class="flex items-center justify-between w-full">
 
-                    <div class="flex items-center justify-start rtl:justify-end">
+                    <div class="flex min-w-0 items-center justify-start rtl:justify-end">
 
                         <button data-drawer-target="top-bar-sidebar"
                             data-drawer-toggle="top-bar-sidebar"
@@ -39,12 +52,15 @@ const NavBarIntranet = {
                         </div>
                     </div>
 
-                    <div class="flex items-center">
+                    <div
+                        v-if="getBrandImageUrl()"
+                        class="flex shrink-0 items-center"
+                    >
                         <div class="flex items-center ms-3">
                             <img
-                                src="/intranet/imagenes/ui/sunarp-logo.svg"
-                                alt="SUNARP"
-                                class="h-12 w-auto object-contain"
+                                :src="getBrandImageUrl()"
+                                :alt="brand.image_name || brand.text || 'Marca institucional'"
+                                class="h-12 w-auto max-w-32 object-contain"
                             />
                         </div>
                     </div>
