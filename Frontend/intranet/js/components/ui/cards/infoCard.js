@@ -139,12 +139,9 @@ const InfoCard = {
                                 :aria-disabled="isLinkAvailable(item.value) ? null : 'true'"
                                 :tabindex="isLinkAvailable(item.value) ? null : 0"
                                 :class="[
-                                    inline-flex
-                                    items-center
-                                    gap-1
-                                    text-blue-600
-                                    hover:underline
-                                ', isLinkAvailable(item.value) ? '' : 'sunarp-link-unavailable']"
+                                    'inline-flex items-center gap-1 text-blue-600 hover:underline',
+                                    isLinkAvailable(item.value) ? '' : 'sunarp-link-unavailable'
+                                ]"
                             >
 
                                 <span>
