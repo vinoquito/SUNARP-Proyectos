@@ -366,3 +366,46 @@ body {
 @media(max-width:520px){
  .app-slider-card-item .card-persona-footer{margin-left:calc(80px + .9rem)}
 }
+
+
+/* Tratamiento visual común para las tarjetas de la intranet. */
+.sunarp-card-surface {
+    border: 1px solid #e2e8e2;
+    border-radius: 0.5rem;
+    box-shadow: 0 2px 8px rgb(50 60 55 / 7%);
+    transition:
+        border-color 180ms ease,
+        box-shadow 180ms ease,
+        transform 180ms ease;
+}
+
+.sunarp-card-surface:hover,
+.sunarp-card-surface:focus-within,
+.sunarp-card-surface:focus-visible {
+    border-color: var(--sunarp-green);
+    box-shadow:
+        0 0 0 1px rgb(142 195 33 / 28%),
+        0 8px 20px rgb(50 60 55 / 15%);
+}
+
+.sunarp-card-surface--interactive:hover,
+.sunarp-card-surface--interactive:focus-visible {
+    transform: translateY(-2px);
+}
+
+.sunarp-card-surface:focus-visible,
+.sunarp-card-surface:focus-within {
+    outline: 2px solid rgb(142 195 33 / 35%);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sunarp-card-surface {
+        transition: none;
+    }
+
+    .sunarp-card-surface--interactive:hover,
+    .sunarp-card-surface--interactive:focus-visible {
+        transform: none;
+    }
+}
