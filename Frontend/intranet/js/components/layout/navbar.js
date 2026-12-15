@@ -12,7 +12,7 @@ const NavBarIntranet = {
 
     template: `
         <nav class="col-span-2 row-start-1 bg-white border-b border-gray-200 flex items-center px-4">
-            <div class="w-full px-3 py-3 lg:px-5 lg:pl-3">
+            <div class="w-full px-3 py-4 lg:px-5 lg:pl-3">
                 <div class="flex items-center justify-between w-full">
 
                     <div class="flex min-w-0 items-center justify-start rtl:justify-end">
