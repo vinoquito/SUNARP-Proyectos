@@ -85,6 +85,8 @@ const DataList = {
 
                 :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
 
+                :tabindex="isLinkAvailable(item.url) ? null : 0"
+
                 :class="['flex items-start gap-2 group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']">
 
                 <!-- ICON -->
