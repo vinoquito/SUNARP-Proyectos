@@ -34,19 +34,9 @@ const NavBarIntranet = {
 
                     </div>
 
-                    <div class="flex-1 flex justify-center">
-                        <div class="flex gap-2">
+                    <div class="flex shrink-0 items-center justify-end">
+                        <div class="flex items-center gap-2">
                             <social-links :items="socialItems"></social-links>
-                        </div>
-                    </div>
-
-                    <div class="flex shrink-0 items-center">
-                        <div class="flex items-center ms-3">
-                            <img
-                                src="/intranet/imagenes/ui/sunarp-logo.svg"
-                                alt="SUNARP"
-                                class="h-12 w-auto object-contain"
-                            />
                         </div>
                     </div>
 
