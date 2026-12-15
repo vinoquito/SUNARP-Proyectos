@@ -7,6 +7,11 @@ const CardGridCompact = {
   },
 
   methods: {
+    isLinkAvailable(url) {
+      const value = String(url ?? '').trim();
+      return value !== '' && value !== '#';
+    },
+
     getMoreUrl() {
       if (this.moreUrl) return this.moreUrl;
       const slug = this.title
@@ -33,13 +38,16 @@ const CardGridCompact = {
       </h2>
 
       <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
-        <a 
+        <component
+          :is="isLinkAvailable(item.url) ? 'a' : 'div'"
           v-for="(item, i) in items"
           :key="i"
-          :href="item.url"
-          :target="item.target"
-          :rel="item.target === '_blank' ? 'noopener noreferrer' : null"
-          class="flex flex-col items-center text-center group"
+          :href="isLinkAvailable(item.url) ? item.url : null"
+          :target="isLinkAvailable(item.url) ? item.target : null"
+          :rel="isLinkAvailable(item.url) && item.target === '_blank' ? 'noopener noreferrer' : null"
+          :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
+          :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
+          :class="['flex flex-col items-center text-center group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']"
         >
           <svg class="w-8 h-8 mb-2 stroke-current fill-none stroke-[1.5]
                       text-gray-500 group-hover:text-blue-600 transition-colors">
@@ -48,7 +56,7 @@ const CardGridCompact = {
           <span class="text-gray-600 text-sm group-hover:text-blue-600 group-hover:underline transition-colors">
             {{ item.text }}
           </span>
-        </a>
+        </component>
       </div>
 
       <!-- Enlace "ver más..." debajo y a la derecha -->
