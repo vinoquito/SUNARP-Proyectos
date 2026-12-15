@@ -47,6 +47,7 @@ const CardGridCompact = {
           :rel="isLinkAvailable(item.url) && item.target === '_blank' ? 'noopener noreferrer' : null"
           :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
           :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
+          :tabindex="isLinkAvailable(item.url) ? null : 0"
           :class="['flex flex-col items-center text-center group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']"
         >
           <svg class="w-8 h-8 mb-2 stroke-current fill-none stroke-[1.5]
