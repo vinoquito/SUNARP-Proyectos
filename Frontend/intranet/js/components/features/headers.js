@@ -18,16 +18,17 @@ const PageHeader = {
 
             <div
                 class="
-                    mt-1
-                    h-1.5
+                    mt-2
+                    h-1
                     w-10
+                    rounded-full
                     bg-sunarp-green
                 "
             ></div>
 
             <h2
                 v-if="subtitle"
-                class="text-xl tracking-wide text-gray-600">
+                class="mt-2 text-xl tracking-wide text-gray-600">
 
                 {{ subtitle }}
 
@@ -35,7 +36,7 @@ const PageHeader = {
 
             <p
                 v-if="description"
-                class="mt-4 text-base text-gray-600">
+                class="mt-5 text-base text-gray-600">
 
                 {{ description }}
 
