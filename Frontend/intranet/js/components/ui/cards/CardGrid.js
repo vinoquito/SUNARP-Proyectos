@@ -18,6 +18,13 @@ const CardGrid = {
 
   },
 
+  methods: {
+    isLinkAvailable(url) {
+      const value = String(url ?? '').trim();
+      return value !== '' && value !== '#';
+    }
+  },
+
   computed: {
 
     gridClass() {
@@ -64,17 +71,19 @@ const CardGrid = {
           'md:' + gridClass
         ]">
 
-        <a
+        <component
+          :is="isLinkAvailable(item.url) ? 'a' : 'div'"
           v-for="(item, i) in items"
           :key="i"
-          :href="item.url"
-          :target="item.target"
-          :rel="item.target === '_blank'
-            ? 'noopener noreferrer'
-            : null"
+          :href="isLinkAvailable(item.url) ? item.url : null"
+          :target="isLinkAvailable(item.url) ? item.target : null"
+          :rel="isLinkAvailable(item.url) && item.target === '_blank' ? 'noopener noreferrer' : null"
+          :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
+          :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
           :class="[
             'group',
-            'sunarp-card-surface sunarp-card-surface--interactive border border-gray-200 bg-gray-50 p-4 hover:shadow-md transition',
+            'sunarp-card-surface border border-gray-200 bg-gray-50 p-4 transition',
+            isLinkAvailable(item.url) ? 'sunarp-card-surface--interactive hover:shadow-md' : 'sunarp-link-unavailable',
             cardClass
           ]">
 
@@ -116,7 +125,7 @@ const CardGrid = {
 
           </div>
 
-        </a>
+        </component>
 
       </div>
 
