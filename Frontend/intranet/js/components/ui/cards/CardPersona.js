@@ -178,7 +178,7 @@ const CardPersona = {
                 <article
                     v-for="(item, index) in items"
                     :key="item.raw?.id || item.imageId || index"
-                    class="card-persona-card"
+                    class="card-persona-card sunarp-card-surface"
                     :class="{ 'card-persona-card--today': isTodayGroup, 'card-persona-card--birthday': isBirthdayCard }"
                     :style="getCardStyle()"
                 >
