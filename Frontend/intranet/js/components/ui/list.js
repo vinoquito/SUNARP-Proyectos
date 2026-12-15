@@ -29,6 +29,11 @@ const DataList = {
 
         },
 
+        isLinkAvailable(url) {
+            const value = String(url ?? '').trim();
+            return value !== '' && value !== '#';
+        },
+
         getListClass(type) {
 
             switch (type) {
@@ -70,13 +75,17 @@ const DataList = {
 
             <component
 
-                :is="item.url ? 'a' : 'div'"
+                :is="isLinkAvailable(item.url) ? 'a' : 'div'"
 
-                :href="item.url"
+                :href="isLinkAvailable(item.url) ? item.url : null"
 
-                :target="item.target || '_self'"
+                :target="isLinkAvailable(item.url) ? (item.target || '_self') : null"
 
-                class="flex items-start gap-2 group">
+                :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
+
+                :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
+
+                :class="['flex items-start gap-2 group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']">
 
                 <!-- ICON -->
                 <svg
@@ -108,7 +117,7 @@ const DataList = {
 
                             class="text-base font-normal text-gray-700 leading-6"
 
-                            :class="item.url
+                            :class="isLinkAvailable(item.url)
                                 ? 'text-blue-600 hover:text-blue-800 underline'
                                 : ''">
 
