@@ -2,7 +2,7 @@ const CardVerticalSimple = {
   props: ['title', 'items'],
 
   template: `
-    <div class="border border-gray-200 shadow-lg bg-white flex flex-col">
+    <div class="sunarp-card-surface border border-gray-200 shadow-lg bg-white flex flex-col">
 
       <div class="px-6 pt-4 pb-2">
         <h2 class="text-gray-800 font-bold text-xl">{{ title }}</h2>
