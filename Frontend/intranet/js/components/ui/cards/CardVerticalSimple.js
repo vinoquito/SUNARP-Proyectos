@@ -27,6 +27,7 @@ const CardVerticalSimple = {
             :rel="isLinkAvailable(item.url) && item.target === '_blank' ? 'noopener noreferrer' : null"
             :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
             :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
+          :tabindex="isLinkAvailable(item.url) ? null : 0"
             :class="['flex items-center justify-between group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']">
               
             <span class="text-gray-700 font-medium group-hover:text-blue-600 group-hover:underline transition-colors">
