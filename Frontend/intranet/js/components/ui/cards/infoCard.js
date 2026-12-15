@@ -23,6 +23,11 @@ const InfoCard = {
 
             return item.value ?? '-';
 
+        },
+
+        isLinkAvailable(url) {
+            const value = String(url ?? '').trim();
+            return value !== '' && value !== '#';
         }
 
     },
@@ -126,16 +131,19 @@ const InfoCard = {
                             class="mt-2"
                         >
 
-                            <a
-                                :href="item.value"
-                                :target="item.target || '_blank'"
-                                class="
+                            <component
+                                :is="isLinkAvailable(item.value) ? 'a' : 'span'"
+                                :href="isLinkAvailable(item.value) ? item.value : null"
+                                :target="isLinkAvailable(item.value) ? (item.target || '_blank') : null"
+                                :title="isLinkAvailable(item.value) ? null : 'No disponible, sección en construcción'"
+                                :aria-disabled="isLinkAvailable(item.value) ? null : 'true'"
+                                :class="[
                                     inline-flex
                                     items-center
                                     gap-1
                                     text-blue-600
                                     hover:underline
-                                "
+                                ', isLinkAvailable(item.value) ? '' : 'sunarp-link-unavailable']"
                             >
 
                                 <span>
@@ -163,7 +171,7 @@ const InfoCard = {
 
                                 </svg>
 
-                            </a>
+                            </component>
 
                         </div>
 
