@@ -51,7 +51,7 @@ const CardGrid = {
   },
 
   template: `
-    <div class="border border-gray-200 bg-white shadow-sm p-6">
+    <div class="sunarp-card-surface border border-gray-200 bg-white shadow-sm p-6">
 
       <h2 class="text-gray-800 font-bold text-xl mb-6">
         {{ title }}
@@ -74,7 +74,7 @@ const CardGrid = {
             : null"
           :class="[
             'group',
-            'border border-gray-200 bg-gray-50 p-4 hover:shadow-md transition',
+            'sunarp-card-surface sunarp-card-surface--interactive border border-gray-200 bg-gray-50 p-4 hover:shadow-md transition',
             cardClass
           ]">
 
