@@ -414,3 +414,23 @@ body {
         transform: none;
     }
 }
+
+
+/* Enlaces provisionales: visibles, pero sin navegación ni apariencia interactiva. */
+.sunarp-link-unavailable {
+    color: #8a918d !important;
+    cursor: not-allowed !important;
+    text-decoration: none !important;
+    opacity: 0.78;
+}
+
+.sunarp-link-unavailable:hover,
+.sunarp-link-unavailable:focus {
+    color: #8a918d !important;
+    text-decoration: none !important;
+}
+
+.sunarp-link-unavailable svg,
+.sunarp-link-unavailable [class*="group-hover"] {
+    color: #8a918d !important;
+}
