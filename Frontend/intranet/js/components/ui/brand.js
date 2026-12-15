@@ -11,17 +11,20 @@ const Brand = {
             :href="brand.url_destination || '/intranet/'"
             :target="brand.target || '_self'"
             :rel="brand.target === '_blank' ? 'noopener noreferrer' : null"
-            class="flex flex-col ms-2 md:me-24"
+            class="flex min-w-0 flex-col ms-2 md:me-24"
         >
-            <span class="text-xl font-semibold whitespace-nowrap text-sunarp-gray">
-                Intranet Sunarp
+            <span
+                v-if="brand.text"
+                class="text-xl font-semibold whitespace-nowrap text-sunarp-gray"
+            >
+                {{ brand.text }}
             </span>
 
             <span
-                
-                class="mt-0.5 text-lg leading-tight whitespace-normal sm:whitespace-nowrap text-sunarp-turquoise"
+                v-if="brand.description"
+                class="mt-0.5 text-lg font-bold leading-tight whitespace-normal sm:whitespace-nowrap text-sunarp-turquoise"
             >
-                para la gestión del conocimiento
+                {{ brand.description }}
             </span>
         </a>
     `
