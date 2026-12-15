@@ -14,14 +14,14 @@ const Brand = {
             class="flex flex-col ms-2 md:me-24"
         >
             <span class="text-xl font-semibold whitespace-nowrap text-sunarp-gray">
-                {{ brand.text }}
+                Intranet Sunarp
             </span>
 
             <span
-                v-if="brand.description"
-                class="mt-0.5 text-base whitespace-nowrap text-sunarp-green"
+                
+                class="mt-0.5 text-lg whitespace-nowrap text-sunarp-turquoise"
             >
-                {{ brand.description }}
+                para la gestión del conocimiento
             </span>
         </a>
     `
