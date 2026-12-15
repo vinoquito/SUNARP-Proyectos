@@ -137,6 +137,7 @@ const InfoCard = {
                                 :target="isLinkAvailable(item.value) ? (item.target || '_blank') : null"
                                 :title="isLinkAvailable(item.value) ? null : 'No disponible, sección en construcción'"
                                 :aria-disabled="isLinkAvailable(item.value) ? null : 'true'"
+                                :tabindex="isLinkAvailable(item.value) ? null : 0"
                                 :class="[
                                     inline-flex
                                     items-center
