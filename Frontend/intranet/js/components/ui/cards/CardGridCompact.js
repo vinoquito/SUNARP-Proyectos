@@ -21,7 +21,7 @@ const CardGridCompact = {
   },
 
   template: `
-    <div class="border border-gray-200 bg-white p-4 hover:shadow-md transition">
+    <div class="sunarp-card-surface border border-gray-200 bg-white p-4 hover:shadow-md transition">
       <h2 class="text-gray-800 font-bold text-lg mb-4 flex items-center">
         <span v-if="items[0]?.groupIcon" 
               v-html="items[0].groupIcon"
