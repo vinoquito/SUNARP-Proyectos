@@ -1,5 +1,11 @@
 const CardVerticalDesc = {
     props: ['title', 'items'],
+    methods: {
+        isLinkAvailable(url) {
+            const value = String(url ?? '').trim();
+            return value !== '' && value !== '#';
+        }
+    },
     template: `
     <div class="sunarp-card-surface h-full w-full flex flex-col bg-white">
 
@@ -13,13 +19,14 @@ const CardVerticalDesc = {
         <template v-for="(item, i) in items">
 
           <div class="py-3">
-            <a
-              :href="item.url"
-              :target="item.target"
-              :rel="item.target === '_blank'
-                  ? 'noopener noreferrer'
-                  : null"
-              class="flex items-center justify-between gap-4 group">
+            <component
+              :is="isLinkAvailable(item.url) ? 'a' : 'div'"
+              :href="isLinkAvailable(item.url) ? item.url : null"
+              :target="isLinkAvailable(item.url) ? item.target : null"
+              :rel="isLinkAvailable(item.url) && item.target === '_blank' ? 'noopener noreferrer' : null"
+              :title="isLinkAvailable(item.url) ? null : 'No disponible, sección en construcción'"
+              :aria-disabled="isLinkAvailable(item.url) ? null : 'true'"
+              :class="['flex items-center justify-between gap-4 group', isLinkAvailable(item.url) ? '' : 'sunarp-link-unavailable']">
 
               <div class="flex-1">
                 <h3 class="text-gray-800 font-semibold text-lg group-hover:text-blue-600 group-hover:underline transition-colors">
@@ -36,7 +43,7 @@ const CardVerticalDesc = {
                   <use :href="'/intranet/imagenes/iconos/icons.svg#' + item.icon"></use>
               </svg>
 
-            </a>
+            </component>
           </div>
 
           <hr
