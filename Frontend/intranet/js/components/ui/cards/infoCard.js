@@ -36,6 +36,7 @@ const InfoCard = {
                 shadow-sm
                 border
                 border-gray-200
+                sunarp-card-surface
             "
         >
 
