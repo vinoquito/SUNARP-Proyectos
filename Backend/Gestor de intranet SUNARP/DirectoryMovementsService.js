@@ -7,7 +7,7 @@
  */
 
 const DIRECTORY_MOVEMENTS_CONFIG = Object.freeze({
-  sourceKey: 'APP_DATA',
+  sourceKey: 'DIRECTORY',
   sheet: 'solicitudes_movimientos_personal',
   permission: 'INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR',
   moduleId: 'MOD_INFO_PERSONAL',
@@ -51,7 +51,7 @@ const DIRECTORY_MOVEMENT_SCHEMA = Object.freeze({
   solicitud_id: { label: 'Identificador de solicitud', required: true, type: 'string', maxLength: 30 },
   persona_id: { label: 'Persona', required: true, type: 'string', maxLength: 30 },
   tipo_movimiento_id: { label: 'Tipo de movimiento', required: true, type: 'string' },
-  asignacion_origen_id: { label: 'Asignación de origen', required: true, type: 'string', maxLength: 30 },
+  asignacion_origen_id: { label: 'Asignación de origen', type: 'string', maxLength: 30 },
   estructura_local_destino_id: { label: 'Relación estructura-local de destino', type: 'string', maxLength: 100 },
   local_destino_id: { label: 'Local de destino', type: 'string', maxLength: 100 },
   cargo_destino_id: { label: 'Cargo de destino', required: true, type: 'string', maxLength: 100 },
@@ -80,8 +80,10 @@ function _directoryMovementAssertSheet_() {
   return _directoryMovementSource_();
 }
 
-function _directoryMovementAuthorization_() {
-  return _directoryAuthorizationContext_(DIRECTORY_MOVEMENTS_CONFIG.permission);
+function _directoryMovementAuthorization_(permissionCode) {
+  return _directoryAuthorizationContext_(
+    _directoryText_(permissionCode) || DIRECTORY_MOVEMENTS_CONFIG.permission
+  );
 }
 
 function _directoryMovementContext_() {
@@ -89,7 +91,7 @@ function _directoryMovementContext_() {
     includePersonalData: false,
     includePeople: true,
     includeAssignments: true,
-    includeDocumentTypes: false,
+    includeDocumentTypes: true,
     validateSnapshot: false
   });
 }
@@ -223,6 +225,7 @@ function _directoryMovementNormalizePayload_(payload, context, authorization) {
     throw new Error('Debes proporcionar los datos del movimiento.');
   }
   _directoryAssertAllowedFields_(payload, [
+    'solicitud_desde',
     'persona_id',
     'tipo_movimiento_id',
     'asignacion_origen_id',
@@ -238,30 +241,55 @@ function _directoryMovementNormalizePayload_(payload, context, authorization) {
     'observaciones'
   ], 'solicitudes de movimientos de personal');
 
+  const mode = _directoryText_(payload.solicitud_desde).toUpperCase();
+  if (!['ORIGEN', 'DESTINO', 'ADMINISTRACION'].includes(mode)) {
+    throw new Error('Indica si la solicitud se presenta desde el origen o desde el destino.');
+  }
+
   const typeId = _directoryText_(payload.tipo_movimiento_id).toUpperCase();
   if (!DIRECTORY_MOVEMENT_TYPES.includes(typeId)) {
     throw new Error('Selecciona un tipo de movimiento válido: Destaque, Rotación o Concurso.');
   }
 
-  const source = _directoryMovementFindAssignment_(payload.asignacion_origen_id);
-  if (!_directoryIsActive_(source)) {
-    throw new Error('La asignación de origen ya no está activa. Actualiza la información antes de continuar.');
+  const originId = _directoryText_(payload.asignacion_origen_id);
+  if (mode === 'ORIGEN' && !originId) {
+    throw new Error('Selecciona la asignación activa desde la que solicitas el movimiento.');
+  }
+  if (mode === 'DESTINO' && originId) {
+    throw new Error('Una solicitud presentada desde el destino no debe declarar la asignación de origen.');
+  }
+  if (mode === 'ADMINISTRACION' && !originId) {
+    throw new Error('Administración debe identificar la asignación de origen antes de completar la solicitud.');
   }
 
-  const personaId = _directoryKey_(source.persona_id);
-  const requestedPersonaId = _directoryText_(payload.persona_id);
-  if (requestedPersonaId && requestedPersonaId !== personaId) {
-    throw new Error('La asignación de origen no pertenece a la persona seleccionada.');
+  let source = null;
+  let sourceLocation = null;
+  let personaId = _directoryKey_(payload.persona_id);
+  if (originId) {
+    source = _directoryMovementFindAssignment_(originId);
+    if (!_directoryIsActive_(source)) {
+      throw new Error('La asignación de origen ya no está activa. Actualiza la información antes de continuar.');
+    }
+    const sourcePersonaId = _directoryKey_(source.persona_id);
+    if (personaId && personaId !== sourcePersonaId) {
+      throw new Error('La asignación de origen no pertenece a la persona seleccionada.');
+    }
+    personaId = sourcePersonaId;
+    sourceLocation = _directoryResolveAssignmentLocation_(source, context, true);
+    if (mode === 'ORIGEN' || mode === 'ADMINISTRACION') {
+      _directoryMovementAssertScope_(
+        authorization,
+        _directoryMovementScopeRecord_(personaId, source.asignacion_id, sourceLocation),
+        'La asignación de origen está fuera de tus ámbitos de acceso.'
+      );
+    }
+  } else if (mode !== 'DESTINO') {
+    throw new Error('No se pudo determinar la asignación de origen.');
   }
 
+  if (!personaId) throw new Error('Identifica a la persona que se solicita trasladar.');
   const person = _directoryFindPersonById_(personaId);
-  if (!person) throw new Error('La asignación de origen no tiene una persona válida.');
-  const sourceLocation = _directoryResolveAssignmentLocation_(source, context, true);
-  _directoryMovementAssertScope_(
-    authorization,
-    _directoryMovementScopeRecord_(personaId, source.asignacion_id, sourceLocation),
-    'La asignación de origen está fuera de tus ámbitos de acceso.'
-  );
+  if (!person) throw new Error('No se encontró la persona vinculada a la solicitud.');
 
   const relationId = _directoryText_(payload.estructura_local_destino_id);
   const requestedLocalId = _directoryText_(payload.local_destino_id);
@@ -293,11 +321,15 @@ function _directoryMovementNormalizePayload_(payload, context, authorization) {
   };
   _directoryValidateAssignmentReferences_(targetAssignment, context);
 
-  _directoryMovementAssertScope_(
-    authorization,
-    _directoryMovementScopeRecord_(personaId, '', targetLocation),
-    'El destino está fuera de tus ámbitos de acceso.'
-  );
+  // Cada solicitante acredita el ámbito desde el que presenta la petición.
+  // Administración validará ambos extremos al completar/revisar la solicitud.
+  if (mode === 'DESTINO' || mode === 'ADMINISTRACION') {
+    _directoryMovementAssertScope_(
+      authorization,
+      _directoryMovementScopeRecord_(personaId, '', targetLocation),
+      'El destino está fuera de tus ámbitos de acceso.'
+    );
+  }
 
   const startDate = _directoryMovementNormalizeDate_(payload.fecha_inicio, 'La fecha de inicio', false);
   const endDate = _directoryMovementNormalizeDate_(payload.fecha_fin_prevista, 'La fecha de fin prevista', true);
@@ -313,7 +345,7 @@ function _directoryMovementNormalizePayload_(payload, context, authorization) {
   const record = {
     persona_id: personaId,
     tipo_movimiento_id: typeId,
-    asignacion_origen_id: _directoryKey_(source.asignacion_id),
+    asignacion_origen_id: originId ? _directoryKey_(source.asignacion_id) : '',
     estructura_local_destino_id: relationId,
     local_destino_id: localId,
     cargo_destino_id: cargoId,
@@ -333,7 +365,14 @@ function _directoryMovementNormalizePayload_(payload, context, authorization) {
     throw new Error('Las observaciones no deben exceder 1000 caracteres.');
   }
 
-  return { record: record, person: person, source: source, sourceLocation: sourceLocation, targetLocation: targetLocation };
+  return {
+    record: record,
+    person: person,
+    source: source,
+    sourceLocation: sourceLocation,
+    targetLocation: targetLocation,
+    requestMode: mode
+  };
 }
 
 function _directoryMovementAssertNoPending_(sourceAssignmentId, requests, excludeSolicitudId) {
@@ -349,6 +388,25 @@ function _directoryMovementAssertNoPending_(sourceAssignmentId, requests, exclud
       _directoryKey_(matches[0].solicitud_id) + '.');
   }
 }
+
+function _directoryMovementAssertNoPendingDestination_(personaId, target, requests, excludeSolicitudId) {
+  const personId = _directoryKey_(personaId);
+  const relationId = _directoryKey_(target && target.estructura_local_destino_id);
+  const localId = _directoryKey_(target && target.local_destino_id);
+  const excluded = _directoryKey_(excludeSolicitudId);
+  const duplicate = (requests || []).find(item =>
+    _directoryKey_(item.persona_id) === personId &&
+    _directoryKey_(item.estructura_local_destino_id) === relationId &&
+    _directoryKey_(item.local_destino_id) === localId &&
+    _directoryKey_(item.solicitud_id) !== excluded &&
+    ['PENDIENTE', 'OBSERVADA'].includes(_directoryText_(item.estado).toUpperCase())
+  );
+  if (duplicate) {
+    throw new Error('Ya existe una solicitud pendiente para esta persona y este destino: ' +
+      _directoryKey_(duplicate.solicitud_id) + '.');
+  }
+}
+
 
 function _directoryMovementInsert_(values, requests, authorization, event) {
   const source = _directoryMovementAssertSheet_();
@@ -376,6 +434,12 @@ function _directoryMovementInsert_(values, requests, authorization, event) {
 function getDirectoryPersonnelMovementsCapabilities() {
   const auth = requirePermission_('INFORMACION_PERSONAL_VER', DIRECTORY_MOVEMENTS_CONFIG.moduleId);
   return {
+    canViewMovements: true,
+    canRequestMovements: SUNARPCore.authorizationHasPermission(
+      auth,
+      'INFORMACION_PERSONAL_CREAR',
+      DIRECTORY_MOVEMENTS_CONFIG.moduleId
+    ) === true,
     canManageMovements: SUNARPCore.authorizationHasPermission(
       auth,
       DIRECTORY_MOVEMENTS_CONFIG.permission,
@@ -385,7 +449,18 @@ function getDirectoryPersonnelMovementsCapabilities() {
 }
 
 function getDirectoryPersonnelMovementsData() {
-  const authorization = _directoryMovementAuthorization_();
+  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_VER');
+  const canRequest = SUNARPCore.authorizationHasPermission(
+    authorization.auth,
+    'INFORMACION_PERSONAL_CREAR',
+    DIRECTORY_MOVEMENTS_CONFIG.moduleId
+  ) === true;
+  const canManage = SUNARPCore.authorizationHasPermission(
+    authorization.auth,
+    DIRECTORY_MOVEMENTS_CONFIG.permission,
+    DIRECTORY_MOVEMENTS_CONFIG.moduleId
+  ) === true;
+
   const context = _directoryMovementContext_();
   const requests = _directoryMovementRows_();
   const peopleMap = _directoryCreateMap_(context.personas || [], 'persona_id');
@@ -397,7 +472,9 @@ function getDirectoryPersonnelMovementsData() {
     requiredHeaders: DIRECTORY_REQUIRED_HEADERS.condicionCargo
   }], DIRECTORY_CATALOG_CACHE_TTL);
   const conditions = (conditionResult.conditions || []).filter(_directoryIsActive_);
+  const documentTypes = (context.documentTypes || []).filter(_directoryIsActive_);
 
+  // Solo se ofrecen como origen las asignaciones activas dentro del ámbito del solicitante.
   const activeAssignments = [];
   (context.asignaciones || []).forEach(assignment => {
     if (!_directoryIsActive_(assignment)) return;
@@ -438,43 +515,65 @@ function getDirectoryPersonnelMovementsData() {
   });
 
   const destinations = [];
-  _directoryBuildRelations_(context, true).forEach(relation => {
-    const record = _directoryMovementScopeRecord_('', '', {
-      estructura_id: relation.estructura_id,
-      sede_id: relation.sede_id,
-      local: { id: relation.local_id }
-    });
-    if (!_directoryMovementIsInScope_(authorization, record)) return;
-    destinations.push({
-      value: 'REL:' + _directoryKey_(relation.id),
-      estructura_local_destino_id: _directoryKey_(relation.id),
-      local_destino_id: _directoryKey_(relation.local_id),
-      label: [
-        relation.estructura_path || relation.estructura_name,
-        [relation.local_name, relation.referencia].filter(Boolean).join(' - '),
-        relation.sede_name
-      ].filter(Boolean).join(' · ')
-    });
-  });
+  const requestDestinations = [];
+  const addDestination = function (item) {
+    destinations.push(item);
+    const location = _directoryResolveAssignmentLocation_({
+      estructura_local_id: item.estructura_local_destino_id,
+      local_id: item.local_destino_id
+    }, context, true);
+    if (_directoryMovementIsInScope_(
+      authorization,
+      _directoryMovementScopeRecord_('', '', location)
+    )) {
+      requestDestinations.push(item);
+    }
+  };
 
+  // Para una petición desde el origen el destino puede encontrarse fuera del ámbito actual.
+  _directoryBuildRelations_(context, true).forEach(relation => {
+    try {
+      addDestination({
+        value: 'REL:' + _directoryKey_(relation.id),
+        estructura_local_destino_id: _directoryKey_(relation.id),
+        local_destino_id: _directoryKey_(relation.local_id),
+        label: [
+          relation.estructura_path || relation.estructura_name,
+          [relation.local_name, relation.referencia].filter(Boolean).join(' - '),
+          relation.sede_name
+        ].filter(Boolean).join(' · ')
+      });
+    } catch (error) {
+      // Relaciones incompletas o inactivas no son elegibles.
+    }
+  });
   (context.locales || []).filter(_directoryIsActive_).forEach(local => {
     try {
-      const location = _directoryResolveAssignmentLocation_({ estructura_local_id: '', local_id: local.id }, context, true);
-      const record = _directoryMovementScopeRecord_('', '', location);
-      if (!_directoryMovementIsInScope_(authorization, record)) return;
-      destinations.push({
+      const location = _directoryResolveAssignmentLocation_({
+        estructura_local_id: '',
+        local_id: local.id
+      }, context, true);
+      const item = {
         value: 'LOCAL:' + _directoryKey_(local.id),
         estructura_local_destino_id: '',
         local_destino_id: _directoryKey_(local.id),
         label: 'Asignación directa a local · ' + _directoryText_(local.name) +
           (location.sede_id ? ' · ' + _directoryKey_(location.sede_id) : '')
-      });
+      };
+      destinations.push(item);
+      if (_directoryMovementIsInScope_(
+        authorization,
+        _directoryMovementScopeRecord_('', '', location)
+      )) {
+        requestDestinations.push(item);
+      }
     } catch (error) {
       // Un local sin sede o inactivo no es un destino elegible.
     }
   });
 
   destinations.sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }));
+  requestDestinations.sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }));
   activeAssignments.sort((a, b) => a.display.localeCompare(b.display, 'es', { sensitivity: 'base' }));
 
   const pendingReturnSources = new Set(requests.filter(item =>
@@ -484,52 +583,80 @@ function getDirectoryPersonnelMovementsData() {
 
   const visibleRequests = [];
   requests.forEach(request => {
-    const sourceAssignment = assignmentMap.get(_directoryKey_(request.asignacion_origen_id));
+    const sourceId = _directoryKey_(request.asignacion_origen_id);
+    const sourceAssignment = sourceId ? assignmentMap.get(sourceId) : null;
     const person = peopleMap.get(_directoryKey_(request.persona_id));
-    if (!sourceAssignment || !person) return;
+    if (!person) return;
+
+    let sourceLocation = null;
+    let sourceAllowed = false;
+    if (sourceAssignment) {
+      try {
+        sourceLocation = _directoryResolveAssignmentLocation_(sourceAssignment, context, false);
+        sourceAllowed = _directoryMovementIsInScope_(
+          authorization,
+          _directoryMovementScopeRecord_(request.persona_id, sourceId, sourceLocation)
+        );
+      } catch (error) {
+        sourceAllowed = false;
+      }
+    }
+
+    let destinationLocation = null;
+    let destinationAllowed = false;
     try {
-      const sourceLocation = _directoryResolveAssignmentLocation_(sourceAssignment, context, false);
-      if (!_directoryMovementIsInScope_(authorization, _directoryMovementScopeRecord_(
-        request.persona_id, request.asignacion_origen_id, sourceLocation
-      ))) return;
-      const destinationLocation = _directoryResolveAssignmentLocation_({
+      destinationLocation = _directoryResolveAssignmentLocation_({
         estructura_local_id: request.estructura_local_destino_id,
         local_id: request.local_destino_id
       }, context, false);
-      if (!_directoryMovementIsInScope_(authorization, _directoryMovementScopeRecord_(
-        request.persona_id, '', destinationLocation
-      ))) return;
-      const sourceRelation = sourceLocation.relation;
-      const destinationRelation = destinationLocation.relation;
-      const destinationCargo = cargoMap.get(_directoryKey_(request.cargo_destino_id));
-      const isReturn = /^RETORNO DE MOVIMIENTO:/i.test(_directoryText_(request.motivo));
-      const isReturnable = !isReturn &&
-        ['DESTAQUE', 'ROTACION'].includes(_directoryText_(request.tipo_movimiento_id).toUpperCase()) &&
-        _directoryText_(request.estado).toUpperCase() === 'EJECUTADA' &&
-        _directoryKey_(sourceAssignment.asignacion_id) &&
-        assignmentMap.get(_directoryKey_(request.asignacion_destino_id)) &&
-        _directoryIsActive_(assignmentMap.get(_directoryKey_(request.asignacion_destino_id))) &&
-        !_directoryIsActive_(sourceAssignment) &&
-        !pendingReturnSources.has(_directoryKey_(request.asignacion_destino_id));
-      visibleRequests.push(Object.assign({}, request, {
-        fecha_inicio: _directoryMovementNormalizeDate_(request.fecha_inicio, 'La fecha de inicio', false),
-        fecha_fin_prevista: _directoryMovementNormalizeDate_(request.fecha_fin_prevista, 'La fecha de fin prevista', true),
-        persona_nombre: [person.nombres, person.apellidos].filter(Boolean).join(' '),
-        tipo_movimiento_display: _directoryText_(request.tipo_movimiento_id) + (isReturn ? ' · Retorno' : ''),
-        origen_display: [
-          sourceRelation ? sourceRelation.estructura_path : 'Asignación directa a local',
-          sourceLocation.local && sourceLocation.local.name
-        ].filter(Boolean).join(' · '),
-        destino_display: [
-          destinationRelation ? destinationRelation.estructura_path : 'Asignación directa a local',
-          destinationLocation.local && destinationLocation.local.name
-        ].filter(Boolean).join(' · '),
-        cargo_destino_display: _directoryText_(destinationCargo && destinationCargo.name),
-        canReturn: isReturnable
-      }));
+      destinationAllowed = _directoryMovementIsInScope_(
+        authorization,
+        _directoryMovementScopeRecord_(request.persona_id, '', destinationLocation)
+      );
     } catch (error) {
-      console.warn('[DirectoryMovements] Se omitió una solicitud fuera de contexto válido:', request.solicitud_id, error.message);
+      return;
     }
+
+    if (!sourceAllowed && !destinationAllowed) return;
+    const canAdministerRequest = canManage && destinationAllowed &&
+      (!sourceId || Boolean(sourceAssignment && sourceAllowed));
+    const sourceRelation = sourceLocation && sourceLocation.relation;
+    const destinationRelation = destinationLocation && destinationLocation.relation;
+    const destinationCargo = cargoMap.get(_directoryKey_(request.cargo_destino_id));
+    const isReturn = /^RETORNO DE MOVIMIENTO:/i.test(_directoryText_(request.motivo));
+    const temporaryAssignment = assignmentMap.get(_directoryKey_(request.asignacion_destino_id));
+    const isReturnable = canAdministerRequest && !isReturn &&
+      ['DESTAQUE', 'ROTACION'].includes(_directoryText_(request.tipo_movimiento_id).toUpperCase()) &&
+      _directoryText_(request.estado).toUpperCase() === 'EJECUTADA' &&
+      sourceAssignment &&
+      temporaryAssignment &&
+      _directoryIsActive_(temporaryAssignment) &&
+      !_directoryIsActive_(sourceAssignment) &&
+      !pendingReturnSources.has(_directoryKey_(temporaryAssignment.asignacion_id));
+
+    visibleRequests.push(Object.assign({}, request, {
+      fecha_inicio: _directoryMovementNormalizeDate_(request.fecha_inicio, 'La fecha de inicio', false),
+      fecha_fin_prevista: _directoryMovementNormalizeDate_(request.fecha_fin_prevista, 'La fecha de fin prevista', true),
+      persona_nombre: [person.nombres, person.apellidos].filter(Boolean).join(' '),
+      tipo_movimiento_display: _directoryText_(request.tipo_movimiento_id) + (isReturn ? ' · Retorno' : ''),
+      origen_display: !sourceId
+        ? 'Pendiente de identificar por Administración'
+        : sourceAllowed
+          ? [
+              sourceRelation ? sourceRelation.estructura_path : 'Asignación directa a local',
+              sourceLocation.local && sourceLocation.local.name
+            ].filter(Boolean).join(' · ')
+          : 'Fuera de tu ámbito',
+      destino_display: destinationAllowed
+        ? [
+            destinationRelation ? destinationRelation.estructura_path : 'Asignación directa a local',
+            destinationLocation.local && destinationLocation.local.name
+          ].filter(Boolean).join(' · ')
+        : 'Fuera de tu ámbito',
+      cargo_destino_display: _directoryText_(destinationCargo && destinationCargo.name),
+      canAdminister: Boolean(canAdministerRequest),
+      canReturn: Boolean(isReturnable)
+    }));
   });
 
   visibleRequests.sort((a, b) =>
@@ -540,26 +667,47 @@ function getDirectoryPersonnelMovementsData() {
     requests: visibleRequests,
     assignments: activeAssignments,
     destinations: destinations,
+    requestDestinations: requestDestinations,
     cargos: (context.cargos || []).filter(_directoryIsActive_).map(item => ({
       id: _directoryKey_(item.id), name: _directoryText_(item.name)
     })),
     conditions: conditions.map(item => ({
       id: _directoryKey_(item.id), name: _directoryText_(item.name)
     })),
-    types: DIRECTORY_MOVEMENT_TYPES.slice()
+    documentTypes: documentTypes.map(item => ({
+      id: _directoryKey_(item.id), name: _directoryText_(item.name)
+    })),
+    types: DIRECTORY_MOVEMENT_TYPES.slice(),
+    canRequestMovements: canRequest,
+    canManageMovements: canManage
   };
 }
 
 function createDirectoryPersonnelMovement(payload) {
-  const authorization = _directoryMovementAuthorization_();
+  const mode = _directoryText_(payload && payload.solicitud_desde).toUpperCase();
+  if (!['ORIGEN', 'DESTINO'].includes(mode)) {
+    throw new Error('Selecciona una modalidad válida de solicitud: origen o destino.');
+  }
+  const authorization = _directoryMovementAuthorization_('INFORMACION_PERSONAL_CREAR');
   const context = _directoryMovementContext_();
   const requests = _directoryMovementRows_();
   const normalized = _directoryMovementNormalizePayload_(payload, context, authorization);
-  _directoryMovementAssertNoPending_(
-    normalized.record.asignacion_origen_id,
-    requests,
-    ''
-  );
+
+  if (normalized.record.asignacion_origen_id) {
+    _directoryMovementAssertNoPending_(
+      normalized.record.asignacion_origen_id,
+      requests,
+      ''
+    );
+  } else {
+    _directoryMovementAssertNoPendingDestination_(
+      normalized.record.persona_id,
+      normalized.record,
+      requests,
+      ''
+    );
+  }
+
   return _directoryMovementInsert_(
     normalized.record,
     requests,
@@ -570,11 +718,12 @@ function createDirectoryPersonnelMovement(payload) {
       tipo_entidad: 'MOVIMIENTO_PERSONAL',
       registro_id: normalized.record.persona_id,
       registro_nombre: [normalized.person.nombres, normalized.person.apellidos].filter(Boolean).join(' '),
-      detalle: 'Registro de una solicitud de movimiento de personal.',
+      detalle: mode === 'ORIGEN'
+        ? 'Solicitud de movimiento presentada desde la asignación de origen.'
+        : 'Solicitud de incorporación presentada desde el ámbito de destino; Administración identificará la asignación de origen.',
       datos_antes: null
     }
   );
-
 }
 
 function updateDirectoryPersonnelMovement(payload) {
@@ -588,15 +737,24 @@ function updateDirectoryPersonnelMovement(payload) {
   if (!['PENDIENTE', 'OBSERVADA'].includes(state)) {
     throw new Error('Solo se pueden editar solicitudes pendientes u observadas.');
   }
+
+  const existingOriginId = _directoryKey_(existing.asignacion_origen_id);
+  const requestedOriginId = _directoryText_(payload.asignacion_origen_id);
+  if (existingOriginId && requestedOriginId && requestedOriginId !== existingOriginId) {
+    throw new Error('No se puede sustituir una asignación de origen que ya fue validada en la solicitud.');
+  }
+  const selectedOriginId = existingOriginId || requestedOriginId;
   const context = _directoryMovementContext_();
   const requests = _directoryMovementRows_();
   const mergedPayload = Object.assign({}, existing, payload, {
     persona_id: existing.persona_id,
-    asignacion_origen_id: existing.asignacion_origen_id
+    asignacion_origen_id: selectedOriginId,
+    solicitud_desde: selectedOriginId ? 'ADMINISTRACION' : 'DESTINO'
   });
   delete mergedPayload.solicitud_id;
   delete mergedPayload.estado;
   delete mergedPayload.asignacion_destino_id;
+
   const normalized = _directoryMovementNormalizePayload_(mergedPayload, context, authorization);
   const existingReturnReference = _directoryText_(existing.motivo)
     .match(/^RETORNO DE MOVIMIENTO:\s*([A-Z0-9_-]+)/i);
@@ -611,11 +769,22 @@ function updateDirectoryPersonnelMovement(payload) {
       throw new Error('No se puede desvincular ni cambiar el tipo del movimiento original de una solicitud de retorno.');
     }
   }
-  _directoryMovementAssertNoPending_(
-    normalized.record.asignacion_origen_id,
-    requests,
-    solicitudId
-  );
+
+  if (normalized.record.asignacion_origen_id) {
+    _directoryMovementAssertNoPending_(
+      normalized.record.asignacion_origen_id,
+      requests,
+      solicitudId
+    );
+  } else {
+    _directoryMovementAssertNoPendingDestination_(
+      normalized.record.persona_id,
+      normalized.record,
+      requests,
+      solicitudId
+    );
+  }
+
   const updated = Object.assign({}, normalized.record, {
     estado: 'PENDIENTE',
     asignacion_destino_id: ''
@@ -626,7 +795,9 @@ function updateDirectoryPersonnelMovement(payload) {
     tipo_entidad: 'MOVIMIENTO_PERSONAL',
     registro_id: solicitudId,
     registro_nombre: [normalized.person.nombres, normalized.person.apellidos].filter(Boolean).join(' '),
-    detalle: 'Actualización de una solicitud observada o pendiente.',
+    detalle: selectedOriginId && !existingOriginId
+      ? 'Administración identificó y validó la asignación de origen; la solicitud vuelve a estado pendiente.'
+      : 'Administración actualizó una solicitud de movimiento pendiente u observada.',
     datos_antes: existing
   }, function () {
     const write = SUNARPCore.updateRecord(
@@ -639,7 +810,6 @@ function updateDirectoryPersonnelMovement(payload) {
     return { value: write, auditAfter: Object.assign({ solicitud_id: solicitudId }, updated) };
   });
   return result;
-
 }
 
 function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observations) {
@@ -657,13 +827,17 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
   if (!validTransition) throw new Error('La solicitud ya no admite ese cambio de estado.');
 
   const context = _directoryMovementContext_();
-  const sourceAssignment = _directoryMovementFindAssignment_(existing.asignacion_origen_id);
-  const sourceLocation = _directoryResolveAssignmentLocation_(sourceAssignment, context, false);
-  _directoryMovementAssertScope_(
-    authorization,
-    _directoryMovementScopeRecord_(existing.persona_id, existing.asignacion_origen_id, sourceLocation),
-    'La asignación de origen está fuera de tus ámbitos de acceso.'
-  );
+  const sourceId = _directoryKey_(existing.asignacion_origen_id);
+  if (sourceId) {
+    const sourceAssignment = _directoryMovementFindAssignment_(sourceId);
+    const sourceLocation = _directoryResolveAssignmentLocation_(sourceAssignment, context, false);
+    _directoryMovementAssertScope_(
+      authorization,
+      _directoryMovementScopeRecord_(existing.persona_id, sourceId, sourceLocation),
+      'La asignación de origen está fuera de tus ámbitos de acceso.'
+    );
+  }
+
   const destinationLocation = _directoryResolveAssignmentLocation_({
     estructura_local_id: existing.estructura_local_destino_id,
     local_id: existing.local_destino_id
@@ -685,7 +859,7 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
     tipo_entidad: 'MOVIMIENTO_PERSONAL',
     registro_id: id,
     registro_nombre: id,
-    detalle: 'Cambio de estado de una solicitud de movimiento.',
+    detalle: 'Cambio administrativo de estado de una solicitud de movimiento.',
     datos_antes: existing
   }, function () {
     const changes = { estado: targetState, observaciones: note };
@@ -701,7 +875,6 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
       auditAfter: Object.assign({}, existing, changes)
     };
   });
-
 }
 
 function createDirectoryPersonnelMovementReturn(solicitudId, payload) {
@@ -816,6 +989,9 @@ function executeDirectoryPersonnelMovement(solicitudId) {
   }
 
   const context = _directoryMovementContext_();
+  if (!_directoryText_(request.asignacion_origen_id)) {
+    throw new Error('La solicitud se presentó desde el destino. Antes de ejecutarla, Administración debe identificar y validar la asignación de origen.');
+  }
   const sourceAssignment = _directoryMovementFindAssignment_(request.asignacion_origen_id);
   if (!_directoryIsActive_(sourceAssignment)) {
     throw new Error('La asignación de origen ya no está activa. No se ejecutó el movimiento.');

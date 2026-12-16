@@ -1843,11 +1843,6 @@ function getDirectoryFormData(permissionCode) {
 /** Busca el documento antes de permitir el alta y evita duplicar personas. */
 function searchDirectoryPersonByDocument(payload) {
   const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_CREAR');
-  const canRequestMovement = SUNARPCore.authorizationHasPermission(
-    authorization.auth,
-    'INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR',
-    'MOD_INFO_PERSONAL'
-  ) === true;
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('Debes indicar el tipo y número de documento.');
   }
@@ -1897,7 +1892,6 @@ function searchDirectoryPersonByDocument(payload) {
   }
   return {
     found: true,
-    canRequestMovement: canRequestMovement,
     message: 'El documento ya está registrado.',
     person: {
       persona_id: personaId,

@@ -135,13 +135,34 @@ test('el permiso de movimientos se asigna únicamente a ROL_ADMIN', () => {
   assert.match(serviceSource, /_directoryAssertScope_\(\s*authorization/);
 });
 
-test('Información de personal integra la pestaña administrativa y el inicio desde la búsqueda de DNI', () => {
+test('Movimientos de personal es una pestaña única para usuarios con permiso de consulta', () => {
   assert.match(viewSource, /id="directoryMovementsTab"/);
   assert.match(viewSource, /id="directoryMovementsPanel"/);
-  assert.match(movementUiSource, /directory:request-movement/);
-  assert.match(movementUiSource, /getDirectoryPersonnelMovementsData/);
-  assert.match(movementUiSource, /createDirectoryPersonnelMovementReturn/);
-  assert.match(directoryUiSource, /canRequestMovement===true/);
-  assert.match(directoryUiSource, /Solicitar movimiento/);
+  assert.match(movementUiSource, /canViewMovements/);
+  assert.match(movementUiSource, /Solicitar desde el origen/);
+  assert.match(movementUiSource, /Solicitar desde el destino/);
+  assert.match(movementUiSource, /searchDirectoryPersonByDocument/);
+  assert.match(movementUiSource, /requestDestinations/);
+  assert.match(movementUiSource, /request\.canAdminister===true/);
   assert.match(indexSource, /include\('DirectoryMovementsScripts'\)/);
+  assert.doesNotMatch(movementUiSource, /directory:request-movement/);
+  assert.doesNotMatch(directoryUiSource, /Solicitar movimiento|directory:request-movement|canRequestMovement/);
 });
+
+test('la hoja solicitudes_movimientos_personal está configurada en la fuente DIRECTORY', () => {
+  assert.match(serviceSource, /sourceKey:\s*'DIRECTORY'/);
+  assert.match(serviceSource, /sheet:\s*'solicitudes_movimientos_personal'/);
+  assert.doesNotMatch(serviceSource, /sourceKey:\s*'APP_DATA'/);
+  assert.match(serviceSource, /INFORMACION_PERSONAL_CREAR/);
+  assert.match(serviceSource, /INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR/);
+});
+
+test('una solicitud desde destino puede esperar la identificación de la asignación de origen', () => {
+  assert.match(serviceSource, /asignacion_origen_id:\s*\{ label: 'Asignación de origen', type: 'string'/);
+  assert.match(serviceSource, /mode === 'DESTINO' && !originId/);
+  assert.match(serviceSource, /Pendiente de identificar por Administración/);
+  assert.match(serviceSource, /Completar origen/);
+  assert.match(serviceSource, /Antes de ejecutarla, Administración debe identificar y validar la asignación de origen/);
+  assert.match(serviceSource, /mode === 'ADMINISTRACION'/);
+});
+

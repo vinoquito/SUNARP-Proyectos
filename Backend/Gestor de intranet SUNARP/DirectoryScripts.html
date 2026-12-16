@@ -1807,20 +1807,6 @@ function appendDirectoryDetailFields(list, fields) {
           if(result&&result.found===true){
             const name=[result.person&&result.person.nombres,result.person&&result.person.apellidos].filter(Boolean).join(' ');
             showDocumentAlert('warning','Documento ya registrado','Esta persona ya existe en Información de personal. No se creará un registro duplicado.',name?[name]:[]);
-            if(result.canRequestMovement===true && window.SUNARPUI && typeof SUNARPUI.createButton==='function'){
-              const movementActions=document.createElement('div');
-              movementActions.className='directory-form-document-actions';
-              const movementButton=SUNARPUI.createButton({
-                label:'Solicitar movimiento',
-                variant:'outline',
-                onClick:()=>{
-                  document.dispatchEvent(new CustomEvent('directory:request-movement',{
-                    detail:{personaId:result.person&&result.person.persona_id}
-                  }));
-                }
-              });
-              if(movementButton){movementButton.type='button';movementActions.appendChild(movementButton);documentAlert.appendChild(movementActions);}
-            }
           } else {
             setVerified(true);showDocumentAlert('success','Documento disponible','No se encontró una persona con ese tipo y número de documento. Puedes continuar con el registro.');
           }

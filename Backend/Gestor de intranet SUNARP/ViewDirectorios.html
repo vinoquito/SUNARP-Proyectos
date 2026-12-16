@@ -165,56 +165,75 @@
     <article class="sunarp-card">
       <div class="directory-movements-heading">
         <div>
-          <div class="directory-movements-title">Solicitudes</div>
-          <p>Gestiona destaques, rotaciones y concursos. Cada solicitud corresponde a una asignación concreta.</p>
+          <div class="directory-movements-title">Movimientos de personal</div>
+          <p>Presenta solicitudes desde el origen o desde la unidad que requiere la incorporación. Administración revisa y ejecuta los movimientos.</p>
         </div>
-        <div id="directoryMovementsToolbar"></div>
+        <div id="directoryMovementsToolbar" class="directory-movements-toolbar"></div>
       </div>
 
       <div id="directoryMovementFormPanel" class="directory-movement-form-panel" hidden>
-        <h3 id="directoryMovementFormTitle">Registrar movimiento</h3>
+        <div class="directory-movement-form-heading">
+          <div id="directoryMovementFormTitle" class="directory-movements-title">Nueva solicitud</div>
+          <p id="directoryMovementFormSubtitle">Completa los datos de la solicitud.</p>
+        </div>
         <form id="directoryMovementForm" novalidate>
-          <div id="directoryMovementStandardFields" class="directory-movement-form-grid">
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementType">Tipo de movimiento</label>
-              <select id="directoryMovementType" class="sunarp-select" required>
-                <option value="">Selecciona un tipo</option>
-                <option value="DESTAQUE">Destaque</option>
-                <option value="ROTACION">Rotación</option>
-                <option value="CONCURSO">Concurso</option>
-              </select>
-            </div>
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementOrigin">Asignación de origen</label>
-              <select id="directoryMovementOrigin" class="sunarp-select" required>
-                <option value="">Selecciona la asignación específica</option>
-              </select>
-            </div>
-            <div class="directory-movement-form-field directory-movement-form-field-full">
-              <label for="directoryMovementDestination">Adscripción de destino</label>
-              <select id="directoryMovementDestination" class="sunarp-select" required>
-                <option value="">Selecciona el destino</option>
-              </select>
-            </div>
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementCargo">Cargo de destino</label>
-              <select id="directoryMovementCargo" class="sunarp-select" required>
-                <option value="">Selecciona un cargo</option>
-              </select>
-            </div>
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementCondition">Condición del cargo</label>
-              <select id="directoryMovementCondition" class="sunarp-select">
-                <option value="">Sin especificar</option>
-              </select>
-            </div>
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementAnnex">Anexo de destino</label>
-              <input id="directoryMovementAnnex" class="sunarp-input" type="number" min="1" max="99999" step="1">
-            </div>
-          </div>
+          <div id="directoryMovementStandardFields">
+            <div class="directory-movement-form-grid">
+              <div class="directory-movement-form-field">
+                <label for="directoryMovementType">Tipo de movimiento</label>
+                <select id="directoryMovementType" class="sunarp-select" required>
+                  <option value="">Selecciona un tipo</option>
+                  <option value="DESTAQUE">Destaque</option>
+                  <option value="ROTACION">Rotación</option>
+                  <option value="CONCURSO">Concurso</option>
+                </select>
+              </div>
 
-          <div id="directoryMovementReturnSummary" class="directory-movement-return-summary" hidden></div>
+              <div id="directoryMovementOriginGroup" class="directory-movement-form-field">
+                <label for="directoryMovementOrigin">Asignación de origen</label>
+                <select id="directoryMovementOrigin" class="sunarp-select">
+                  <option value="">Selecciona la asignación específica</option>
+                </select>
+              </div>
+
+              <div id="directoryMovementPersonLookupGroup" class="directory-movement-form-field directory-movement-form-field-full" hidden>
+                <label for="directoryMovementDocumentType">Persona que se solicita incorporar</label>
+                <div class="directory-movement-person-search">
+                  <select id="directoryMovementDocumentType" class="sunarp-select">
+                    <option value="">Tipo de documento</option>
+                  </select>
+                  <input id="directoryMovementDocumentNumber" class="sunarp-input" type="text" maxlength="20" placeholder="Número de documento" autocomplete="off">
+                  <button id="directoryMovementSearchPerson" type="button">Buscar persona</button>
+                </div>
+                <p id="directoryMovementPersonMessage" class="directory-movement-message" role="status" aria-live="polite"></p>
+                <p id="directoryMovementPersonSummary" class="directory-movement-person-summary" hidden></p>
+              </div>
+
+              <div class="directory-movement-form-field directory-movement-form-field-full">
+                <label for="directoryMovementDestination">Adscripción de destino</label>
+                <select id="directoryMovementDestination" class="sunarp-select" required>
+                  <option value="">Selecciona el destino</option>
+                </select>
+              </div>
+              <div class="directory-movement-form-field">
+                <label for="directoryMovementCargo">Cargo de destino</label>
+                <select id="directoryMovementCargo" class="sunarp-select" required>
+                  <option value="">Selecciona un cargo</option>
+                </select>
+              </div>
+              <div class="directory-movement-form-field">
+                <label for="directoryMovementCondition">Condición del cargo</label>
+                <select id="directoryMovementCondition" class="sunarp-select">
+                  <option value="">Sin especificar</option>
+                </select>
+              </div>
+              <div class="directory-movement-form-field">
+                <label for="directoryMovementAnnex">Anexo de destino</label>
+                <input id="directoryMovementAnnex" class="sunarp-input" type="number" min="1" max="99999" step="1">
+              </div>
+            </div>
+            <div id="directoryMovementReturnSummary" class="directory-movement-return-summary" hidden></div>
+          </div>
 
           <div class="directory-movement-form-grid" style="margin-top:14px">
             <div class="directory-movement-form-field">
