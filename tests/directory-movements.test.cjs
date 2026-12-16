@@ -169,6 +169,8 @@ test('una solicitud desde destino puede esperar la identificación de la asignac
   assert.match(serviceSource, /mode === 'DESTINO' && originId/);
   assert.match(serviceSource, /Pendiente de identificar por Administración/);
   assert.match(movementUiSource, /Completar origen/);
+  assert.match(movementUiSource, /request\.canCompleteOrigin===true/);
+  assert.match(serviceSource, /canCompleteOrigin: Boolean/);
   assert.match(serviceSource, /Antes de ejecutarla, Administración debe identificar y validar la asignación de origen/);
   assert.match(serviceSource, /mode === 'ADMINISTRACION'/);
 });

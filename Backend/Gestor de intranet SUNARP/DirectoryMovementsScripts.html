@@ -183,7 +183,11 @@
       const current=String(request.estado||'').toUpperCase();
       if(state.canManage&&request.canAdminister===true){
         if(['PENDIENTE','OBSERVADA'].includes(current)){
-          appendAction(actions,request.asignacion_origen_id?'Editar':'Completar origen','outline',()=>openEdit(request));
+          if(request.asignacion_origen_id){
+            appendAction(actions,'Editar','outline',()=>openEdit(request));
+          }else if(request.canCompleteOrigin===true){
+            appendAction(actions,'Completar origen','outline',()=>openEdit(request));
+          }
           if(current==='OBSERVADA'){
             appendAction(actions,'Volver a pendiente','outline',()=>changeStatus(request,'PENDIENTE'));
           }else if(request.asignacion_origen_id){

@@ -666,6 +666,10 @@ function getDirectoryPersonnelMovementsData() {
         : 'Fuera de tu ámbito',
       cargo_destino_display: _directoryText_(destinationCargo && destinationCargo.name),
       canAdminister: Boolean(canAdministerRequest),
+      canCompleteOrigin: Boolean(
+        canAdministerRequest && !sourceId &&
+        activeAssignments.some(item => item.persona_id === _directoryKey_(request.persona_id))
+      ),
       canReturn: Boolean(isReturnable)
     }));
   });
