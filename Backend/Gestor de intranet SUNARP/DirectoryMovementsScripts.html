@@ -81,6 +81,19 @@
   function appendAction(host,label,variant,handler){
     host.appendChild(button(label,variant,handler));
   }
+  function appendIconAction(host,label,icon,variant,handler){
+    const control=SUNARPUI.createButton({
+      label:'',
+      icon:icon,
+      variant:variant||'outline',
+      size:'sm',
+      className:'directory-movement-icon-button',
+      title:label,
+      onClick:handler
+    });
+    control.setAttribute('aria-label',label);
+    host.appendChild(control);
+  }
   function appendFormField(host,label,select,full){
     const field=SUNARPUI.createField({
       label:label,
@@ -730,21 +743,21 @@
       if(state.canManage&&request.canReview===true){
         if(['PENDIENTE','OBSERVADA'].includes(current)){
           if(request.canEdit===true){
-            appendAction(actions,'Revisar solicitud','outline',()=>openEdit(request));
+            appendIconAction(actions,'Revisar solicitud','edit_document','outline',()=>openEdit(request));
           }else if(request.canCompleteOrigin===true){
-            appendAction(actions,'Identificar origen','outline',()=>openEdit(request));
+            appendIconAction(actions,'Identificar origen','person_search','outline',()=>openEdit(request));
           }
           if(current==='OBSERVADA'){
-            appendAction(actions,'Volver a pendiente','outline',()=>changeStatus(request,'PENDIENTE'));
+            appendIconAction(actions,'Volver a pendiente','replay','outline',()=>changeStatus(request,'PENDIENTE'));
           }
           if(request.canExecute===true){
-            appendAction(actions,'Ejecutar','primary',()=>executeRequest(request));
+            appendIconAction(actions,'Ejecutar','play_arrow','primary',()=>executeRequest(request));
           }
-          appendAction(actions,'Observar','outline',()=>changeStatus(request,'OBSERVADA','Indica la observación que debe atenderse:'));
-          appendAction(actions,'Rechazar','danger',()=>changeStatus(request,'RECHAZADA'));
-          appendAction(actions,'Cancelar','outline',()=>changeStatus(request,'CANCELADA'));
+          appendIconAction(actions,'Observar','rate_review','outline',()=>changeStatus(request,'OBSERVADA','Indica la observación que debe atenderse:'));
+          appendIconAction(actions,'Rechazar','block','danger',()=>changeStatus(request,'RECHAZADA'));
+          appendIconAction(actions,'Cancelar','cancel','outline',()=>changeStatus(request,'CANCELADA'));
         }else if(current==='EJECUTADA'&&request.canReturn===true){
-          appendAction(actions,'Registrar retorno','outline',()=>openReturn(request));
+          appendIconAction(actions,'Registrar retorno','assignment_return','outline',()=>openReturn(request));
         }
       }else if(state.canManage&&['PENDIENTE','OBSERVADA'].includes(current)&&
         request.destino_display!=='Fuera de tu ámbito'){

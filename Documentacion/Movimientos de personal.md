@@ -84,6 +84,16 @@ Estados:
 - `EJECUTADA`: movimiento aplicado.
 - `CANCELADA`: solicitud cancelada antes de ejecutar.
 
+## Consulta, fechas y acciones de la bandeja
+
+La bandeja conserva una solicitud cuando el usuario tiene ámbito efectivo en al menos uno de sus extremos (origen o destino). Si el extremo opuesto no se puede resolver dentro del contexto autorizado, se muestra como fuera del ámbito sin descartar la solicitud ni exponer sus identificadores o datos asociados.
+
+Las fechas se normalizan al formato interno `AAAA-MM-DD`, tanto cuando el origen devuelve un objeto de fecha como cuando la hoja entrega una fecha textual según la configuración regional (por ejemplo, `dd/MM/yyyy`). Se valida que el día exista antes de presentar el registro.
+
+Las acciones de cada solicitud se representan con iconos Material Symbols semánticos. Cada control conserva un tooltip y una etiqueta accesible que identifica la operación.
+
+La tabla mantiene separación visual respecto del encabezado y la descripción de la pestaña.
+
 ## Reglas de asignaciones
 
 La unidad de movimiento es `asignacion_origen_id`, no `persona_id`. Una persona puede mantener varias asignaciones activas. El proceso no impone una restricción general de una asignación activa por persona ni modifica asignaciones distintas de la seleccionada.

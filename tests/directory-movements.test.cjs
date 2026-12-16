@@ -94,6 +94,10 @@ test('la validación de fechas admite fechas reales y rechaza fechas imposibles'
     { filename: 'DirectoryMovementsService.js' }
   );
   assert.equal(context.normalizeMovementDate('2026-12-16', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('16/12/2026', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('16-12-2026 00:00:00', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('2026-12-16T05:00:00.000Z', 'Fecha', false), '2026-12-16');
+  assert.throws(() => context.normalizeMovementDate('31/02/2026', 'Fecha', false), /no es una fecha válida/);
   assert.equal(context.normalizeMovementDate('', 'Fecha opcional', true), '');
   assert.throws(() => context.normalizeMovementDate('2026-02-30', 'Fecha', false), /no es una fecha válida/);
   assert.throws(() => context.normalizeMovementDate('', 'Fecha obligatoria', false), /es obligatoria/);
@@ -211,6 +215,36 @@ test('la cascada conserva el árbol Core completo y filtra los nodos mediante el
 });
 
 
+test('una solicitud sigue visible cuando el solicitante solo tiene ámbito en el origen', () => {
+  const destinationStart = serviceSource.indexOf('let destinationLocation = null;');
+  const visibilityEnd = serviceSource.indexOf('if (!sourceAllowed && !destinationAllowed) return;', destinationStart);
+  assert.ok(destinationStart >= 0 && visibilityEnd > destinationStart);
+  const destinationResolution = serviceSource.slice(destinationStart, visibilityEnd);
+  assert.ok(destinationResolution.includes('destinationAllowed = false;'));
+  assert.ok(destinationResolution.includes('destinationLocation = null;'));
+  assert.equal(destinationResolution.includes('return;'), false);
+  assert.ok(serviceSource.includes('cargo_destino_display: destinationAllowed ?'));
+});
+
+test('las acciones de la bandeja usan iconos semánticos, tooltips y etiquetas accesibles', () => {
+  const tableStart = movementUiSource.indexOf('function renderTable()');
+  const tableEnd = movementUiSource.indexOf('function resetPersonLookup()', tableStart);
+  const tableRenderer = movementUiSource.slice(tableStart, tableEnd);
+  assert.ok(movementUiSource.includes('function appendIconAction(host,label,icon,variant,handler)'));
+  assert.ok(movementUiSource.includes("control.setAttribute('aria-label',label)"));
+  for (const action of [
+    "appendIconAction(actions,'Revisar solicitud','edit_document'",
+    "appendIconAction(actions,'Identificar origen','person_search'",
+    "appendIconAction(actions,'Volver a pendiente','replay'",
+    "appendIconAction(actions,'Ejecutar','play_arrow'",
+    "appendIconAction(actions,'Observar','rate_review'",
+    "appendIconAction(actions,'Rechazar','block'",
+    "appendIconAction(actions,'Cancelar','cancel'",
+    "appendIconAction(actions,'Registrar retorno','assignment_return'"
+  ]) assert.ok(tableRenderer.includes(action), action);
+  assert.equal(tableRenderer.includes('appendAction(actions,'), false);
+});
+
 test('el resolver compartido puede resolver las raíces desde el ámbito global de la página', () => {
   const sharedRootsStart = directoryUiSource.indexOf('function _directoryGetHierarchyScopeRoots_(');
   const directoryPageStart = directoryUiSource.indexOf('const DirectoryPage =');
@@ -240,6 +274,8 @@ test('el formulario de movimientos mantiene separación visual entre encabezado,
   assert.match(viewSource, /directory-movement-form-panel \.directory-form\{gap:26px\}/);
   assert.match(viewSource, /directory-movement-form-panel \.directory-form-section\{gap:16px/);
   assert.match(viewSource, /directory-movement-form-panel \.directory-form-document-fields[\s\S]*?gap:16px 20px/);
+  assert.match(viewSource, /directory-movements-table-container\{margin-top:22px\}/);
+  assert.match(viewSource, /directory-movement-icon-button\{width:34px;min-width:34px;height:34px;min-height:34px/);
   assert.doesNotMatch(viewSource, /Presenta solicitudes desde el origen o desde la unidad/);
 });
 

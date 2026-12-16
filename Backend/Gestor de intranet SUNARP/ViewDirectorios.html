@@ -93,6 +93,10 @@
   .directory-movement-return-summary{padding:12px;border:1px solid var(--ui-border);border-radius:7px;background:#fff;color:var(--ui-ink);font-size:12px;line-height:1.6}
   .directory-movement-message{margin:0;color:var(--ui-muted);font-size:12px}
   .directory-movement-action-list{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .directory-movement-icon-button{width:34px;min-width:34px;height:34px;min-height:34px;padding:0;gap:0}
+  .directory-movement-icon-button>span:not(.material-symbols-outlined){display:none}
+  .directory-movement-icon-button .material-symbols-outlined{font-size:18px}
+  .directory-movements-table-container{margin-top:22px}
   .directory-movement-state{display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;background:#f1f1f1;color:#555;font-size:10px;font-weight:700;white-space:nowrap}
   .directory-movement-state--ejecutada{background:#e8f3ed;color:#24613f}
   .directory-movement-state--observada{background:#fff4df;color:#865d14}
@@ -330,7 +334,7 @@
       </div>
 
       <p id="directoryMovementsMessage" class="directory-movement-message" role="status" aria-live="polite"></p>
-      <div id="directoryMovementsTableContainer" aria-live="polite"></div>
+      <div id="directoryMovementsTableContainer" class="directory-movements-table-container" aria-live="polite"></div>
     </article>
   </section>
 

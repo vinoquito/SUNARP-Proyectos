@@ -175,23 +175,38 @@ function _directoryMovementNormalizeDate_(value, label, optional) {
     return _directoryNormalizeDateInput_(value, label);
   }
 
-  const normalized = _directoryText_(value).slice(0, 10);
-  const match = normalized.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) throw new Error(label + ' debe tener el formato AAAA-MM-DD.');
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const raw = _directoryText_(value);
+  const yearFirst = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T\s])/);
+  const dayFirst = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})(?:$|[T\s])/);
+  let year;
+  let month;
+  let day;
+  if (yearFirst) {
+    year = Number(yearFirst[1]);
+    month = Number(yearFirst[2]);
+    day = Number(yearFirst[3]);
+  } else if (dayFirst) {
+    day = Number(dayFirst[1]);
+    month = Number(dayFirst[2]);
+    year = Number(dayFirst[3]);
+  } else {
+    throw new Error(label + ' debe tener el formato AAAA-MM-DD.');
+  }
+
   const date = new Date(Date.UTC(year, month - 1, day));
   if (
-    date.getUTCFullYear() !== year ||
+    !year || date.getUTCFullYear() !== year ||
     date.getUTCMonth() !== month - 1 ||
     date.getUTCDate() !== day
   ) {
     throw new Error(label + ' no es una fecha válida.');
   }
-  return normalized;
+  return [
+    String(year).padStart(4, '0'),
+    String(month).padStart(2, '0'),
+    String(day).padStart(2, '0')
+  ].join('-');
 }
-
 function _directoryMovementToday_() {
   return _directoryNormalizeDateInput_(new Date(), 'La fecha actual');
 }
@@ -584,7 +599,8 @@ function getDirectoryPersonnelMovementsData() {
         _directoryMovementScopeRecord_(request.persona_id, '', destinationLocation)
       );
     } catch (error) {
-      return;
+      destinationAllowed = false;
+      destinationLocation = null;
     }
 
     if (!sourceAllowed && !destinationAllowed) return;
@@ -602,7 +618,7 @@ function getDirectoryPersonnelMovementsData() {
       requestState === 'PENDIENTE';
     const sourceRelation = sourceLocation && sourceLocation.relation;
     const destinationRelation = destinationLocation && destinationLocation.relation;
-    const destinationCargo = cargoMap.get(_directoryKey_(request.cargo_destino_id));
+    const destinationCargo = destinationAllowed ? cargoMap.get(_directoryKey_(request.cargo_destino_id)) : null;
     const isReturn = /^RETORNO DE MOVIMIENTO:/i.test(_directoryText_(request.motivo));
     const temporaryAssignment = assignmentMap.get(_directoryKey_(request.asignacion_destino_id));
     const isReturnable = canManageBothEnds && !isReturn &&
