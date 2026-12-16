@@ -11,7 +11,7 @@
 
     if (window.__sunarpServiciosAnalyticsLoaded) return;
 
-    const ID_MEDICION = '';
+    const ID_MEDICION = 'G-VE6CYJ15BJ';
 
     function obtenerRutaSegura(path) {
         const value = String(path || window.location.pathname)
