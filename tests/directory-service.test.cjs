@@ -3306,13 +3306,15 @@ test('_directoryGetNextOrderForLocation_ consulta todas las ubicaciones físicas
   vm.runInContext(serviceSource, vmContext, { filename: 'DirectoryService.js' });
   vmContext._directoryAssertPersonnelOrderScope_ = () => true;
   const context = assignmentContext();
-  context.locales.push({
-    id: 'LOC_2', name: 'Otro local', sede_id: 'SEDE_1', tipo_local_id: 'TL_1'
-  });
+  context.locales.push(
+    { id: 'LOC_2', name: 'Otro local', sede_id: 'SEDE_1', tipo_local_id: 'TL_1' },
+    { id: 'LOC_OTHER', name: 'Local de otra sede', sede_id: 'SEDE_2', tipo_local_id: 'TL_1' }
+  );
   context.estructuraLocal.push(
     { id: 'REL_2', estructura_id: 'EST_1', local_id: 'LOC_1' },
     { id: 'REL_3', estructura_id: 'EST_2', local_id: 'LOC_1' },
-    { id: 'REL_4', estructura_id: 'EST_1', local_id: 'LOC_2' }
+    { id: 'REL_4', estructura_id: 'EST_1', local_id: 'LOC_2' },
+    { id: 'REL_CROSS_SITE', estructura_id: 'EST_1', local_id: 'LOC_OTHER' }
   );
   context.estructuraOrg.push({
     id: 'EST_2', name: 'Otra oficina', parent_id: '', sede_id: 'SEDE_1', tipo_estructura_id: 'TE_1'
@@ -3322,7 +3324,8 @@ test('_directoryGetNextOrderForLocation_ consulta todas las ubicaciones físicas
     { asignacion_id: 'ASG_2', estructura_local_id: 'REL_2', local_id: 'LOC_1', order: 8 },
     { asignacion_id: 'ASG_3', estructura_local_id: '', local_id: 'LOC_1', order: 12 },
     { asignacion_id: 'ASG_4', estructura_local_id: 'REL_3', local_id: '', order: 70 },
-    { asignacion_id: 'ASG_5', estructura_local_id: 'REL_4', local_id: 'LOC_2', order: 9 }
+    { asignacion_id: 'ASG_5', estructura_local_id: 'REL_4', local_id: 'LOC_2', order: 9 },
+    { asignacion_id: 'ASG_BAD', estructura_local_id: 'REL_CROSS_SITE', local_id: '', order: 900 }
   ];
   const calls = [];
   vmContext._directoryExecuteAssignmentQuery_ = (...args) => {
