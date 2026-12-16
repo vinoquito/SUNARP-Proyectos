@@ -14,13 +14,23 @@
     const ID_MEDICION = '';
 
     function obtenerRutaSegura(path) {
-        const value = String(path || window.location.pathname)
-            .split(/[?#]/, 1)[0]
+        const value = String(path || window.location.pathname).trim();
+        const hashIndex = value.indexOf('#');
+
+        const pathname = (hashIndex >= 0 ? value.slice(0, hashIndex) : value)
+            .split('?', 1)[0]
             .trim();
 
-        if (!value) return '/';
+        const fragment = hashIndex >= 0
+            ? value.slice(hashIndex + 1).split('?', 1)[0].trim()
+            : '';
 
-        return value.startsWith('/') ? value : '/' + value;
+        const safePath = pathname || '/';
+        const normalizedPath = safePath.startsWith('/')
+            ? safePath
+            : '/' + safePath;
+
+        return normalizedPath + (fragment ? '#' + fragment : '');
     }
 
     function obtenerTituloSeguro(title) {
