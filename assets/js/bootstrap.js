@@ -10,6 +10,7 @@ document.write(`
     <script src="assets/js/services/navbar.service.js"><\/script>
     <script src="assets/js/services/footer.service.js"><\/script>
     <script src="assets/js/services/filter.service.js"><\/script>
+    <script src="assets/js/services/analytics.service.js"><\/script>
 
     <!-- LAYOUT -->
     <script src="assets/js/components/layout/loader.js"><\/script>
