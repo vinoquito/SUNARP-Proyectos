@@ -17,8 +17,6 @@ const app = createBaseApp({
 
             loading: true,
 
-            hasLoadedInitialRoute: false,
-
             page: null,
 
             blocks: [],
@@ -481,16 +479,6 @@ const app = createBaseApp({
                     pageTitle: this.page?.title || pageName
                 });
 
-                // La etiqueta global registra la carga inicial del documento.
-                // Aquí medimos únicamente las navegaciones internas por hash.
-                if (this.hasLoadedInitialRoute) {
-                    window.intranetAnalytics?.trackPageView({
-                        pagePath: window.location.pathname + '#' + encodeURIComponent(pageName),
-                        pageTitle: this.page?.title || pageName
-                    });
-                }
-
-                this.hasLoadedInitialRoute = true;
 
             } catch (error) {
 
