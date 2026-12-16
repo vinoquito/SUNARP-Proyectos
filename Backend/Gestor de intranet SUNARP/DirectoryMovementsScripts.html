@@ -272,6 +272,7 @@
     byId('directoryMovementDocumentType').required=false;
     byId('directoryMovementDocumentNumber').disabled=false;
     byId('directoryMovementDocumentNumber').required=false;
+    byId('directoryMovementStandardFields').querySelectorAll('select,input').forEach(control=>{control.disabled=false;});
     setFormMessage('',false);resetPersonLookup();
   }
   function showForm(title,subtitle){
@@ -335,7 +336,13 @@
   function openReturn(request){
     if(!state.canManage||request.canReturn!==true)return;
     state.formMode='return';state.requestId='';state.returnRequest=request;state.currentRequest=request;
-    clearForm();byId('directoryMovementStandardFields').hidden=true;
+    clearForm();
+    byId('directoryMovementStandardFields').querySelectorAll('select,input').forEach(control=>{control.disabled=true;});
+    byId('directoryMovementType').required=false;
+    byId('directoryMovementOrigin').required=false;
+    byId('directoryMovementDestination').required=false;
+    byId('directoryMovementCargo').required=false;
+    byId('directoryMovementStandardFields').hidden=true;
     byId('directoryMovementReturnSummary').hidden=false;
     byId('directoryMovementReturnSummary').textContent=
       'Retorno del movimiento '+request.solicitud_id+

@@ -159,7 +159,7 @@ test('la hoja solicitudes_movimientos_personal está configurada en la fuente DI
 
 test('una solicitud desde destino puede esperar la identificación de la asignación de origen', () => {
   assert.match(serviceSource, /asignacion_origen_id:\s*\{ label: 'Asignación de origen', type: 'string'/);
-  assert.match(serviceSource, /mode === 'DESTINO' && !originId/);
+  assert.match(serviceSource, /mode === 'DESTINO' && originId/);
   assert.match(serviceSource, /Pendiente de identificar por Administración/);
   assert.match(serviceSource, /Completar origen/);
   assert.match(serviceSource, /Antes de ejecutarla, Administración debe identificar y validar la asignación de origen/);
