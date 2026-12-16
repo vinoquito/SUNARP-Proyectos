@@ -17,8 +17,6 @@ const app = createBaseApp({
 
             loading: true,
 
-            hasLoadedInitialRoute: false,
-
             page: null,
 
             blocks: [],
