@@ -163,7 +163,43 @@
   function _directoryGetPersonnelOrderActionState_(options) {
     const input = options || {};
     const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
-    const disabled = message => ({ enabled: false, structureId: '', message });
+    const records = Array.isArray(input.records) ? input.records : [];
+    const disabled = message => ({
+      enabled: false,
+      targetType: '',
+      structureId: '',
+      localId: '',
+      message
+    });
+    const hasDirectStructureAssignments = structureId => {
+      const selected = keyOf(structureId);
+      return Boolean(selected && records.some(record =>
+        keyOf(record && record.estructura_id) === selected &&
+        keyOf(record && record.estructura_local_id)
+      ));
+    };
+    const hasLocalOnlyAssignments = localId => {
+      const selected = keyOf(localId);
+      return Boolean(selected && records.some(record =>
+        !keyOf(record && record.estructura_local_id) &&
+        !keyOf(record && record.estructura_id) &&
+        keyOf(record && record.local_id) === selected
+      ));
+    };
+    const enableStructure = structureId => ({
+      enabled: true,
+      targetType: 'STRUCTURE',
+      structureId: keyOf(structureId),
+      localId: '',
+      message: ''
+    });
+    const enableLocal = localId => ({
+      enabled: true,
+      targetType: 'LOCAL',
+      structureId: '',
+      localId: keyOf(localId),
+      message: ''
+    });
 
     if (input.canEdit !== true) {
       return disabled('No tienes el permiso efectivo INFORMACION_PERSONAL_EDITAR para ordenar el personal.');
@@ -171,27 +207,25 @@
 
     const sedeId = keyOf(input.sedeId);
     if (!sedeId) {
-      return disabled('Selecciona una sede y, cuando corresponda, un local; después elige un órgano o dependencia del último nivel de la jerarquía (sin unidades hijas) para ordenar al personal.');
+      return disabled('Selecciona una sede y, cuando corresponda, un local para consultar y ordenar las asignaciones.');
     }
 
     const nodesById = input.hierarchyIndex && input.hierarchyIndex.structureById;
     const selectedId = keyOf(input.selectedStructureId);
-    const isTerminalNode = node => Boolean(
-      node && Array.isArray(node.children) && node.children.length === 0
-    );
     const belongsToSelectedSite = node => Boolean(
       node && (!keyOf(node.sede_id) || keyOf(node.sede_id) === sedeId)
     );
 
+    // Una unidad padre también puede tener asignaciones propias. El orden
+    // solicitado siempre afecta únicamente a las asignaciones directas de
+    // esa unidad, nunca a las de sus descendientes.
     if (selectedId) {
       const selectedNode = nodesById instanceof Map ? nodesById.get(selectedId) : null;
       if (!selectedNode || !belongsToSelectedSite(selectedNode)) {
         return disabled('No se pudo identificar la unidad orgánica seleccionada. Vuelve a elegirla en la jerarquía.');
       }
-      if (!isTerminalNode(selectedNode)) {
-        return disabled('La unidad seleccionada tiene dependencias hijas. Selecciona una de esas unidades y continúa hasta llegar al último nivel de la jerarquía para ordenar al personal.');
-      }
-      return { enabled: true, structureId: selectedId, message: '' };
+      if (hasDirectStructureAssignments(selectedId)) return enableStructure(selectedId);
+      return disabled('La unidad seleccionada no tiene asignaciones directas para ordenar. Selecciona una unidad que sí tenga personal adscrito directamente.');
     }
 
     const filterContract = input.filterContract || {};
@@ -203,22 +237,22 @@
       if (scopeIds.length === 1 && nodesById instanceof Map) {
         const scopeId = scopeIds[0];
         const scopeNode = nodesById.get(scopeId);
-        if (belongsToSelectedSite(scopeNode) && isTerminalNode(scopeNode)) {
-          return { enabled: true, structureId: scopeId, message: '' };
-        }
-        if (belongsToSelectedSite(scopeNode) && scopeNode &&
-            Array.isArray(scopeNode.children) && scopeNode.children.length > 0 &&
-            !structureScopes.some(scope => keyOf(scope.referenceId) === scopeId && scope.includeDescendants === true)) {
-          return disabled('Tu ámbito de acceso corresponde a una unidad con dependencias hijas y no incluye esas unidades. Para ordenar el personal, necesitas un ámbito que permita seleccionar una unidad del último nivel.');
+        if (belongsToSelectedSite(scopeNode) && hasDirectStructureAssignments(scopeId)) {
+          return enableStructure(scopeId);
         }
       }
     }
 
-    if (accessPlan.hierarchyMode === 'local' && !keyOf(input.localId)) {
-      return disabled('Selecciona un local y, dentro de él, un órgano o dependencia del último nivel de la jerarquía (sin unidades hijas) para ordenar al personal.');
+    const localId = keyOf(input.localId);
+    if (accessPlan.hierarchyMode === 'local' && !localId) {
+      return disabled('Selecciona un local para consultar y ordenar las asignaciones adscritas directamente a él o a sus unidades orgánicas.');
+    }
+    if (accessPlan.hierarchyMode === 'local' && localId &&
+        hasLocalOnlyAssignments(localId)) {
+      return enableLocal(localId);
     }
 
-    return disabled('Para ordenar al personal, selecciona un órgano o dependencia del último nivel de la jerarquía, es decir, una unidad que ya no tenga unidades hijas.');
+    return disabled('Selecciona un órgano o dependencia que tenga asignaciones directas, o un local que tenga personal adscrito directamente sin unidad orgánica.');
   }
 
   function _directoryBuildLocalHierarchyFilterSets_(records, hierarchyIndex, localId, siteId) {
@@ -1068,7 +1102,9 @@ const DirectoryPage = (() => {
         state.table.destroy();
         state.table = null;
       }
-      container.textContent = 'Selecciona una sede para consultar la información de personal.';
+      // La guía de selección pendiente se muestra junto a los filtros;
+      // no se repite como texto vacío dentro de la tabla.
+      container.replaceChildren();
       return;
     }
 
@@ -2124,10 +2160,14 @@ function appendDirectoryDetailFields(list, fields) {
         removedAssignmentIds:Array.from(removedIds)
       };
       saveButton.disabled=true;saveButton.textContent='Guardando...';
-      const finishSaveLoading=beginDirectorySectionLoading(form,{
+      const modalBody=document.getElementById('sunarpModalBody');
+      const finishSaveLoading=beginDirectorySectionLoading(modalBody||form,{
         message:'Guardando los datos personales y las asignaciones...'
       });
       try{
+        // Ceder el turno para que el loader del modal se pinte antes de
+        // iniciar la llamada RPC, incluso cuando el servidor responde rápido.
+        await new Promise(resolve=>window.setTimeout(resolve,30));
         const result=await callServer('saveDirectoryEntry',payload);
         restoreState();SUNARPUI.closeModal();notify('success',result.message||'Servidor y asignaciones guardados correctamente.');
         await refreshActiveSede();
@@ -2213,7 +2253,8 @@ async function deleteDirectoryEntry(record) {
       localId: key(elements.localFilter && elements.localFilter.value),
       selectedStructureId: getSelectedHierarchyStructureId(),
       hierarchyIndex: state.hierarchyIndex,
-      filterContract: state.catalogs && state.catalogs.filterContract
+      filterContract: state.catalogs && state.catalogs.filterContract,
+      records: state.records
     });
 
     const availabilityMessage = document.getElementById('directoryOrderAvailabilityMessage');
@@ -2249,12 +2290,20 @@ async function deleteDirectoryEntry(record) {
       localId: key(elements.localFilter && elements.localFilter.value),
       selectedStructureId: getSelectedHierarchyStructureId(),
       hierarchyIndex: state.hierarchyIndex,
-      filterContract: state.catalogs && state.catalogs.filterContract
+      filterContract: state.catalogs && state.catalogs.filterContract,
+      records: state.records
     });
+    const targetType = key(orderActionState.targetType);
     const selectedStructureId = key(orderActionState.structureId);
+    const selectedLocalId = key(orderActionState.localId);
     const selectedSedeId = key(state.activeSedeId);
-    if (!orderActionState.enabled || !selectedStructureId || !selectedSedeId) {
-      notify('warning', orderActionState.message || 'Selecciona una unidad orgánica de último nivel para ordenar el personal.');
+    const validTarget = targetType === 'STRUCTURE'
+      ? Boolean(selectedStructureId)
+      : targetType === 'LOCAL'
+        ? Boolean(selectedLocalId)
+        : false;
+    if (!orderActionState.enabled || !validTarget || !selectedSedeId) {
+      notify('warning', orderActionState.message || 'Selecciona el grupo de asignaciones que deseas ordenar.');
       return;
     }
 
@@ -2275,11 +2324,17 @@ async function deleteDirectoryEntry(record) {
       : function () {};
     let result;
     try {
-      result = await callServer(
-        'getDirectoryPersonnelOrderData',
-        selectedStructureId,
-        selectedSedeId
-      );
+      result = targetType === 'LOCAL'
+        ? await callServer(
+            'getDirectoryLocalPersonnelOrderData',
+            selectedLocalId,
+            selectedSedeId
+          )
+        : await callServer(
+            'getDirectoryPersonnelOrderData',
+            selectedStructureId,
+            selectedSedeId
+          );
       if (!result || !Array.isArray(result.assignments)) {
         throw new Error('El servidor devolvió una lista incompleta para ordenar.');
       }
@@ -2321,12 +2376,19 @@ async function deleteDirectoryEntry(record) {
     const contextLine = document.createElement('p');
     contextLine.className = 'directory-order-context';
     const contextLabel = document.createElement('strong');
-    contextLabel.textContent = 'Unidad orgánica seleccionada: ';
-    contextLine.append(contextLabel, document.createTextNode(key(result.structureName) || selectedStructureId));
+    contextLabel.textContent = targetType === 'LOCAL'
+      ? 'Local seleccionado: '
+      : 'Unidad orgánica seleccionada: ';
+    const contextName = targetType === 'LOCAL'
+      ? key(result.localName) || selectedLocalId
+      : key(result.structureName) || selectedStructureId;
+    contextLine.append(contextLabel, document.createTextNode(contextName));
 
     const instructions = document.createElement('p');
     instructions.className = 'directory-order-instructions';
-    instructions.textContent = 'Organiza todas las asignaciones de esta unidad con Subir y Bajar. El buscador solo filtra lo visible; las posiciones y el guardado siempre usan la secuencia completa.';
+    instructions.textContent = targetType === 'LOCAL'
+      ? 'Organiza las asignaciones vinculadas directamente a este local y que no tienen unidad orgánica. No se incluyen las asignaciones de órganos o dependencias.'
+      : 'Organiza las asignaciones directas de esta unidad. No se incluyen las asignaciones de sus unidades hijas. El buscador solo filtra lo visible; las posiciones y el guardado siempre usan la secuencia completa.';
 
     const searchField = document.createElement('div');
     searchField.className = 'directory-order-search';
@@ -2486,12 +2548,19 @@ async function deleteDirectoryEntry(record) {
       );
       try {
         const assignmentIds = ordered.map(item => key(item.asignacion_id));
-        const saved = await callServer(
-          'saveDirectoryPersonnelOrder',
-          selectedStructureId,
-          selectedSedeId,
-          assignmentIds
-        );
+        const saved = targetType === 'LOCAL'
+          ? await callServer(
+              'saveDirectoryLocalPersonnelOrder',
+              selectedLocalId,
+              selectedSedeId,
+              assignmentIds
+            )
+          : await callServer(
+              'saveDirectoryPersonnelOrder',
+              selectedStructureId,
+              selectedSedeId,
+              assignmentIds
+            );
         if (!saved || saved.success !== true) {
           throw new Error('El servidor no confirmó el guardado del orden.');
         }
