@@ -4750,17 +4750,11 @@ function saveDirectoryAssignment(payload) {
   } else if (isUpdate && !locationChanged) {
     record.order = _directoryNormalizeInteger_(existing.order, 'Orden', false);
   } else {
-    record.order = isUpdate
-      ? _directoryGetNextOrderForLocation_(
-          context,
-          authorization,
-          targetLocation
-        )
-      : _directoryGetNextOrderForLocation_(
-          context,
-          authorization,
-          targetLocation
-        );
+    record.order = _directoryGetNextOrderForLocation_(
+      context,
+      authorization,
+      targetLocation
+    );
   }
 
   _directoryAssertScope_(
