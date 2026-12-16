@@ -634,7 +634,18 @@ function getDirectoryPersonnelMovementsData() {
       !_directoryIsActive_(sourceAssignment) &&
       !pendingReturnSources.has(_directoryKey_(temporaryAssignment.asignacion_id));
 
-    visibleRequests.push(Object.assign({}, request, {
+    // No devolver identificadores ni referencias del extremo que queda fuera del ámbito.
+    const safeRequest = Object.assign({}, request);
+    if (!sourceAllowed) safeRequest.asignacion_origen_id = '';
+    if (!destinationAllowed) {
+      safeRequest.estructura_local_destino_id = '';
+      safeRequest.local_destino_id = '';
+      safeRequest.cargo_destino_id = '';
+      safeRequest.condicion_cargo_destino = '';
+      safeRequest.anexo_destino = '';
+      safeRequest.asignacion_destino_id = '';
+    }
+    visibleRequests.push(Object.assign(safeRequest, {
       fecha_inicio: _directoryMovementNormalizeDate_(request.fecha_inicio, 'La fecha de inicio', false),
       fecha_fin_prevista: _directoryMovementNormalizeDate_(request.fecha_fin_prevista, 'La fecha de fin prevista', true),
       persona_nombre: [person.nombres, person.apellidos].filter(Boolean).join(' '),

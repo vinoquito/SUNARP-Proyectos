@@ -157,6 +157,13 @@ test('la hoja solicitudes_movimientos_personal está configurada en la fuente DI
   assert.match(serviceSource, /INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR/);
 });
 
+test('la respuesta de solicitudes no expone los identificadores del extremo fuera de ámbito', () => {
+  assert.match(serviceSource, /if \(!sourceAllowed\) safeRequest\.asignacion_origen_id = ''/);
+  assert.match(serviceSource, /if \(!destinationAllowed\) \{/);
+  assert.match(serviceSource, /safeRequest\.estructura_local_destino_id = ''/);
+  assert.match(serviceSource, /safeRequest\.asignacion_destino_id = ''/);
+});
+
 test('una solicitud desde destino puede esperar la identificación de la asignación de origen', () => {
   assert.match(serviceSource, /asignacion_origen_id:\s*\{ label: 'Asignación de origen', type: 'string'/);
   assert.match(serviceSource, /mode === 'DESTINO' && originId/);
