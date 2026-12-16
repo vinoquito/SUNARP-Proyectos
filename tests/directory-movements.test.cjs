@@ -195,7 +195,7 @@ test('Administración puede revisar desde destino, pero editar o ejecutar requie
 test('el servicio entrega el bootstrap de catálogos y Core reutilizado por el formulario', () => {
   assert.match(serviceSource, /function getDirectoryPersonnelMovementFormBootstrap\(\)/);
   assert.match(serviceSource, /_directoryBuildFormCatalogPayload_\(auth/);
-  assert.match(serviceSource, /organizationHierarchy/);
+  assert.match(movementUiSource, /catalogs\.organizationHierarchy/);
 });
 
 

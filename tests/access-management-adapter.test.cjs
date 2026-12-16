@@ -2613,13 +2613,13 @@ test('los filtros acumulan Sede, Local, estructura y Cargo sobre la instantánea
   assert.ok(hierarchy.includes('state.hierarchySelectableIds'));
 
   const scopeRootsStart = directoryUiSource.indexOf('function _directoryGetHierarchyScopeRoots_');
-  const nodesStart = directoryUiSource.indexOf('function getHierarchyNodesForContext(');
+  const nodesStart = directoryUiSource.indexOf('function _directoryGetHierarchyNodesForContext_(');
   const hierarchyScopeRoots = directoryUiSource.slice(scopeRootsStart, nodesStart);
   assert.ok(hierarchyScopeRoots.includes("scope.type !== 'ESTRUCTURA_ORG'"));
   assert.ok(hierarchyScopeRoots.includes('scope.includeDescendants'));
   assert.ok(hierarchyScopeRoots.includes('_directoryMatchesHierarchySubtree_'));
 
-  const nodesEnd = directoryUiSource.indexOf('function getHierarchyNodes(parentId)', nodesStart);
+  const nodesEnd = directoryUiSource.indexOf('function _directoryGetHierarchyLabel_(', nodesStart);
   const hierarchyNodes = directoryUiSource.slice(nodesStart, nodesEnd);
   assert.ok(hierarchyNodes.includes('_directoryGetHierarchyScopeRoots_'));
   assert.ok(hierarchyNodes.includes('_directoryGetSelectableHierarchyChildren_'));

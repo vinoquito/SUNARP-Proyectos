@@ -304,10 +304,11 @@ test('cargo y condición del cargo son selectores SUNARP alimentados por catálo
 test('la cascada de asignaciones reutiliza el mismo resolver jerárquico que usa el listado', () => {
   assert.match(frontendSource, /function getHierarchyNodesForContext\(parentId, siteId, hierarchyIndex, selectableIds, filterContract\)/);
   assert.match(frontendSource, /return getHierarchyNodesForContext\(/);
-  assert.match(frontendSource, /nodes:parent=>getHierarchyNodesForContext\(parent,siteId,index,selectableIds,contract\)/);
+  assert.match(frontendSource, /nodes:\s*parentId\s*=>\s*_directoryGetHierarchyNodesForContext_\(\s*parentId,\s*siteId,\s*index,\s*selectableIds,\s*contract\s*\)/);
   assert.match(frontendSource, /_directoryBuildHierarchyFilterSets_\(/);
   assert.match(frontendSource, /_directoryBuildLocalHierarchyFilterSets_\(/);
   assert.match(frontendSource, /_directoryBuildCoreHierarchyIndex_\(/);
+  assert.match(frontendSource, /_directoryGetHierarchyNodesForContext_\(/);
   assert.match(frontendSource, /_directoryGetHierarchyScopeRoots_\(/);
   assert.match(frontendSource, /_directoryGetSelectableHierarchyChildren_\(/);
   assert.doesNotMatch(frontendSource, /function getFormHierarchyNodes\(/);
@@ -913,8 +914,8 @@ test('la interfaz limita la cascada a los hijos y raíces que entrega Core', () 
   assert.ok(frontendScript.includes('state.hierarchySelectableIds = _directoryBuildHierarchyFilterSets_'));
   assert.ok(frontendScript.includes('_directoryGetSelectableHierarchyChildren_('));
 
-  const getHierarchyStart = frontendScript.indexOf('function getHierarchyNodesForContext(');
-  const getHierarchyEnd = frontendScript.indexOf('function getHierarchyNodes(parentId)', getHierarchyStart);
+  const getHierarchyStart = frontendScript.indexOf('function _directoryGetHierarchyNodesForContext_(');
+  const getHierarchyEnd = frontendScript.indexOf('function _directoryGetHierarchyLabel_(', getHierarchyStart);
   const getHierarchySource = frontendScript.slice(getHierarchyStart, getHierarchyEnd);
   assert.ok(getHierarchySource.includes('_directoryGetHierarchyScopeRoots_'));
   assert.ok(getHierarchySource.includes('_directoryGetSelectableHierarchyChildren_'));
