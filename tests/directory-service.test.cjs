@@ -185,7 +185,7 @@ test('Información de personal presenta el encabezado y carga el contenido con l
   assert.match(frontendSource, /ui && typeof ui\.beginSectionLoading === 'function'/);
   assert.match(frontendSource, /beginDirectorySectionLoading\(documentAlert/);
   assert.match(frontendSource, /beginDirectorySectionLoading\(location/);
-  assert.match(frontendSource, /beginDirectorySectionLoading\(form/);
+  assert.match(frontendSource, /beginDirectorySectionLoading\(modalBody\|\|form/);
   assert.doesNotMatch(frontendSource, /SUNARPUI\.beginSectionLoading\(/);
   const loadStart = frontendSource.indexOf('async function load(force');
   const loadEnd = frontendSource.indexOf('/* =====================================================', loadStart);
@@ -3807,7 +3807,12 @@ test('Ordenar personal enciende por asignación directa, aunque la unidad tenga 
     ...common,
     localId: '',
     selectedStructureId: '',
-    records: [common.records[0]],
+    records: [{
+      asignacion_id: 'ASG_SCOPE_PARENT',
+      estructura_id: 'SCOPE_PARENT',
+      estructura_local_id: 'REL_SCOPE_PARENT',
+      local_id: ''
+    }],
     filterContract: {
       scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_PARENT', includeDescendants: true }]
     }
