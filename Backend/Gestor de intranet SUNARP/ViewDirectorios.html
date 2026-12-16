@@ -64,6 +64,29 @@
   .directory-person-view-empty{margin:0;color:var(--ui-muted);font-size:12px}
   @media(max-width:720px){.directory-form-personal-grid,.directory-form-document-fields,.directory-form-dates-grid,.directory-assignment-editor-grid,.directory-form-hierarchy,.directory-person-view-fields,.directory-person-view-assignments{grid-template-columns:minmax(0,1fr)}.directory-form-dates-grid{grid-column:1/-1}.directory-form-section-heading--actions{align-items:flex-start;flex-direction:column}.directory-person-view-profile{align-items:flex-start;flex-direction:column}.directory-person-view-profile-photo{width:104px;height:120px;flex-basis:120px}}
 
+  .directory-module-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 14px;border-bottom:1px solid var(--ui-border)}
+  .directory-module-tab{appearance:none;border:0;border-bottom:2px solid transparent;margin:0;padding:11px 14px;background:transparent;color:var(--ui-muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .directory-module-tab[aria-selected="true"]{border-bottom-color:#245c86;color:var(--ui-ink)}
+  .directory-movements-page{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .directory-movements-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .directory-movements-heading h2{margin:0;color:var(--ui-ink);font-size:17px}
+  .directory-movements-heading p{margin:4px 0 0;color:var(--ui-muted);font-size:12px;line-height:1.5}
+  .directory-movement-form-panel{padding:16px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-background)}
+  .directory-movement-form-panel h3{margin:0 0 12px;color:var(--ui-ink);font-size:15px}
+  .directory-movement-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+  .directory-movement-form-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .directory-movement-form-field label{color:var(--ui-muted);font-size:12px;font-weight:600}
+  .directory-movement-form-field input,.directory-movement-form-field select,.directory-movement-form-field textarea{width:100%;min-width:0;box-sizing:border-box}
+  .directory-movement-form-field-full{grid-column:1/-1}
+  .directory-movement-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .directory-movement-return-summary{padding:12px;border:1px solid var(--ui-border);border-radius:7px;background:#fff;color:var(--ui-ink);font-size:12px;line-height:1.6}
+  .directory-movement-message{margin:0;color:var(--ui-muted);font-size:12px}
+  .directory-movement-action-list{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .directory-movement-state{display:inline-flex;align-items:center;padding:3px 7px;border-radius:5px;background:#f1f1f1;color:#555;font-size:10px;font-weight:700;white-space:nowrap}
+  .directory-movement-state--ejecutada{background:#e8f3ed;color:#24613f}
+  .directory-movement-state--observada{background:#fff4df;color:#865d14}
+  .directory-movement-state--rechazada,.directory-movement-state--cancelada{background:#f8e9e9;color:#8d3030}
+  @media(max-width:720px){.directory-movement-form-grid{grid-template-columns:minmax(0,1fr)}.directory-movement-form-field-full{grid-column:auto}.directory-movements-heading{align-items:stretch;flex-direction:column}}
   .directory-order-modal{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0}
   .directory-order-context{margin:0;color:var(--ui-ink);font-size:14px;line-height:1.45}
   .directory-order-instructions{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
@@ -90,7 +113,12 @@
   @media(max-width:640px){.directory-order-item{grid-template-columns:minmax(0,1fr);gap:9px}.directory-order-controls{justify-content:flex-end}.directory-order-move{flex:1 1 0}}
 </style>
 
-  <div class="directory-page">
+  <div class="directory-module-tabs" role="tablist" aria-label="Secciones de información de personal">
+    <button id="directoryMainTab" class="directory-module-tab" type="button" role="tab" aria-selected="true" aria-controls="directoryMainPanel">Directorio</button>
+    <button id="directoryMovementsTab" class="directory-module-tab" type="button" role="tab" aria-selected="false" aria-controls="directoryMovementsPanel" hidden>Movimientos de personal</button>
+  </div>
+
+  <div id="directoryMainPanel" class="directory-page">
     <article class="sunarp-card">
       <!-- Filtros -->
       <div class="sunarp-filter-bar">
@@ -132,5 +160,92 @@
       <div id="directoryTableContainer" aria-live="polite"></div>
     </article>
   </div>
+
+  <section id="directoryMovementsPanel" class="directory-movements-page" role="tabpanel" aria-labelledby="directoryMovementsTab" hidden>
+    <article class="sunarp-card">
+      <div class="directory-movements-heading">
+        <div>
+          <h2>Movimientos de personal</h2>
+          <p>Administra solicitudes de destaque, rotación y concurso. Cada movimiento corresponde a una asignación concreta.</p>
+        </div>
+        <div id="directoryMovementsToolbar"></div>
+      </div>
+
+      <div id="directoryMovementFormPanel" class="directory-movement-form-panel" hidden>
+        <h3 id="directoryMovementFormTitle">Registrar movimiento</h3>
+        <form id="directoryMovementForm" novalidate>
+          <div id="directoryMovementStandardFields" class="directory-movement-form-grid">
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementType">Tipo de movimiento</label>
+              <select id="directoryMovementType" class="sunarp-select" required>
+                <option value="">Selecciona un tipo</option>
+                <option value="DESTAQUE">Destaque</option>
+                <option value="ROTACION">Rotación</option>
+                <option value="CONCURSO">Concurso</option>
+              </select>
+            </div>
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementOrigin">Asignación de origen</label>
+              <select id="directoryMovementOrigin" class="sunarp-select" required>
+                <option value="">Selecciona la asignación específica</option>
+              </select>
+            </div>
+            <div class="directory-movement-form-field directory-movement-form-field-full">
+              <label for="directoryMovementDestination">Adscripción de destino</label>
+              <select id="directoryMovementDestination" class="sunarp-select" required>
+                <option value="">Selecciona el destino</option>
+              </select>
+            </div>
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementCargo">Cargo de destino</label>
+              <select id="directoryMovementCargo" class="sunarp-select" required>
+                <option value="">Selecciona un cargo</option>
+              </select>
+            </div>
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementCondition">Condición del cargo</label>
+              <select id="directoryMovementCondition" class="sunarp-select">
+                <option value="">Sin especificar</option>
+              </select>
+            </div>
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementAnnex">Anexo de destino</label>
+              <input id="directoryMovementAnnex" class="sunarp-input" type="number" min="1" max="99999" step="1">
+            </div>
+          </div>
+
+          <div id="directoryMovementReturnSummary" class="directory-movement-return-summary" hidden></div>
+
+          <div class="directory-movement-form-grid" style="margin-top:14px">
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementStartDate">Fecha de inicio</label>
+              <input id="directoryMovementStartDate" class="sunarp-input" type="date" required>
+            </div>
+            <div class="directory-movement-form-field">
+              <label for="directoryMovementEndDate">Fecha de fin prevista</label>
+              <input id="directoryMovementEndDate" class="sunarp-input" type="date">
+            </div>
+            <div class="directory-movement-form-field directory-movement-form-field-full">
+              <label for="directoryMovementReason">Motivo</label>
+              <textarea id="directoryMovementReason" class="sunarp-input" rows="2" maxlength="1000" required></textarea>
+            </div>
+            <div class="directory-movement-form-field directory-movement-form-field-full">
+              <label for="directoryMovementDocument">Documento de sustento (referencia o enlace)</label>
+              <input id="directoryMovementDocument" class="sunarp-input" type="text" maxlength="500">
+            </div>
+            <div class="directory-movement-form-field directory-movement-form-field-full">
+              <label for="directoryMovementObservations">Observaciones</label>
+              <textarea id="directoryMovementObservations" class="sunarp-input" rows="2" maxlength="1000"></textarea>
+            </div>
+          </div>
+          <p id="directoryMovementFormMessage" class="directory-movement-message" role="status" aria-live="polite" hidden></p>
+          <div class="directory-movement-form-actions" id="directoryMovementFormActions"></div>
+        </form>
+      </div>
+
+      <p id="directoryMovementsMessage" class="directory-movement-message" role="status" aria-live="polite"></p>
+      <div id="directoryMovementsTableContainer" aria-live="polite"></div>
+    </article>
+  </section>
 
 </section>

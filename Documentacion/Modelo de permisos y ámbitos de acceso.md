@@ -146,7 +146,9 @@ Encabezados: `permiso_id, codigo, modulo_id, operacion_id, descripcion, active`.
 | PERM_014 | AMBITOS_ACCESO_ADMINISTRAR | MOD_ACCESOS | ADMINISTRAR | Administrar ámbitos de acceso de los usuarios |
 | PERM_015 | AUDITORIA_VER | MOD_ACCESOS | VER | Consultar registros de auditoría |
 
-Los quince permisos compartidos están activos. Se conserva la asignación exactamente como fue proporcionada: `PERM_015 AUDITORIA_VER` pertenece a `MOD_ACCESOS`, no a `MOD_AUDITORIA`. No se debe reasignar por inferencia.
+Los quince permisos compartidos inicialmente están activos. Se conserva la asignación exactamente como fue proporcionada: `PERM_015 AUDITORIA_VER` pertenece a `MOD_ACCESOS`, no a `MOD_AUDITORIA`. No se debe reasignar por inferencia.
+
+**Permiso administrativo de movimientos de personal:** se incorpora `INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR`, asociado con `MOD_INFO_PERSONAL` y la operación existente `ADMINISTRAR`. La función `initializeDirectoryPersonnelMovementsPermission()` crea el registro de permiso con un identificador `PERM_` generado de forma segura y lo asigna únicamente a `ROL_ADMIN` en `RolPermiso`. No se añade a `ROL_EDITOR` ni a `ROL_CONSULTA`. El provisionamiento es explícito e idempotente; no se ejecuta automáticamente durante la carga de la aplicación. El permiso no amplía los ámbitos: cada operación valida tanto el origen como el destino dentro de `MOD_INFO_PERSONAL`.
 
 **Nueva capacidad pendiente de provisionamiento:** la interfaz de Documentos normativos está preparada para `DOCUMENTOS_NORMATIVOS_CAMBIAR_ESTADO`, asociado a `MOD_DOC_NORMATIVOS` y a la operación existente `CAMBIAR_ESTADO`. Este permiso no forma parte de los quince registros de la tabla anterior ni de las asignaciones `RolPermiso` compartidas. Hasta que se incorpore a `Global parameters.permisos` y se asigne explícitamente en `RolPermiso`, el usuario verá el estado sin la acción Activar/Desactivar y el endpoint servidor denegará esa operación. No debe reutilizarse `DOCUMENTOS_NORMATIVOS_PUBLICAR`: publicar y activar/desactivar son operaciones distintas. La asignación a roles queda pendiente de decisión; no se presupone que corresponda a Administrador, Editor u otro rol.
 
@@ -158,7 +160,7 @@ La matriz recibida es:
 
 | Rol | Permisos asignados |
 |---|---|
-| `ROL_ADMIN` | `PERM_001` a `PERM_015` |
+| `ROL_ADMIN` | `PERM_001` a `PERM_015` y `INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR` una vez provisionado |
 | `ROL_EDITOR` | `PERM_001`, `PERM_002`, `PERM_003`, `PERM_004`, `PERM_006`, `PERM_007`, `PERM_008` |
 | `ROL_CONSULTA` | `PERM_001`, `PERM_006` |
 
