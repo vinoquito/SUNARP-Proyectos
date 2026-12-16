@@ -1524,9 +1524,19 @@ function _directoryGetNextOrderForLocation_(context, authorization, targetLocati
   }
 
   // La secuencia orgánica abarca todas las ubicaciones físicas de la unidad.
+  const structureMap = _directoryCreateMap_(context.estructuraOrg || []);
+  const localMap = _directoryCreateMap_(context.locales || []);
   const relationIds = targetStructureId
     ? Array.from(new Set((context.estructuraLocal || [])
-        .filter(relation => _directoryKey_(relation.estructura_id) === targetStructureId)
+        .filter(relation => {
+          if (_directoryKey_(relation.estructura_id) !== targetStructureId) return false;
+          const structure = structureMap.get(targetStructureId);
+          const local = localMap.get(_directoryKey_(relation.local_id));
+          const structureSedeId = _directoryKey_(structure && structure.sede_id);
+          const localSedeId = _directoryKey_(local && local.sede_id);
+          return Boolean(structure && local && structureSedeId && localSedeId &&
+            structureSedeId === localSedeId);
+        })
         .map(relation => _directoryKey_(relation.id))
         .filter(Boolean)))
     : [];
@@ -2712,8 +2722,18 @@ function _directoryAssertPersonnelOrderScope_(structureId, sedeId, authorization
   const localScopeIds = new Set(scopes.filter(scope =>
     _directoryText_(scope.tipo_ambito_id).toUpperCase() === 'LOCAL'
   ).map(scope => _directoryKey_(scope.referencia_id)).filter(Boolean));
+  const structureMap = _directoryCreateMap_(context.estructuraOrg || []);
+  const localMap = _directoryCreateMap_(context.locales || []);
   const relationLocalIds = (context.estructuraLocal || [])
-    .filter(relation => _directoryKey_(relation.estructura_id) === selectedStructureId)
+    .filter(relation => {
+      if (_directoryKey_(relation.estructura_id) !== selectedStructureId) return false;
+      const structure = structureMap.get(_directoryKey_(relation.estructura_id));
+      const local = localMap.get(_directoryKey_(relation.local_id));
+      const structureSedeId = _directoryKey_(structure && structure.sede_id);
+      const localSedeId = _directoryKey_(local && local.sede_id);
+      return Boolean(structure && local && structureSedeId && localSedeId &&
+        structureSedeId === localSedeId);
+    })
     .map(relation => _directoryKey_(relation.local_id))
     .filter(Boolean);
   const uniqueRelationLocalIds = Array.from(new Set(relationLocalIds));
@@ -4399,7 +4419,10 @@ function saveDirectoryAssignment(payload) {
     includePeople: false,
     includeAssignments: !isUpdate,
     includeDocumentTypes: false,
-    validateSnapshot: !isUpdate
+    // No validar todas las asignaciones históricas para crear una nueva:
+    // las relaciones cruzadas ajenas al grupo de destino se aíslan en la
+    // consulta autorizada de orden y no deben bloquear un alta independiente.
+    validateSnapshot: false
   });
 
   const existing = isUpdate
@@ -4479,10 +4502,10 @@ function saveDirectoryAssignment(payload) {
           authorization,
           targetLocation
         )
-      : _directoryGetNextOrder_(
-          context.asignaciones,
-          targetLocation,
-          context
+      : _directoryGetNextOrderForLocation_(
+          context,
+          authorization,
+          targetLocation
         );
   }
 
