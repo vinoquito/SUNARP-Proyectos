@@ -115,11 +115,13 @@ test('el retorno de destaque o rotación desactiva la asignación temporal y rea
   assert.match(serviceSource, /!\['DESTAQUE', 'ROTACION'\]/);
 });
 
-test('las operaciones concurrentes de movimientos se serializan y no pueden alterar el vínculo del retorno', () => {
-  assert.match(serviceSource, /LockService\.getScriptLock\(\)/);
-  assert.match(serviceSource, /_directoryMovementWithLock_\(function \(\)/);
+test('los movimientos usan los bloqueos centrales de escritura de Core y conservan el vínculo del retorno', () => {
+  assert.doesNotMatch(serviceSource, /LockService\.getScriptLock\(\)/);
+  assert.doesNotMatch(serviceSource, /_directoryMovementWithLock_/);
   assert.match(serviceSource, /existingReturnReference/);
   assert.match(serviceSource, /updatedReturnReference/);
+  assert.match(serviceSource, /saveDirectoryAssignment\(/);
+  assert.match(serviceSource, /setDirectoryAssignmentActive\(/);
 });
 
 test('el permiso de movimientos se asigna únicamente a ROL_ADMIN', () => {

@@ -84,19 +84,6 @@ function _directoryMovementAuthorization_() {
   return _directoryAuthorizationContext_(DIRECTORY_MOVEMENTS_CONFIG.permission);
 }
 
-/** Serializa cambios de solicitudes y ejecución para evitar movimientos duplicados. */
-function _directoryMovementWithLock_(callback) {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) {
-    throw new Error('Otro administrador está procesando un movimiento. Vuelve a intentarlo.');
-  }
-  try {
-    return callback();
-  } finally {
-    lock.releaseLock();
-  }
-}
-
 function _directoryMovementContext_() {
   return _directoryLoadContext_({
     includePersonalData: false,
@@ -564,7 +551,6 @@ function getDirectoryPersonnelMovementsData() {
 }
 
 function createDirectoryPersonnelMovement(payload) {
-  return _directoryMovementWithLock_(function () {
   const authorization = _directoryMovementAuthorization_();
   const context = _directoryMovementContext_();
   const requests = _directoryMovementRows_();
@@ -589,11 +575,9 @@ function createDirectoryPersonnelMovement(payload) {
     }
   );
 
-  });
 }
 
 function updateDirectoryPersonnelMovement(payload) {
-  return _directoryMovementWithLock_(function () {
   const authorization = _directoryMovementAuthorization_();
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('Debes indicar la solicitud que se actualizará.');
@@ -656,11 +640,9 @@ function updateDirectoryPersonnelMovement(payload) {
   });
   return result;
 
-  });
 }
 
 function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observations) {
-  return _directoryMovementWithLock_(function () {
   const authorization = _directoryMovementAuthorization_();
   const id = _directoryText_(solicitudId);
   const targetState = _directoryText_(nextState).toUpperCase();
@@ -720,11 +702,9 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
     };
   });
 
-  });
 }
 
 function createDirectoryPersonnelMovementReturn(solicitudId, payload) {
-  return _directoryMovementWithLock_(function () {
   const authorization = _directoryMovementAuthorization_();
   const originalRequest = _directoryMovementFindRequest_(solicitudId);
   const typeId = _directoryText_(originalRequest.tipo_movimiento_id).toUpperCase();
@@ -821,11 +801,9 @@ function createDirectoryPersonnelMovementReturn(solicitudId, payload) {
     }
   );
 
-  });
 }
 
 function executeDirectoryPersonnelMovement(solicitudId) {
-  return _directoryMovementWithLock_(function () {
   const authorization = _directoryMovementAuthorization_();
   const id = _directoryText_(solicitudId);
   const request = _directoryMovementFindRequest_(id);
@@ -1010,7 +988,6 @@ function executeDirectoryPersonnelMovement(solicitudId) {
     }
   });
 
-  });
 }
 
 function initializeDirectoryPersonnelMovementsPermission() {

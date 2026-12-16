@@ -48,7 +48,7 @@ No se almacenan el canal de inicio, la sede de destino redundante, los identific
 - EJECUTADA: movimiento aplicado.
 - CANCELADA: solicitud cancelada antes de ejecutar.
 
-Las solicitudes observadas pueden editarse y regresar a PENDIENTE. Las solicitudes ejecutadas no admiten cambios de estado. Los endpoints que alteran solicitudes o ejecutan movimientos se serializan con un bloqueo de script para evitar ejecuciones simultáneas de la misma solicitud.
+Las solicitudes observadas pueden editarse y regresar a PENDIENTE. Las solicitudes ejecutadas no admiten cambios de estado. Las escrituras de solicitudes y asignaciones pasan por SUNARP Core, que aplica su bloqueo central en cada operación. Si una etapa de la ejecución falla, el servicio intenta compensar los cambios de asignación; no se considera una transacción atómica de varias escrituras.
 
 ## Reglas de asignaciones
 
