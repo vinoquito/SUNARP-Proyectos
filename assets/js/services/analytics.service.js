@@ -66,9 +66,7 @@
 
     window.gtag('js', new Date());
     window.gtag('config', ID_MEDICION, {
-        send_page_view: false,
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false
+        send_page_view: false
     });
 
     const script = document.createElement('script');
