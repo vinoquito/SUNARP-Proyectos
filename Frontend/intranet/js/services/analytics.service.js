@@ -4,7 +4,8 @@
  * Se carga desde js/bootstrap.js. Las aplicaciones llaman a
  * intranetAnalytics.trackPageView() cuando termina de cargar cada vista.
  *
- * Configurar aquí el ID de medición GA4 propio de la Intranet.
+ * Propiedad GA4 asignada: 386400434.
+ * Configurar aquí el ID de medición del flujo web (formato G-...), no el ID numérico de propiedad.
  */
 (function () {
     'use strict';
@@ -76,9 +77,7 @@
 
     window.gtag('js', new Date());
     window.gtag('config', ID_MEDICION, {
-        send_page_view: false,
-        allow_google_signals: false,
-        allow_ad_personalization_signals: false
+        send_page_view: false
     });
 
     const script = document.createElement('script');
