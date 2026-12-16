@@ -475,16 +475,11 @@ const app = createBaseApp({
 
                 }
 
-                // La etiqueta global registra la carga inicial del documento.
-                // Solo enviamos page_view manual en navegaciones internas por hash.
-                if (this.hasLoadedInitialRoute) {
-                    window.intranetAnalytics?.trackPageView({
-                        pagePath: window.location.pathname + '#' + encodeURIComponent(pageName),
-                        pageTitle: this.page?.title || pageName
-                    });
-                }
-
-                this.hasLoadedInitialRoute = true;
+                // Registrar la vista inicial y cada navegación interna por hash.
+                window.intranetAnalytics?.trackPageView({
+                    pagePath: window.location.pathname + '#' + encodeURIComponent(pageName),
+                    pageTitle: this.page?.title || pageName
+                });
 
             } catch (error) {
 
