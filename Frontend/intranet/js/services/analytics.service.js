@@ -1,13 +1,15 @@
 /**
  * Google Analytics 4 - Intranet SUNARP
  *
- * Este módulo se incorpora desde js/bootstrap.js y es utilizado
- * por la página principal y el contenedor de páginas internas.
+ * Se carga desde js/bootstrap.js. Las aplicaciones llaman a
+ * intranetAnalytics.trackPageView() cuando termina de cargar cada vista.
  *
  * Configurar aquí el ID de medición GA4 propio de la Intranet.
  */
 (function () {
     'use strict';
+
+    if (window.__sunarpIntranetAnalyticsLoaded) return;
 
     const ID_MEDICION = '';
 
@@ -18,12 +20,12 @@
 
         if (!value) return '/';
 
-        return value.startsWith('/') ? value : `/${value}`;
+        return value.startsWith('/') ? value : '/' + value;
     }
 
     function obtenerTituloSeguro(title) {
         return String(title || document.title || 'Intranet SUNARP')
-            .replace(/[\\r\\n\\t]+/g, ' ')
+            .replace(/[\r\n\t]+/g, ' ')
             .trim()
             .slice(0, 150);
     }
@@ -38,22 +40,20 @@
 
         window.gtag('event', 'page_view', {
             page_title: safeTitle,
-            page_location: `${window.location.origin}${safePath}`,
+            page_location: window.location.origin + safePath,
             page_path: safePath
         });
     }
 
     window.intranetAnalytics = {
         enabled: false,
-        trackPageView
+        trackPageView: trackPageView
     };
 
     if (!/^G-[A-Z0-9]+$/.test(ID_MEDICION)) {
         console.warn('[SUNARP Analytics] Falta configurar el ID de medición GA4 de la Intranet.');
         return;
     }
-
-    if (window.__sunarpIntranetAnalyticsLoaded) return;
 
     window.__sunarpIntranetAnalyticsLoaded = true;
     window.__sunarpIntranetAnalyticsEnabled = true;
@@ -73,6 +73,6 @@
 
     const script = document.createElement('script');
     script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${ID_MEDICION}`;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID_MEDICION;
     document.head.appendChild(script);
 })();
