@@ -17,6 +17,8 @@ const app = createBaseApp({
 
             loading: true,
 
+            hasLoadedInitialRoute: false,
+
             page: null,
 
             blocks: [],
@@ -473,11 +475,16 @@ const app = createBaseApp({
 
                 }
 
-                // Registrar la página lógica sin enviar parámetros de registro.
-                window.intranetAnalytics?.trackPageView({
-                    pagePath: window.location.pathname + '#' + encodeURIComponent(pageName),
-                    pageTitle: this.page?.title || pageName
-                });
+                // La etiqueta global registra la carga inicial del documento.
+                // Solo enviamos page_view manual en navegaciones internas por hash.
+                if (this.hasLoadedInitialRoute) {
+                    window.intranetAnalytics?.trackPageView({
+                        pagePath: window.location.pathname + '#' + encodeURIComponent(pageName),
+                        pageTitle: this.page?.title || pageName
+                    });
+                }
+
+                this.hasLoadedInitialRoute = true;
 
             } catch (error) {
 
