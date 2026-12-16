@@ -473,6 +473,12 @@ const app = createBaseApp({
 
                 }
 
+                // Registrar la página lógica sin enviar parámetros de registro.
+                window.intranetAnalytics?.trackPageView({
+                    pagePath: '/intranet/' + encodeURIComponent(pageName),
+                    pageTitle: this.page?.title || pageName
+                });
+
             } catch (error) {
 
                 console.error(
