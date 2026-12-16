@@ -475,6 +475,12 @@ const app = createBaseApp({
 
                 }
 
+                // Registrar la vista inicial y cada cambio de ruta interna.
+                window.intranetAnalytics?.trackPageView({
+                    pagePath: window.location.pathname + '#' + encodeURIComponent(pageName),
+                    pageTitle: this.page?.title || pageName
+                });
+
                 // La etiqueta global registra la carga inicial del documento.
                 // Aquí medimos únicamente las navegaciones internas por hash.
                 if (this.hasLoadedInitialRoute) {
