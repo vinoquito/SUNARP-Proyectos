@@ -12,6 +12,7 @@ document.write(`
     <script src="js/services/sidebar.service.js"><\/script>
     <script src="js/services/media.service.js"><\/script>
     <script src="js/services/brand.service.js"><\/script>
+    <script src="js/services/analytics.service.js"><\/script>
 
     <!-- LAYOUT -->
     <script src="js/components/layout/loader.js"><\/script>
