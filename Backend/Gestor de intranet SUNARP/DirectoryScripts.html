@@ -285,6 +285,79 @@
     ));
   }
 
+  /**
+   * Funciones compartidas para construir la cascada de ubicaciones del
+   * directorio y de Movimientos. La jerarquía y sus descendientes proceden de
+   * SUNARP Core; aquí solo se aplica el contrato de ámbitos y se presenta.
+   */
+  function _directoryGetHierarchyNodesForContext_(parentId, siteId, hierarchyIndex, selectableIds, filterContract) {
+    if (!hierarchyIndex || !selectableIds || !selectableIds.size) return [];
+    const selectedParentId = String(parentId || '').trim();
+    const activeSiteId = String(siteId || '').trim();
+    const scopes = filterContract && Array.isArray(filterContract.scopes)
+      ? filterContract.scopes
+      : [];
+    const plan = _directoryGetAccessFilterPlan_(filterContract, activeSiteId);
+    if (selectedParentId) {
+      if (!selectableIds.has(selectedParentId)) return [];
+      return _directoryGetSelectableHierarchyChildren_(selectedParentId, hierarchyIndex, selectableIds);
+    }
+    if (plan.hierarchyMode !== 'local') {
+      const roots = _directoryGetHierarchyScopeRoots_(scopes, hierarchyIndex, selectableIds, activeSiteId);
+      if (roots.length === 1) {
+        return roots[0].includeDescendants
+          ? _directoryGetSelectableHierarchyChildren_(roots[0].referenceId, hierarchyIndex, selectableIds)
+          : [];
+      }
+      return roots.map(item => item.node);
+    }
+    return (hierarchyIndex.hierarchy.roots || []).filter(node =>
+      String(node && node.sede_id || '').trim() === activeSiteId &&
+      selectableIds.has(String(node && node.id || '').trim())
+    );
+  }
+
+  function _directoryGetHierarchyLabel_(nodes, level) {
+    const types = [...new Set((nodes || [])
+      .map(node => String(node && node.tipo_estructura_name || '').trim())
+      .filter(Boolean))];
+    if (types.length === 1) {
+      return types[0].charAt(0).toLocaleUpperCase() + types[0].slice(1);
+    }
+    return level === 0 ? 'Órgano o dependencia' : 'Unidad o dependencia';
+  }
+
+  function _directoryBuildAssignmentHierarchyContext_(snapshot, siteId, localId, fallbackScopes) {
+    const catalogs = snapshot && snapshot.catalogs || {};
+    const contract = catalogs.filterContract || {
+      scopes: Array.isArray(fallbackScopes) ? fallbackScopes : []
+    };
+    const plan = _directoryGetAccessFilterPlan_(contract, siteId);
+    const index = _directoryBuildCoreHierarchyIndex_(catalogs.organizationHierarchy);
+    const records = Array.isArray(snapshot && snapshot.records) ? snapshot.records : [];
+    let selectableIds = new Set();
+    if (plan.hierarchyMode === 'structure-scope') {
+      selectableIds = _directoryBuildHierarchyFilterSets_(records, index, contract, siteId);
+    } else if (plan.hierarchyMode === 'local') {
+      const effectiveLocalId = String(localId || '').trim() ||
+        (plan.localMode === 'fixed' ? String(plan.localScopeIds[0] || '').trim() : '');
+      if (effectiveLocalId) {
+        selectableIds = _directoryBuildLocalHierarchyFilterSets_(
+          records, index, effectiveLocalId, siteId
+        );
+      }
+    }
+    return {
+      contract,
+      plan,
+      index,
+      selectableIds,
+      nodes: parentId => _directoryGetHierarchyNodesForContext_(
+        parentId, siteId, index, selectableIds, contract
+      )
+    };
+  }
+
 /**
  * GESTOR DE INTRANET SUNARP
  * Módulo: Información de personal
@@ -806,26 +879,8 @@ const DirectoryPage = (() => {
   }
 
   function getHierarchyNodesForContext(parentId, siteId, hierarchyIndex, selectableIds, filterContract) {
-    if (!hierarchyIndex || !selectableIds || !selectableIds.size) return [];
-    const selectedParentId = key(parentId);
-    const activeSiteId = key(siteId);
-    const scopes = filterContract && Array.isArray(filterContract.scopes) ? filterContract.scopes : [];
-    const plan = _directoryGetAccessFilterPlan_(filterContract, activeSiteId);
-    if (selectedParentId) {
-      if (!selectableIds.has(selectedParentId)) return [];
-      return _directoryGetSelectableHierarchyChildren_(selectedParentId, hierarchyIndex, selectableIds);
-    }
-    if (plan.hierarchyMode !== 'local') {
-      const roots = _directoryGetHierarchyScopeRoots_(scopes, hierarchyIndex, selectableIds, activeSiteId);
-      if (roots.length === 1) return roots[0].includeDescendants
-        ? _directoryGetSelectableHierarchyChildren_(roots[0].referenceId, hierarchyIndex, selectableIds)
-        : [];
-      return roots.map(item => item.node);
-    }
-    // Core ya entrega las raíces ordenadas y con sus hijos anidados.
-    return (hierarchyIndex.hierarchy.roots || []).filter(node =>
-      key(node && node.sede_id) === activeSiteId &&
-      selectableIds.has(key(node && node.id))
+    return _directoryGetHierarchyNodesForContext_(
+      parentId, siteId, hierarchyIndex, selectableIds, filterContract
     );
   }
   function getHierarchyNodes(parentId) {
@@ -834,22 +889,7 @@ const DirectoryPage = (() => {
   }
 
   function getHierarchyLabel(nodes, level) {
-    const types = [
-      ...new Set(
-        nodes
-          .map(node => key(node.tipo_estructura_name))
-          .filter(Boolean)
-      )
-    ];
-
-    if (types.length === 1) {
-      return types[0].charAt(0).toLocaleUpperCase() +
-        types[0].slice(1);
-    }
-
-    return level === 0
-      ? 'Órgano o dependencia'
-      : 'Unidad o dependencia';
+    return _directoryGetHierarchyLabel_(nodes, level);
   }
 
 
@@ -1880,17 +1920,7 @@ function appendDirectoryDetailFields(list, fields) {
     }
     // Cascada de asignación y filtros: mismos índices, nodos permitidos y resolver.
     function buildHierarchyContext(snapshot,siteId,localId){
-      const access=getPlan(snapshot,siteId),contract=access.contract,plan=access.plan;
-      const records=snapshot.records||[];
-      const index=_directoryBuildCoreHierarchyIndex_(snapshot.catalogs.organizationHierarchy);
-      let selectableIds=new Set();
-      if(plan.hierarchyMode==='structure-scope'){
-        selectableIds=_directoryBuildHierarchyFilterSets_(records,index,contract,siteId);
-      } else if(plan.hierarchyMode==='local'){
-        const effective=key(localId)||(plan.localMode==='fixed'?key(plan.localScopeIds[0]):'');
-        if(effective)selectableIds=_directoryBuildLocalHierarchyFilterSets_(records,index,effective,siteId);
-      }
-      return {contract,plan,index,selectableIds,nodes:parent=>getHierarchyNodesForContext(parent,siteId,index,selectableIds,contract)};
+      return _directoryBuildAssignmentHierarchyContext_(snapshot,siteId,localId,scopes);
     }
     const organizationNodesById=new Map(
       ((state.catalogs.organizationHierarchy&&state.catalogs.organizationHierarchy.nodes)||[])

@@ -35,29 +35,46 @@ La hoja conserva **exactamente los 16 campos acordados y en este orden**:
 
 ## Experiencia de usuario y modalidades
 
-La pestaña es el único punto de entrada para solicitar movimientos. No se inicia el proceso desde Nuevo servidor, Editar servidor ni desde una acción lateral de búsqueda de DNI.
+La pestaña **Movimientos de personal** es el único punto de entrada para consultar y registrar solicitudes. La creación utiliza un único formulario, no formularios separados ni botones para elegir el origen o el destino.
 
-Según el permiso y los ámbitos efectivos, la pestaña ofrece:
+El formulario se organiza en cuatro secciones:
 
-- **Solicitar desde el origen:** el solicitante selecciona una de sus asignaciones activas dentro de su ámbito, señala el destino requerido y registra tipo, fecha y motivo. Acredita el ámbito de origen; no se exige que tenga ámbito en el destino propuesto.
-- **Solicitar desde el destino:** el solicitante busca a la persona mediante tipo y número de documento, selecciona un destino dentro de sus ámbitos y registra la necesidad de incorporación. No tiene que conocer ni consultar la asignación de origen. El campo `asignacion_origen_id` queda vacío hasta que Administración lo identifique.
+1. **Datos de la solicitud:** selector «Tipo de solicitud» y selector «Tipo de movimiento».
+2. **Identificación del servidor:** tipo y número de documento, búsqueda de la persona y, cuando corresponde, selección de la asignación de origen.
+3. **Ubicación solicitada:** sede, local y dependencia mediante la cascada jerárquica. Incluye cargo, condición y anexo de destino.
+4. **Vigencia y sustento:** fechas, motivo, documento de sustento y observaciones.
 
-La lista presenta las solicitudes relacionadas con los ámbitos organizacionales del usuario. Cuando solo uno de los extremos está dentro de su ámbito, el otro extremo se muestra como fuera de ámbito, sin revelar sus datos organizacionales.
+El selector «Tipo de solicitud» ofrece dos modalidades:
+
+- **Desde la asignación de origen:** se identifica a la persona y se elige una asignación activa concreta dentro del ámbito del solicitante. La ubicación de destino se propone desde el catálogo institucional activo, aunque esté fuera del ámbito del origen.
+- **Desde la unidad que requiere la incorporación:** se identifica a la persona y se selecciona el destino dentro de los ámbitos autorizados de la cuenta. La asignación de origen queda pendiente para que Administración la identifique.
+
+La cascada de sede, local y dependencia utiliza el árbol `organizationHierarchy` construido por `SUNARPCore.buildOrganizationHierarchy()`, junto con las funciones compartidas de consulta de nodos y descendientes utilizadas por Información de personal. En la modalidad desde destino se carga la instantánea de la sede mediante `getDirectorySiteData()` y se aplican los ámbitos efectivos. No se construye una jerarquía alternativa ni se presenta una lista plana de oficinas.
+
+Los selectores presentan el nombre de la sede, del local y de cada nodo orgánico por nivel. La asignación de origen se identifica por cargo y código de asignación, sin combinar en una misma etiqueta el nombre de la persona, la oficina y la ruta orgánica.
 
 ## Capacidades y autorización
 
-- `INFORMACION_PERSONAL_VER`: permite ingresar a la pestaña y consultar las solicitudes relacionadas con los ámbitos autorizados.
-- `INFORMACION_PERSONAL_CREAR`: permite presentar solicitudes desde origen o destino. Se conserva la matriz vigente del módulo; no se otorga un permiso adicional para solicitar.
-- `INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR`: permite revisar, completar la asignación de origen, observar, rechazar, cancelar y ejecutar solicitudes, así como registrar retornos. Se mantiene asignado exclusivamente a `ROL_ADMIN`.
+- `INFORMACION_PERSONAL_VER`: permite ingresar a la pestaña y consultar únicamente las solicitudes relacionadas con los ámbitos autorizados.
+- `INFORMACION_PERSONAL_CREAR`: habilita el formulario único para presentar solicitudes. Se conserva la matriz vigente del módulo; no se otorga un permiso adicional para solicitar.
+- `INFORMACION_PERSONAL_MOVIMIENTOS_ADMINISTRAR`: habilita las acciones administrativas. Se mantiene asignado exclusivamente a `ROL_ADMIN`.
 
-Cada endpoint vuelve a verificar el permiso efectivo y el ámbito. El rol no amplía los ámbitos:
-- La solicitud desde origen comprueba el ámbito de la asignación de origen.
-- La solicitud desde destino comprueba el ámbito del destino solicitado.
-- Administración comprueba ambos extremos antes de completar el origen o ejecutar el movimiento.
+El formulario obtiene los catálogos y ámbitos mediante `getDirectoryPersonnelMovementFormBootstrap()`, que reutiliza el bootstrap común de Información de personal y el árbol generado por SUNARP Core. Cada endpoint de escritura vuelve a comprobar el permiso y el ámbito en el servidor:
+
+- La solicitud desde origen valida la asignación de origen; el destino propuesto debe existir y estar activo.
+- La solicitud desde destino valida que la ubicación solicitada se encuentre dentro del ámbito efectivo.
+- Administración puede revisar una solicitud desde el ámbito del destino. Para identificar una asignación de origen, editar la solicitud, ejecutar el movimiento o registrar un retorno, se comprueba también el ámbito del origen cuando corresponda.
 
 ## Administración y estados
 
-Administración consulta las solicitudes que intersectan sus ámbitos. Para una solicitud desde destino, la acción **Completar origen** permite seleccionar una asignación activa de esa persona. El servidor comprueba que pertenezca a la persona solicitada y que el administrador tenga ámbito en origen y destino. Una solicitud sin origen se puede observar, rechazar o cancelar, pero no ejecutar.
+La bandeja muestra solicitudes que intersectan los ámbitos efectivos del usuario. Las acciones se separan por responsabilidad:
+
+- **Revisar, observar, devolver a pendiente, rechazar o cancelar:** requieren permiso administrativo y ámbito en destino.
+- **Identificar el origen de una solicitud desde destino:** requiere además una asignación activa de la persona visible dentro del ámbito del administrador. El servidor verifica que la asignación pertenezca a la persona y que los dos extremos estén autorizados.
+- **Editar o ejecutar:** requieren ámbito administrativo tanto en origen como en destino. La ejecución también exige que la solicitud esté pendiente y que el origen esté activo.
+- **Registrar retorno:** requiere ámbito en ambos extremos del movimiento ejecutado.
+
+Una solicitud sin origen puede revisarse, observarse, rechazarse o cancelarse desde el ámbito de destino, pero no ejecutarse hasta identificar y validar el origen.
 
 Estados:
 

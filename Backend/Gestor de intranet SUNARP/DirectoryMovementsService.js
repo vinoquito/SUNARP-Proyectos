@@ -448,6 +448,32 @@ function getDirectoryPersonnelMovementsCapabilities() {
   };
 }
 
+/**
+ * Bootstrap común para el formulario único de movimientos.
+ * Reutiliza los catálogos, la jerarquía SUNARP Core y los ámbitos de
+ * Información de personal. Cada operación de escritura vuelve a autorizarse.
+ */
+function getDirectoryPersonnelMovementFormBootstrap() {
+  const startedAt = Date.now();
+  const authorizationStartedAt = Date.now();
+  const auth = requirePermission_('INFORMACION_PERSONAL_VER', DIRECTORY_MOVEMENTS_CONFIG.moduleId);
+  const authorizationElapsed = Date.now() - authorizationStartedAt;
+  const canRequest = SUNARPCore.authorizationHasPermission(
+    auth,
+    'INFORMACION_PERSONAL_CREAR',
+    DIRECTORY_MOVEMENTS_CONFIG.moduleId
+  ) === true;
+  const canManage = SUNARPCore.authorizationHasPermission(
+    auth,
+    DIRECTORY_MOVEMENTS_CONFIG.permission,
+    DIRECTORY_MOVEMENTS_CONFIG.moduleId
+  ) === true;
+  if (!canRequest && !canManage) {
+    throw new Error('No tienes permiso para presentar ni administrar solicitudes de movimientos.');
+  }
+  return _directoryBuildFormCatalogPayload_(auth, startedAt, authorizationElapsed);
+}
+
 function getDirectoryPersonnelMovementsData() {
   const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_VER');
   const canRequest = SUNARPCore.authorizationHasPermission(
@@ -471,12 +497,17 @@ function getDirectoryPersonnelMovementsData() {
     source: _directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.condicionCargo),
     requiredHeaders: DIRECTORY_REQUIRED_HEADERS.condicionCargo
   }], DIRECTORY_CATALOG_CACHE_TTL);
-  const conditions = (conditionResult.conditions || []).filter(_directoryIsActive_);
-  const documentTypes = (context.documentTypes || []).filter(_directoryIsActive_);
+  const needsMovementCatalogs = canRequest || canManage;
+  const conditions = needsMovementCatalogs
+    ? (conditionResult.conditions || []).filter(_directoryIsActive_)
+    : [];
+  const documentTypes = needsMovementCatalogs
+    ? (context.documentTypes || []).filter(_directoryIsActive_)
+    : [];
 
-  // Solo se ofrecen como origen las asignaciones activas dentro del ámbito del solicitante.
+  // Solo se ofrecen como origen las asignaciones activas dentro del ámbito efectivo.
   const activeAssignments = [];
-  (context.asignaciones || []).forEach(assignment => {
+  if (needsMovementCatalogs) (context.asignaciones || []).forEach(assignment => {
     if (!_directoryIsActive_(assignment)) return;
     const person = peopleMap.get(_directoryKey_(assignment.persona_id));
     if (!person) return;
@@ -488,7 +519,6 @@ function getDirectoryPersonnelMovementsData() {
         location
       );
       if (!_directoryMovementIsInScope_(authorization, scopeRecord)) return;
-      const relation = location.relation;
       const cargo = cargoMap.get(_directoryKey_(assignment.cargo_id));
       activeAssignments.push({
         asignacion_id: _directoryKey_(assignment.asignacion_id),
@@ -503,10 +533,8 @@ function getDirectoryPersonnelMovementsData() {
         local_id: _directoryKey_(location.local && location.local.id),
         sede_id: _directoryKey_(location.sede_id),
         display: [
-          [person.nombres, person.apellidos].filter(Boolean).join(' '),
-          _directoryText_(cargo && cargo.name),
-          relation ? relation.estructura_path : 'Asignación directa a local',
-          [location.local && location.local.name, relation && relation.referencia].filter(Boolean).join(' - ')
+          _directoryText_(cargo && cargo.name) || 'Cargo sin especificar',
+          _directoryKey_(assignment.asignacion_id)
         ].filter(Boolean).join(' · ')
       });
     } catch (error) {
@@ -514,66 +542,8 @@ function getDirectoryPersonnelMovementsData() {
     }
   });
 
-  const destinations = [];
-  const requestDestinations = [];
-  const addDestination = function (item) {
-    destinations.push(item);
-    const location = _directoryResolveAssignmentLocation_({
-      estructura_local_id: item.estructura_local_destino_id,
-      local_id: item.local_destino_id
-    }, context, true);
-    if (_directoryMovementIsInScope_(
-      authorization,
-      _directoryMovementScopeRecord_('', '', location)
-    )) {
-      requestDestinations.push(item);
-    }
-  };
-
-  // Para una petición desde el origen el destino puede encontrarse fuera del ámbito actual.
-  _directoryBuildRelations_(context, true).forEach(relation => {
-    try {
-      addDestination({
-        value: 'REL:' + _directoryKey_(relation.id),
-        estructura_local_destino_id: _directoryKey_(relation.id),
-        local_destino_id: _directoryKey_(relation.local_id),
-        label: [
-          relation.estructura_path || relation.estructura_name,
-          [relation.local_name, relation.referencia].filter(Boolean).join(' - '),
-          relation.sede_name
-        ].filter(Boolean).join(' · ')
-      });
-    } catch (error) {
-      // Relaciones incompletas o inactivas no son elegibles.
-    }
-  });
-  (context.locales || []).filter(_directoryIsActive_).forEach(local => {
-    try {
-      const location = _directoryResolveAssignmentLocation_({
-        estructura_local_id: '',
-        local_id: local.id
-      }, context, true);
-      const item = {
-        value: 'LOCAL:' + _directoryKey_(local.id),
-        estructura_local_destino_id: '',
-        local_destino_id: _directoryKey_(local.id),
-        label: 'Asignación directa a local · ' + _directoryText_(local.name) +
-          (location.sede_id ? ' · ' + _directoryKey_(location.sede_id) : '')
-      };
-      destinations.push(item);
-      if (_directoryMovementIsInScope_(
-        authorization,
-        _directoryMovementScopeRecord_('', '', location)
-      )) {
-        requestDestinations.push(item);
-      }
-    } catch (error) {
-      // Un local sin sede o inactivo no es un destino elegible.
-    }
-  });
-
-  destinations.sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }));
-  requestDestinations.sort((a, b) => a.label.localeCompare(b.label, 'es', { sensitivity: 'base' }));
+  // Los destinos ya no se exponen como una lista plana. El formulario usa
+  // la cascada Core de sedes, locales y dependencias.
   activeAssignments.sort((a, b) => a.display.localeCompare(b.display, 'es', { sensitivity: 'base' }));
 
   const pendingReturnSources = new Set(requests.filter(item =>
@@ -618,14 +588,24 @@ function getDirectoryPersonnelMovementsData() {
     }
 
     if (!sourceAllowed && !destinationAllowed) return;
-    const canAdministerRequest = canManage && destinationAllowed &&
-      (!sourceId || Boolean(sourceAssignment && sourceAllowed));
+    // La revisión corresponde al ámbito de destino. Las operaciones que
+    // modifican asignaciones exigen además ámbito efectivo en el origen.
+    const canReviewRequest = canManage && destinationAllowed;
+    const requestState = _directoryText_(request.estado).toUpperCase();
+    const canManageBothEnds = canReviewRequest &&
+      Boolean(sourceId && sourceAssignment && sourceAllowed);
+    const canEditRequest = canManageBothEnds &&
+      _directoryIsActive_(sourceAssignment) &&
+      ['PENDIENTE', 'OBSERVADA'].includes(requestState);
+    const canExecuteRequest = canManageBothEnds &&
+      _directoryIsActive_(sourceAssignment) &&
+      requestState === 'PENDIENTE';
     const sourceRelation = sourceLocation && sourceLocation.relation;
     const destinationRelation = destinationLocation && destinationLocation.relation;
     const destinationCargo = cargoMap.get(_directoryKey_(request.cargo_destino_id));
     const isReturn = /^RETORNO DE MOVIMIENTO:/i.test(_directoryText_(request.motivo));
     const temporaryAssignment = assignmentMap.get(_directoryKey_(request.asignacion_destino_id));
-    const isReturnable = canAdministerRequest && !isReturn &&
+    const isReturnable = canManageBothEnds && !isReturn &&
       ['DESTAQUE', 'ROTACION'].includes(_directoryText_(request.tipo_movimiento_id).toUpperCase()) &&
       _directoryText_(request.estado).toUpperCase() === 'EJECUTADA' &&
       sourceAssignment &&
@@ -665,9 +645,12 @@ function getDirectoryPersonnelMovementsData() {
           ].filter(Boolean).join(' · ')
         : 'Fuera de tu ámbito',
       cargo_destino_display: _directoryText_(destinationCargo && destinationCargo.name),
-      canAdminister: Boolean(canAdministerRequest),
+      canReview: Boolean(canReviewRequest),
+      canAdminister: Boolean(canReviewRequest),
+      canEdit: Boolean(canEditRequest),
+      canExecute: Boolean(canExecuteRequest),
       canCompleteOrigin: Boolean(
-        canAdministerRequest && !sourceId &&
+        canReviewRequest && !sourceId &&
         activeAssignments.some(item => item.persona_id === _directoryKey_(request.persona_id))
       ),
       canReturn: Boolean(isReturnable)
@@ -681,8 +664,8 @@ function getDirectoryPersonnelMovementsData() {
   return {
     requests: visibleRequests,
     assignments: activeAssignments,
-    destinations: destinations,
-    requestDestinations: requestDestinations,
+    destinations: [],
+    requestDestinations: [],
     cargos: (context.cargos || []).filter(_directoryIsActive_).map(item => ({
       id: _directoryKey_(item.id), name: _directoryText_(item.name)
     })),
@@ -842,17 +825,8 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
   if (!validTransition) throw new Error('La solicitud ya no admite ese cambio de estado.');
 
   const context = _directoryMovementContext_();
-  const sourceId = _directoryKey_(existing.asignacion_origen_id);
-  if (sourceId) {
-    const sourceAssignment = _directoryMovementFindAssignment_(sourceId);
-    const sourceLocation = _directoryResolveAssignmentLocation_(sourceAssignment, context, false);
-    _directoryMovementAssertScope_(
-      authorization,
-      _directoryMovementScopeRecord_(existing.persona_id, sourceId, sourceLocation),
-      'La asignación de origen está fuera de tus ámbitos de acceso.'
-    );
-  }
-
+  // Observar, rechazar, cancelar o devolver a pendiente se autoriza desde
+  // el destino. La edición y ejecución siguen exigiendo ambos ámbitos.
   const destinationLocation = _directoryResolveAssignmentLocation_({
     estructura_local_id: existing.estructura_local_destino_id,
     local_id: existing.local_destino_id

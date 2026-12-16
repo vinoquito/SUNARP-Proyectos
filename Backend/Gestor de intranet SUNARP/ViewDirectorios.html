@@ -71,14 +71,16 @@
   .directory-movements-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .directory-movements-title{margin:0;color:var(--ui-ink);font-size:14px;font-weight:700}
   .directory-movements-heading p{margin:4px 0 0;color:var(--ui-muted);font-size:12px;line-height:1.5}
-  .directory-movement-form-panel{padding:16px;border:1px solid var(--ui-border);border-radius:9px;background:var(--ui-background)}
-  .directory-movement-form-panel h3{margin:0 0 12px;color:var(--ui-ink);font-size:15px}
-  .directory-movement-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
-  .directory-movement-form-field{display:flex;flex-direction:column;gap:5px;min-width:0}
-  .directory-movement-form-field label{color:var(--ui-muted);font-size:12px;font-weight:600}
-  .directory-movement-form-field input,.directory-movement-form-field select,.directory-movement-form-field textarea{width:100%;min-width:0;box-sizing:border-box}
-  .directory-movement-form-field-full{grid-column:1/-1}
-  .directory-movement-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .directory-movement-form-panel{width:100%;min-width:0}
+  .directory-movement-form-panel .directory-form{gap:20px}
+  .directory-movement-form-panel .directory-form-section{padding-bottom:18px}
+  .directory-movement-form-panel .directory-form-document-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .directory-movement-form-panel .directory-form-hierarchy{margin-top:2px}
+  .directory-movement-form-panel .directory-form-actions{margin-top:2px}
+  .directory-movement-inline-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+  .directory-movement-inline-actions .sunarp-form-field{flex:1 1 220px}
+  .directory-movement-selection-summary{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
+  .directory-movement-form-note{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
   .directory-movement-return-summary{padding:12px;border:1px solid var(--ui-border);border-radius:7px;background:#fff;color:var(--ui-ink);font-size:12px;line-height:1.6}
   .directory-movement-message{margin:0;color:var(--ui-muted);font-size:12px}
   .directory-movement-action-list{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -86,7 +88,7 @@
   .directory-movement-state--ejecutada{background:#e8f3ed;color:#24613f}
   .directory-movement-state--observada{background:#fff4df;color:#865d14}
   .directory-movement-state--rechazada,.directory-movement-state--cancelada{background:#f8e9e9;color:#8d3030}
-  @media(max-width:720px){.directory-movement-form-grid{grid-template-columns:minmax(0,1fr)}.directory-movement-form-field-full{grid-column:auto}.directory-movements-heading{align-items:stretch;flex-direction:column}}
+  @media(max-width:720px){.directory-movements-heading{align-items:stretch;flex-direction:column}.directory-movement-form-panel .directory-form-document-fields{grid-template-columns:minmax(0,1fr)}}
   .directory-order-modal{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0}
   .directory-order-context{margin:0;color:var(--ui-ink);font-size:14px;line-height:1.45}
   .directory-order-instructions{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
@@ -173,92 +175,148 @@
 
       <div id="directoryMovementFormPanel" class="directory-movement-form-panel" hidden>
         <div class="directory-movement-form-heading">
-          <div id="directoryMovementFormTitle" class="directory-movements-title">Nueva solicitud</div>
-          <p id="directoryMovementFormSubtitle">Completa los datos de la solicitud.</p>
+          <div id="directoryMovementFormTitle" class="directory-movements-title">Nueva solicitud de movimiento</div>
+          <p id="directoryMovementFormSubtitle" class="directory-movement-form-note">Registra la solicitud y señala la ubicación institucional que la requiere.</p>
         </div>
-        <form id="directoryMovementForm" novalidate>
-          <div id="directoryMovementStandardFields">
-            <div class="directory-movement-form-grid">
-              <div class="directory-movement-form-field">
-                <label for="directoryMovementType">Tipo de movimiento</label>
+
+        <form id="directoryMovementForm" class="directory-form" novalidate>
+          <section id="directoryMovementRequestSection" class="directory-form-section">
+            <div class="directory-form-section-heading">
+              <h3>Datos de la solicitud</h3>
+              <p>Define cómo se origina la solicitud y el tipo de movimiento.</p>
+            </div>
+            <div class="directory-form-document-fields">
+              <div id="directoryMovementRequestTypeGroup" class="sunarp-form-field">
+                <label for="directoryMovementRequestType">Tipo de solicitud *</label>
+                <select id="directoryMovementRequestType" class="sunarp-select" required>
+                  <option value="">Selecciona el tipo de solicitud</option>
+                  <option value="ORIGEN">Desde la asignación de origen</option>
+                  <option value="DESTINO">Desde la unidad que requiere la incorporación</option>
+                </select>
+                <p id="directoryMovementRequestTypeHelp" class="directory-movement-form-note">Selecciona el punto desde el que se inicia el trámite.</p>
+              </div>
+              <div class="sunarp-form-field">
+                <label for="directoryMovementType">Tipo de movimiento *</label>
                 <select id="directoryMovementType" class="sunarp-select" required>
-                  <option value="">Selecciona un tipo</option>
+                  <option value="">Selecciona el tipo de movimiento</option>
                   <option value="DESTAQUE">Destaque</option>
                   <option value="ROTACION">Rotación</option>
                   <option value="CONCURSO">Concurso</option>
                 </select>
               </div>
+            </div>
+          </section>
 
-              <div id="directoryMovementOriginGroup" class="directory-movement-form-field">
-                <label for="directoryMovementOrigin">Asignación de origen</label>
-                <select id="directoryMovementOrigin" class="sunarp-select">
-                  <option value="">Selecciona la asignación específica</option>
+          <section id="directoryMovementPersonSection" class="directory-form-section">
+            <div class="directory-form-section-heading">
+              <h3>Identificación del servidor</h3>
+              <p>Busca a la persona registrada en Información de personal mediante su documento de identidad.</p>
+            </div>
+            <div id="directoryMovementDocumentLookup" class="directory-form-document-fields">
+              <div class="sunarp-form-field">
+                <label for="directoryMovementDocumentType">Tipo de documento *</label>
+                <select id="directoryMovementDocumentType" class="sunarp-select" required>
+                  <option value="">Selecciona el tipo de documento</option>
                 </select>
               </div>
-
-              <div id="directoryMovementPersonLookupGroup" class="directory-movement-form-field directory-movement-form-field-full" hidden>
-                <label for="directoryMovementDocumentType">Persona que se solicita incorporar</label>
-                <div class="directory-movement-person-search">
-                  <select id="directoryMovementDocumentType" class="sunarp-select">
-                    <option value="">Tipo de documento</option>
-                  </select>
-                  <input id="directoryMovementDocumentNumber" class="sunarp-input" type="text" maxlength="20" placeholder="Número de documento" autocomplete="off">
-                  <button id="directoryMovementSearchPerson" type="button">Buscar persona</button>
-                </div>
-                <p id="directoryMovementPersonMessage" class="directory-movement-message" role="status" aria-live="polite"></p>
-                <p id="directoryMovementPersonSummary" class="directory-movement-person-summary" hidden></p>
+              <div class="sunarp-form-field">
+                <label for="directoryMovementDocumentNumber">Número de documento *</label>
+                <input id="directoryMovementDocumentNumber" class="sunarp-input" type="text" maxlength="30" autocomplete="off" required>
               </div>
+            </div>
+            <div class="directory-movement-inline-actions">
+              <div id="directoryMovementLookupActions"></div>
+              <p id="directoryMovementPersonMessage" class="directory-movement-message" role="status" aria-live="polite"></p>
+            </div>
+            <p id="directoryMovementPersonSummary" class="directory-movement-selection-summary" hidden></p>
+            <div id="directoryMovementOriginGroup" class="sunarp-form-field" hidden>
+              <label for="directoryMovementOrigin">Asignación de origen *</label>
+              <select id="directoryMovementOrigin" class="sunarp-select">
+                <option value="">Identifica la asignación específica</option>
+              </select>
+              <p class="directory-movement-form-note">La asignación se identifica por su cargo y código; las demás asignaciones de la persona no se modificarán.</p>
+            </div>
+          </section>
 
-              <div class="directory-movement-form-field directory-movement-form-field-full">
-                <label for="directoryMovementDestination">Adscripción de destino</label>
-                <select id="directoryMovementDestination" class="sunarp-select" required>
-                  <option value="">Selecciona el destino</option>
+          <section id="directoryMovementDestinationSection" class="directory-form-section">
+            <div class="directory-form-section-heading">
+              <h3 id="directoryMovementLocationTitle">Ubicación de destino</h3>
+              <p id="directoryMovementLocationDescription">Selecciona la sede, el local y la dependencia siguiendo la jerarquía institucional autorizada.</p>
+            </div>
+            <div class="directory-form-document-fields">
+              <div id="directoryMovementSiteGroup" class="sunarp-form-field">
+                <label for="directoryMovementSite">Sede *</label>
+                <select id="directoryMovementSite" class="sunarp-select" required>
+                  <option value="">Selecciona una sede</option>
                 </select>
               </div>
-              <div class="directory-movement-form-field">
-                <label for="directoryMovementCargo">Cargo de destino</label>
+              <div id="directoryMovementLocalGroup" class="sunarp-form-field">
+                <label for="directoryMovementLocal">Local</label>
+                <select id="directoryMovementLocal" class="sunarp-select" disabled>
+                  <option value="">Selecciona un local</option>
+                </select>
+              </div>
+            </div>
+            <div id="directoryMovementHierarchy" class="directory-form-hierarchy"></div>
+            <div id="directoryMovementRelationGroup" class="sunarp-form-field" hidden>
+              <label for="directoryMovementRelation">Ubicación de la dependencia en el local *</label>
+              <select id="directoryMovementRelation" class="sunarp-select">
+                <option value="">Selecciona una ubicación</option>
+              </select>
+            </div>
+            <p id="directoryMovementDestinationSummary" class="directory-movement-selection-summary" hidden></p>
+            <div class="directory-form-document-fields">
+              <div class="sunarp-form-field">
+                <label for="directoryMovementCargo">Cargo de destino *</label>
                 <select id="directoryMovementCargo" class="sunarp-select" required>
                   <option value="">Selecciona un cargo</option>
                 </select>
               </div>
-              <div class="directory-movement-form-field">
+              <div class="sunarp-form-field">
                 <label for="directoryMovementCondition">Condición del cargo</label>
                 <select id="directoryMovementCondition" class="sunarp-select">
                   <option value="">Sin especificar</option>
                 </select>
               </div>
-              <div class="directory-movement-form-field">
+              <div class="sunarp-form-field">
                 <label for="directoryMovementAnnex">Anexo de destino</label>
                 <input id="directoryMovementAnnex" class="sunarp-input" type="number" min="1" max="99999" step="1">
               </div>
             </div>
-          </div>
-          <div id="directoryMovementReturnSummary" class="directory-movement-return-summary" hidden></div>
+          </section>
 
-          <div class="directory-movement-form-grid" style="margin-top:14px">
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementStartDate">Fecha de inicio</label>
-              <input id="directoryMovementStartDate" class="sunarp-input" type="date" required>
+          <section id="directoryMovementDetailsSection" class="directory-form-section">
+            <div class="directory-form-section-heading">
+              <h3>Vigencia y sustento</h3>
+              <p>Completa las fechas y la información que fundamenta la solicitud.</p>
             </div>
-            <div class="directory-movement-form-field">
-              <label for="directoryMovementEndDate">Fecha de fin prevista</label>
-              <input id="directoryMovementEndDate" class="sunarp-input" type="date">
+            <div id="directoryMovementStandardFields" class="directory-form-dates-grid">
+              <div class="sunarp-form-field">
+                <label for="directoryMovementStartDate">Fecha de inicio *</label>
+                <input id="directoryMovementStartDate" class="sunarp-input" type="date" required>
+              </div>
+              <div class="sunarp-form-field">
+                <label for="directoryMovementEndDate">Fecha de fin prevista</label>
+                <input id="directoryMovementEndDate" class="sunarp-input" type="date">
+              </div>
+              <div class="sunarp-form-field">
+                <label for="directoryMovementReason">Motivo *</label>
+                <textarea id="directoryMovementReason" class="sunarp-textarea" rows="3" maxlength="1000" required></textarea>
+              </div>
+              <div class="sunarp-form-field directory-form-field-full">
+                <label for="directoryMovementDocument">Documento de sustento (referencia o enlace)</label>
+                <input id="directoryMovementDocument" class="sunarp-input" type="text" maxlength="500">
+              </div>
+              <div class="sunarp-form-field directory-form-field-full">
+                <label for="directoryMovementObservations">Observaciones</label>
+                <textarea id="directoryMovementObservations" class="sunarp-textarea" rows="2" maxlength="1000"></textarea>
+              </div>
             </div>
-            <div class="directory-movement-form-field directory-movement-form-field-full">
-              <label for="directoryMovementReason">Motivo</label>
-              <textarea id="directoryMovementReason" class="sunarp-input" rows="2" maxlength="1000" required></textarea>
-            </div>
-            <div class="directory-movement-form-field directory-movement-form-field-full">
-              <label for="directoryMovementDocument">Documento de sustento (referencia o enlace)</label>
-              <input id="directoryMovementDocument" class="sunarp-input" type="text" maxlength="500">
-            </div>
-            <div class="directory-movement-form-field directory-movement-form-field-full">
-              <label for="directoryMovementObservations">Observaciones</label>
-              <textarea id="directoryMovementObservations" class="sunarp-input" rows="2" maxlength="1000"></textarea>
-            </div>
-          </div>
+            <div id="directoryMovementReturnSummary" class="directory-movement-return-summary" hidden></div>
+          </section>
+
           <p id="directoryMovementFormMessage" class="directory-movement-message" role="status" aria-live="polite" hidden></p>
-          <div class="directory-movement-form-actions" id="directoryMovementFormActions"></div>
+          <div class="directory-form-actions" id="directoryMovementFormActions"></div>
         </form>
       </div>
 

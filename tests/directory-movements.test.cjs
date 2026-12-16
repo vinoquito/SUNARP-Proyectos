@@ -135,18 +135,79 @@ test('el permiso de movimientos se asigna únicamente a ROL_ADMIN', () => {
   assert.match(serviceSource, /_directoryAssertScope_\(\s*authorization/);
 });
 
-test('Movimientos de personal es una pestaña única para usuarios con permiso de consulta', () => {
+test('Movimientos presenta un solo formulario con selector semántico de tipo de solicitud', () => {
   assert.match(viewSource, /id="directoryMovementsTab"/);
   assert.match(viewSource, /id="directoryMovementsPanel"/);
-  assert.match(movementUiSource, /canViewMovements/);
-  assert.match(movementUiSource, /Solicitar desde el origen/);
-  assert.match(movementUiSource, /Solicitar desde el destino/);
+  assert.match(viewSource, /id="directoryMovementRequestType"/);
+  assert.match(viewSource, /id="directoryMovementRequestSection"/);
+  assert.match(viewSource, /id="directoryMovementPersonSection"/);
+  assert.match(viewSource, /id="directoryMovementDestinationSection"/);
+  assert.match(viewSource, /id="directoryMovementDetailsSection"/);
+  assert.match(movementUiSource, /Nueva solicitud/);
   assert.match(movementUiSource, /searchDirectoryPersonByDocument/);
-  assert.match(movementUiSource, /requestDestinations/);
-  assert.match(movementUiSource, /request\.canAdminister===true/);
+  assert.match(movementUiSource, /request\.canReview===true/);
   assert.match(indexSource, /include\('DirectoryMovementsScripts'\)/);
+  assert.doesNotMatch(movementUiSource, /Solicitar desde el origen|Solicitar desde el destino/);
   assert.doesNotMatch(movementUiSource, /directory:request-movement/);
   assert.doesNotMatch(directoryUiSource, /Solicitar movimiento|directory:request-movement|canRequestMovement/);
+});
+
+
+test('el formulario reutiliza los componentes visuales y la jerarquía institucional de SUNARP', () => {
+  assert.match(viewSource, /class="sunarp-form-field"/);
+  assert.match(viewSource, /class="sunarp-select"/);
+  assert.match(viewSource, /class="sunarp-input"/);
+  assert.match(viewSource, /class="sunarp-textarea"/);
+  assert.match(viewSource, /class="directory-form-section"/);
+  assert.doesNotMatch(viewSource, /directory-movement-form-field|directory-movement-form-grid|style="margin-top:14px"/);
+  assert.match(movementUiSource, /SUNARPUI\.createSelect/);
+  assert.match(movementUiSource, /SUNARPUI\.createField/);
+  assert.match(movementUiSource, /SUNARPUI\.createButton/);
+  assert.match(movementUiSource, /getDirectoryPersonnelMovementFormBootstrap/);
+  assert.match(movementUiSource, /getDirectorySiteData/);
+  assert.match(movementUiSource, /_directoryBuildCoreHierarchyIndex_/);
+  assert.match(movementUiSource, /_directoryGetHierarchyNodesForContext_/);
+  assert.match(directoryUiSource, /function _directoryGetHierarchyNodesForContext_/);
+  assert.match(directoryUiSource, /SUNARPCore\.buildOrganizationHierarchy|organizationHierarchy/);
+});
+
+test('las opciones de asignación de origen no mezclan nombres personales ni oficinas', () => {
+  assert.match(serviceSource, /display:\s*\[\s*_directoryText_\(cargo && cargo\.name\)[\s\S]*?_directoryKey_\(assignment\.asignacion_id\)/);
+  assert.doesNotMatch(movementUiSource, /item\.display\s*\|\|/);
+  assert.match(movementUiSource, /text\(item\.cargo_name\)\|\|'Cargo sin especificar'/);
+});
+
+test('Administración puede revisar desde destino, pero editar o ejecutar requiere ambos ámbitos', () => {
+  assert.match(serviceSource, /const canReviewRequest = canManage && destinationAllowed/);
+  assert.match(serviceSource, /const canManageBothEnds = canReviewRequest[\s\S]*?sourceAllowed/);
+  assert.match(serviceSource, /canEdit: Boolean\(canEditRequest\)/);
+  assert.match(serviceSource, /canExecute: Boolean\(canExecuteRequest\)/);
+  assert.match(movementUiSource, /request\.canReview===true/);
+  assert.match(movementUiSource, /request\.canEdit===true/);
+  assert.match(movementUiSource, /request\.canExecute===true/);
+  const statusStart = serviceSource.indexOf('function setDirectoryPersonnelMovementStatus(');
+  const returnStart = serviceSource.indexOf('function createDirectoryPersonnelMovementReturn(', statusStart);
+  const statusSource = serviceSource.slice(statusStart, returnStart);
+  assert.doesNotMatch(statusSource, /sourceAllowed|sourceAssignment/);
+  assert.match(statusSource, /El destino está fuera de tus ámbitos de acceso/);
+});
+
+test('el servicio entrega el bootstrap de catálogos y Core reutilizado por el formulario', () => {
+  assert.match(serviceSource, /function getDirectoryPersonnelMovementFormBootstrap\(\)/);
+  assert.match(serviceSource, /_directoryBuildFormCatalogPayload_\(auth/);
+  assert.match(serviceSource, /organizationHierarchy/);
+});
+
+
+test('la cascada conserva el árbol Core completo y filtra los nodos mediante el contrato de ámbitos', () => {
+  assert.match(movementUiSource, /catalogs:Object\.assign\(\{\},state\.bootstrap\.catalogs/);
+  assert.match(movementUiSource, /filterContract:scopedSnapshot\.catalogs\.filterContract/);
+  assert.match(movementUiSource, /root\.descendantIds/);
+  assert.match(movementUiSource, /_directoryGetHierarchyNodesForContext_/);
+  assert.match(movementUiSource, /scope\.includeDescendants===true/);
+  assert.match(movementUiSource, /getAvailableLocals/);
+  assert.match(serviceSource, /destinations: \[\],\s*requestDestinations: \[\]/);
+  assert.doesNotMatch(serviceSource, /_directoryBuildRelations_\(context, true\)/);
 });
 
 test('la hoja solicitudes_movimientos_personal está configurada en la fuente DIRECTORY', () => {
@@ -168,7 +229,7 @@ test('una solicitud desde destino puede esperar la identificación de la asignac
   assert.match(serviceSource, /asignacion_origen_id:\s*\{ label: 'Asignación de origen', type: 'string'/);
   assert.match(serviceSource, /mode === 'DESTINO' && originId/);
   assert.match(serviceSource, /Pendiente de identificar por Administración/);
-  assert.match(movementUiSource, /Completar origen/);
+  assert.match(movementUiSource, /Identificar origen/);
   assert.match(movementUiSource, /request\.canCompleteOrigin===true/);
   assert.match(serviceSource, /canCompleteOrigin: Boolean/);
   assert.match(serviceSource, /Antes de ejecutarla, Administración debe identificar y validar la asignación de origen/);
