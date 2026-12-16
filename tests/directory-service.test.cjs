@@ -767,7 +767,9 @@ test('el ámbito TOTAL exige elegir sede y no carga registros agregados al entra
   assert.match(siteFilter, /if \(isTotalSelection\) select\.value = ''/);
   assert.match(siteFilter, /wrapper\.hidden = fixedSingleSede/);
   assert.match(siteChange, /loadSelectedSede\(key\(elements\.sedeFilter\.value\)\)/);
-  assert.match(frontendSource, /clearDirectoryTable\('Selecciona una sede y un local para consultar la información de personal\.'/);
+  assert.match(siteChange, /clearDirectoryTable\(''\)/);
+  assert.doesNotMatch(frontendSource, /Selecciona una sede y un local para consultar la información de personal/);
+  assert.doesNotMatch(frontendSource, /Cargando únicamente la información de tus ámbitos autorizados/);
 });
 
 test('la interfaz usa las raíces y los hijos anidados que entrega Core', () => {
