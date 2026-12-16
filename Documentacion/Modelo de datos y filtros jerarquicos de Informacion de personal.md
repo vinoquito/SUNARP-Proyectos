@@ -181,7 +181,11 @@ Se identificaron dos relaciones cuyo local y estructura no pertenecen a la misma
 - `EL_SC_SALA_CUARTA_TRUJILLO`: estructura de `SEDE_CENTRAL`, local `ZR_V_TRUJILLO` de `ZR_V`.
 - `EL_SC_SALA_QUINTA_AREQUIPA`: estructura de `SEDE_CENTRAL`, local `ZR_XII_AREQUIPA` de `ZR_XII`.
 
-La implementación actual de `_directoryBuildRelations_()` descarta relaciones donde `estructura_org.sede_id` y `locales.sede_id` no coinciden; el diagnóstico `relationIntegrity` de la carga de sede cuenta las relaciones cruzadas. No corregir estas filas ni alterar sus sedes sin confirmación del responsable de los datos.
+La relación `EL_SC_SALA_CUARTA_TRUJILLO` está identificada como inconsistente y sus asignaciones dependientes deben resolverse antes de retirar la relación. En el conjunto aportado para esta revisión, las asignaciones que la referencian son `ASG_819` a `ASG_825`. La relación central `EL_SC_SALA_CUARTA` apunta a `SC_PARDO`, cuyo `sede_id` es `SEDE_CENTRAL`, y es coherente con `SC_SALA_CUARTA`. La retirada de la relación de Zona V no implica borrar automáticamente las personas; las asignaciones deben corregirse a otra relación válida si representan puestos vigentes o eliminarse si son registros erróneos/obsoletos.
+
+La relación `EL_SC_SALA_QUINTA_AREQUIPA` presenta el mismo patrón de sedes cruzadas, pero debe revisarse también su conjunto de asignaciones antes de cualquier eliminación.
+
+La implementación actual de `_directoryBuildRelations_()` descarta relaciones donde `estructura_org.sede_id` y `locales.sede_id` no coinciden; el diagnóstico `relationIntegrity` de la carga de sede cuenta las relaciones cruzadas. El alta de nuevas asignaciones calcula su secuencia consultando solo el grupo de destino y no permite que una asignación histórica ajena con datos defectuosos bloquee un alta en otra sede. Esta tolerancia del flujo de alta no corrige las filas heredadas: deben sanearse con control de referencias.
 
 ---
 
@@ -811,21 +815,28 @@ Si una asignación cambia de una relación física a otra de la misma unidad, co
 
 ### 19.2. Ordenar personal en la interfaz
 
-La acción independiente **Ordenar personal** permanece visible en la barra superior. Está desactivada cuando falta el permiso efectivo `INFORMACION_PERSONAL_EDITAR`, no se ha seleccionado el contexto requerido o la unidad seleccionada tiene dependencias hijas. Para ámbitos `TOTAL`, `SEDE` y `LOCAL`, el usuario debe seleccionar primero el local cuando corresponda y continuar por la cascada hasta una unidad orgánica terminal (sin hijos). Si el único ámbito `ESTRUCTURA_ORG` autorizado identifica por sí mismo una unidad terminal, la acción se habilita directamente para esa unidad. El motivo de deshabilitación se muestra como texto junto a los filtros y como ayuda en el botón.
+La acción independiente **Ordenar personal** permanece visible en la barra superior. Se habilita cuando existe el permiso efectivo `INFORMACION_PERSONAL_EDITAR`, se ha seleccionado el contexto físico requerido y el conjunto contiene asignaciones directas que pueden ordenarse. **No se exige que la unidad orgánica sea terminal ni que carezca de hijos.** La jerarquía orgánica y la adscripción de servidores son dimensiones distintas: una unidad padre puede tener personal propio y, a la vez, unidades descendientes con sus propias asignaciones.
 
-La ventana consulta todas las asignaciones directas de la unidad seleccionada, incluidas las vinculadas a otras ubicaciones físicas de esa misma unidad. La consulta exige autorización en el servidor y utiliza los endpoints de Información de personal. No incluye asignaciones de unidades descendientes ni las asignaciones local-only.
+Los grupos de ordenamiento son independientes:
 
-Cada elemento que se ordena es `asignacion_id`, no `persona_id`. Por tanto, una persona con varios cargos en la misma unidad aparece tantas veces como asignaciones tenga; cargo, local y referencia distinguen sus registros.
+- **Unidad orgánica:** al seleccionar una unidad, la ventana consulta solo las asignaciones cuya relación `estructura_local` resuelve exactamente a ese `estructura_org.id`. Se incluyen todas sus ubicaciones físicas válidas de la misma sede, pero nunca las asignaciones de sus unidades hijas. Por tanto, una unidad padre con servidores propios puede ordenarse sin alterar el orden de los hijos.
+- **Local sin unidad orgánica (local-only):** cuando una asignación tiene `estructura_local_id` vacío y `local_id` informado, pertenece a la secuencia directa del local. Si el usuario selecciona ese local y existen asignaciones de este tipo, puede ordenar ese grupo por separado. No se mezclan con las asignaciones de estructuras vinculadas al mismo local.
+
+Para ámbitos `TOTAL` y `SEDE`, se selecciona primero la sede y, cuando corresponda, el local. En esa selección local, el botón puede habilitarse para el grupo local-only; al seleccionar una unidad en la cascada, puede habilitarse para sus asignaciones directas. Para un ámbito `LOCAL`, el usuario debe tener acceso al local seleccionado. Un ámbito `ESTRUCTURA_ORG` permite ordenar las asignaciones directas de la unidad autorizada; no concede por sí solo acceso a las asignaciones local-only ni a otras unidades.
+
+El servidor vuelve a comprobar permiso y ámbito, reconstruye el grupo completo y rechaza listas incompletas, duplicadas o que mezclen grupos. El motivo de deshabilitación se muestra junto a los filtros y como ayuda en el botón.
+
+Cada elemento que se ordena es `asignacion_id`, no `persona_id`. Por tanto, una persona con varios cargos en el mismo grupo aparece tantas veces como asignaciones tenga; cargo, local y referencia distinguen sus registros.
 
 La interacción utiliza controles **Subir** y **Bajar**. El buscador solo filtra visualmente los elementos para localizarlos; no modifica el arreglo completo ni el conjunto enviado al guardar. El contador muestra cuántas posiciones de la secuencia difieren del orden original. Guardar remite todos los identificadores, no solamente los que permanecen visibles tras la búsqueda.
 
 ### 19.3. Escritura por lote en SUNARP Core
 
-El Gestor vuelve a consultar el conjunto autorizado antes de guardar y comprueba que la lista recibida contenga exactamente todos los `asignacion_id` actuales de la unidad, sin omisiones ni duplicados. El cliente solo envía la secuencia de IDs; el servidor calcula los valores consecutivos `order = 1..N`.
+El Gestor vuelve a consultar el conjunto autorizado antes de guardar y comprueba que la lista recibida contenga exactamente todos los `asignacion_id` actuales del grupo seleccionado, sin omisiones ni duplicados. El cliente solo envía la secuencia de IDs; el servidor calcula los valores consecutivos `order = 1..N`.
 
-La persistencia se realiza mediante la función pública `SUNARPCore.updateRecordsByIdBatch()`. Core valida todos los IDs y parches antes de la primera escritura, ejecuta la operación bajo un único `ScriptLock`, agrupa las escrituras por columna y finaliza con una invalidación de caché de la fuente `asignaciones`. Si se produce un error después de iniciar la escritura, Core advierte que pueden existir cambios parciales y exige verificar los datos antes de reintentar; no ofrece rollback transaccional.
+Tanto el grupo de unidad orgánica como el grupo local-only utilizan la función pública `SUNARPCore.updateRecordsByIdBatch()`. Core valida todos los IDs y parches antes de la primera escritura, ejecuta la operación bajo un único `ScriptLock`, agrupa las escrituras por columna y finaliza con una invalidación de caché de la fuente `asignaciones`. Si se produce un error después de iniciar la escritura, Core advierte que pueden existir cambios parciales y exige verificar los datos antes de reintentar; no ofrece rollback transaccional.
 
-La operación requiere el permiso existente `INFORMACION_PERSONAL_EDITAR`, comprueba el ámbito de la unidad y registra un único evento de auditoría `REORDENAR_ASIGNACIONES_DIRECTORIO`. Los ámbitos `TOTAL`, `SEDE` y `ESTRUCTURA_ORG` deben cubrir toda la unidad; un ámbito `LOCAL` solo se admite cuando cubre cada ubicación física relacionada con ella. Si el usuario solo puede consultar una parte de esas ubicaciones, el servidor rechaza el ordenamiento para impedir que se guarde una secuencia incompleta. No se crea un permiso adicional ni se escribe directamente en Google Sheets desde el Gestor.
+La operación requiere el permiso existente `INFORMACION_PERSONAL_EDITAR`, comprueba el ámbito del grupo seleccionado y registra un único evento de auditoría `REORDENAR_ASIGNACIONES_DIRECTORIO`. Para una unidad orgánica, los ámbitos `TOTAL` y `SEDE` se admiten para la sede seleccionada; un ámbito `ESTRUCTURA_ORG` debe cubrir la unidad; un ámbito `LOCAL` solo se admite si cubre todas sus ubicaciones físicas válidas. Para local-only, solo se admiten los ámbitos `TOTAL`, `SEDE` de esa sede o `LOCAL` de ese local. Si el usuario solo puede consultar una parte del grupo, el servidor rechaza el ordenamiento para impedir que se guarde una secuencia incompleta. No se crea un permiso adicional ni se escribe directamente en Google Sheets desde el Gestor.
 
 ### 19.4. Orden de presentación
 
