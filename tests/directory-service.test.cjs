@@ -1032,7 +1032,9 @@ test('las lecturas del Directorio no ejecutan validación integral de todas las 
   const saveStart = serviceSource.indexOf('function saveDirectoryAssignment(');
   const saveEnd = serviceSource.indexOf('function setDirectoryAssignmentActive(', saveStart);
   const saveImplementation = serviceSource.slice(saveStart, saveEnd);
-  assert.doesNotMatch(saveImplementation, /validateSnapshot:\s*false/);
+  assert.match(saveImplementation, /validateSnapshot:\s*false/);
+  assert.match(saveImplementation, /_directoryGetNextOrderForLocation_\(/);
+  assert.doesNotMatch(saveImplementation, /_directoryGetNextOrder_\(/);
 });
 
 test('el catálogo de tipos de documento se resuelve exclusivamente desde Global parameters', () => {
@@ -1809,6 +1811,27 @@ test('la consulta de ESTRUCTURA_ORG incluye descendientes pero no asignaciones d
   const groups = JSON.parse(JSON.stringify(descriptor.queryOptions.anyOf));
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0], { estructura_local_id: ['REL_1', 'REL_CHILD'] });
+});
+
+test('la consulta de orden local-only excluye todas las asignaciones vinculadas a estructura_local', () => {
+  sandbox.getIntranetDataSource = (sourceKey, sheetName, headerRow) => ({
+    sourceKey, sheetName, headerRow, spreadsheetId: 'SPREADSHEET_' + sourceKey
+  });
+  sandbox.SUNARPCore = { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy };
+  const context = assignmentContext();
+  context.asignaciones = [
+    { asignacion_id: 'ASG_LOCAL', estructura_local_id: '', local_id: 'LOC_1' },
+    { asignacion_id: 'ASG_ORG', estructura_local_id: 'REL_1', local_id: '' }
+  ];
+  const authorization = createDirectoryQueryAuthorization(context, [
+    { tipo_ambito_id: 'SEDE', referencia_id: 'SEDE_1', incluir_descendientes: false }
+  ]);
+  const descriptor = api.buildAssignmentQuery(context, authorization, {
+    active: 'all', sedeId: 'SEDE_1', localId: 'LOC_1', localOnly: true
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(descriptor.queryOptions.anyOf)), [
+    { local_id: ['LOC_1'], estructura_local_id: '' }
+  ]);
 });
 
 test('la consulta de LOCAL incluye asignaciones por relación y asignaciones directas al local', () => {
@@ -3514,6 +3537,108 @@ test('Ordenar personal recupera todas las relaciones de la unidad seleccionada y
     'La lista incluye asignaciones inactivas existentes para conservar la secuencia completa.');
 });
 
+test('Ordenar asignaciones local-only consulta todas las filas y exige ámbito local o sede', () => {
+  const context = vm.createContext({
+    SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  const data = assignmentContext();
+  const authorization = {
+    auth: {
+      moduleAccess: [{
+        modulo_id: 'MOD_INFO_PERSONAL',
+        scopes: [{ tipo_ambito_id: 'LOCAL', referencia_id: 'LOC_1', active: true }]
+      }]
+    },
+    moduleId: 'MOD_INFO_PERSONAL'
+  };
+  assert.equal(
+    context._directoryAssertPersonnelLocalOrderScope_('LOC_1', 'SEDE_1', authorization, data).id,
+    'LOC_1'
+  );
+  assert.throws(
+    () => context._directoryAssertPersonnelLocalOrderScope_('LOC_1', 'SEDE_1', {
+      auth: { moduleAccess: [{ modulo_id: 'MOD_INFO_PERSONAL', scopes: [
+        { tipo_ambito_id: 'ESTRUCTURA_ORG', referencia_id: 'EST_1', active: true }
+      ] }] },
+      moduleId: 'MOD_INFO_PERSONAL'
+    }, data),
+    /No tienes ámbito de acceso sobre las asignaciones directas/
+  );
+
+  let queryOptions = null;
+  context._directoryAuthorizationContext_ = () => authorization;
+  context._directoryLoadContext_ = () => data;
+  context._directoryBuildAssignmentQuery_ = (_ctx, _auth, options) => {
+    queryOptions = options;
+    return { queryOptions: { anyOf: [{}] } };
+  };
+  context._directoryExecuteAssignmentQuery_ = () => ({
+    records: [
+      { asignacion_id: 'ASG_LOCAL_1', persona_id: 'PER_001', cargo_id: 'CAR_001',
+        estructura_local_id: '', local_id: 'LOC_1', active: true, order: 2 }
+    ],
+    total: 1,
+    hasMore: false
+  });
+  context._directoryEnrichAssignmentRecords_ = records => records.map(record =>
+    Object.assign({}, record, { nombres: 'Ana', apellidos: 'Pérez' })
+  );
+  const result = context.getDirectoryLocalPersonnelOrderData('LOC_1', 'SEDE_1');
+  assert.equal(queryOptions.localOnly, true);
+  assert.equal(result.targetType, 'LOCAL');
+  assert.equal(result.localId, 'LOC_1');
+  assert.equal(result.total, 1);
+  assert.equal(result.assignments[0].asignacion_id, 'ASG_LOCAL_1');
+});
+
+test('Ordenar personal local-only guarda el conjunto completo por lote y rechaza listas parciales', () => {
+  const context = vm.createContext({
+    SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
+  });
+  vm.runInContext(serviceSource, context, { filename: 'DirectoryService.js' });
+  const current = {
+    local: { id: 'LOC_1', name: 'Oficina Registral Huancavelica', sede_id: 'SEDE_1' },
+    records: [
+      { asignacion_id: 'ASG_L1', order: 1 },
+      { asignacion_id: 'ASG_L2', order: 2 }
+    ]
+  };
+  let batchCall = null;
+  let auditEvent = null;
+  context._directoryAuthorizationContext_ = () => ({
+    auth: { moduleAccess: [] }, moduleId: 'MOD_INFO_PERSONAL'
+  });
+  context._directoryLoadContext_ = () => ({});
+  context._directoryGetLocalPersonnelOrderAssignments_ = () => current;
+  context._directorySource_ = name => name;
+  context._accessRunAudited_ = (_auth, event, callback) => {
+    auditEvent = event;
+    return callback().value;
+  };
+  context.SUNARPCore = {
+    updateRecordsByIdBatch: (...args) => {
+      batchCall = args;
+      return { success: true, updated: 2 };
+    }
+  };
+
+  assert.throws(
+    () => context.saveDirectoryLocalPersonnelOrder('LOC_1', 'SEDE_1', ['ASG_L1']),
+    /lista de asignaciones del local cambió o está incompleta/
+  );
+  assert.equal(batchCall, null);
+
+  const result = context.saveDirectoryLocalPersonnelOrder('LOC_1', 'SEDE_1', ['ASG_L2', 'ASG_L1']);
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 2);
+  assert.deepEqual(JSON.parse(JSON.stringify(batchCall[2])), [
+    { id: 'ASG_L2', updates: { order: 1 } },
+    { id: 'ASG_L1', updates: { order: 2 } }
+  ]);
+  assert.equal(auditEvent.tipo_entidad, 'LOCAL');
+});
+
 test('Ordenar personal guarda todos los IDs mediante el lote Core y rechaza una lista parcial', () => {
   const context = vm.createContext({
     SUNARPCore: { buildOrganizationHierarchy: sandbox.buildOrganizationHierarchy }
@@ -3568,7 +3693,7 @@ test('Ordenar personal guarda todos los IDs mediante el lote Core y rechaza una 
   assert.equal(auditEvent.accion, 'REORDENAR_ASIGNACIONES_DIRECTORIO');
 });
 
-test('Ordenar personal permanece visible, sin texto de icono y desactivado hasta seleccionar una unidad terminal', () => {
+test('Ordenar personal permanece visible, sin icono textual, y admite grupos directos de estructura y local', () => {
   assert.match(frontendScript, /label:\s*['"]Ordenar personal['"]/);
   assert.match(frontendScript, /visible:\s*true/);
   assert.match(frontendScript, /disabled:\s*!orderActionState\.enabled/);
@@ -3578,13 +3703,16 @@ test('Ordenar personal permanece visible, sin texto de icono y desactivado hasta
   assert.match(viewSource, /id="directoryOrderAvailabilityMessage"/);
   assert.match(frontendScript, /callServer\(\s*['"]getDirectoryPersonnelOrderData['"]/);
   assert.match(frontendScript, /callServer\(\s*['"]saveDirectoryPersonnelOrder['"]/);
-  assert.match(frontendScript, /type\s*=\s*['"]search['"]/);
+  assert.match(frontendScript, /callServer\(\s*['"]getDirectoryLocalPersonnelOrderData['"]/);
+  assert.match(frontendScript, /callServer\(\s*['"]saveDirectoryLocalPersonnelOrder['"]/);
+  assert.match(frontendScript, /Organiza las asignaciones directas de esta unidad/);
+  assert.match(frontendScript, /Organiza las asignaciones vinculadas directamente a este local/);
   assert.match(frontendScript, /ordered\.map\(item\s*=>\s*key\(item\.asignacion_id\)\)/);
   assert.match(uiScriptsSource, /button\.disabled = Boolean\(action\.disabled\)/);
   assert.match(uiScriptsSource, /if \(action\.title\)/);
 });
 
-test('la habilitación de Ordenar personal exige unidad terminal y reconoce el ámbito estructural terminal', () => {
+test('Ordenar personal enciende por asignación directa, aunque la unidad tenga hijos, y separa local-only', () => {
   const helperStart = frontendScript.indexOf('function _directoryGetAccessFilterPlan_(');
   const helperEnd = frontendScript.indexOf('function _directoryBuildLocalHierarchyFilterSets_(', helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
@@ -3606,12 +3734,54 @@ test('la habilitación de Ordenar personal exige unidad terminal y reconoce el �
     sedeId: 'SEDE_1',
     localId: 'LOCAL_1',
     hierarchyIndex,
-    filterContract: totalScope
+    filterContract: totalScope,
+    records: [
+      { asignacion_id: 'ASG_PARENT', estructura_id: 'ORG_PARENT', estructura_local_id: 'REL_PARENT', local_id: '' },
+      { asignacion_id: 'ASG_CHILD', estructura_id: 'ORG_LEAF', estructura_local_id: 'REL_CHILD', local_id: '' },
+      { asignacion_id: 'ASG_LOCAL', estructura_id: '', estructura_local_id: '', local_id: 'LOCAL_1' }
+    ]
   };
 
-  const withoutSelection = context.getOrderActionState(common);
-  assert.equal(withoutSelection.enabled, false);
-  assert.match(withoutSelection.message, /órgano o dependencia del último nivel/i);
+  const parentSelection = context.getOrderActionState({
+    ...common,
+    selectedStructureId: 'ORG_PARENT'
+  });
+  assert.equal(parentSelection.enabled, true);
+  assert.equal(parentSelection.targetType, 'STRUCTURE');
+  assert.equal(parentSelection.structureId, 'ORG_PARENT',
+    'El padre se puede ordenar sin incluir asignaciones de sus hijos.');
+
+  const leafSelection = context.getOrderActionState({
+    ...common,
+    selectedStructureId: 'ORG_LEAF'
+  });
+  assert.equal(leafSelection.enabled, true);
+  assert.equal(leafSelection.targetType, 'STRUCTURE');
+  assert.equal(leafSelection.structureId, 'ORG_LEAF');
+
+  const parentWithoutDirectAssignments = context.getOrderActionState({
+    ...common,
+    records: common.records.filter(item => item.asignacion_id !== 'ASG_PARENT'),
+    selectedStructureId: 'ORG_PARENT'
+  });
+  assert.equal(parentWithoutDirectAssignments.enabled, false);
+  assert.match(parentWithoutDirectAssignments.message, /no tiene asignaciones directas/i);
+
+  const localOnlyGroup = context.getOrderActionState({
+    ...common,
+    selectedStructureId: '',
+    records: common.records.filter(item => item.asignacion_id === 'ASG_LOCAL')
+  });
+  assert.equal(localOnlyGroup.enabled, true);
+  assert.equal(localOnlyGroup.targetType, 'LOCAL');
+  assert.equal(localOnlyGroup.localId, 'LOCAL_1');
+
+  const localWithoutDirectAssignments = context.getOrderActionState({
+    ...common,
+    selectedStructureId: '',
+    records: common.records.filter(item => item.estructura_local_id)
+  });
+  assert.equal(localWithoutDirectAssignments.enabled, false);
 
   const missingSite = context.getOrderActionState({
     ...common,
@@ -3619,80 +3789,82 @@ test('la habilitación de Ordenar personal exige unidad terminal y reconoce el �
     selectedStructureId: ''
   });
   assert.equal(missingSite.enabled, false);
-  assert.match(missingSite.message, /Selecciona una sede.*local.*órgano o dependencia/i);
+  assert.match(missingSite.message, /Selecciona una sede/i);
 
   const missingLocal = context.getOrderActionState({
     ...common,
     localId: '',
-    selectedStructureId: ''
+    selectedStructureId: '',
+    records: []
   });
   assert.equal(missingLocal.enabled, false);
-  assert.match(missingLocal.message, /Selecciona un local.*órgano o dependencia/i);
+  assert.match(missingLocal.message, /Selecciona un local/i);
 
-  const siteScopeWithoutLocal = context.getOrderActionState({
+  const directStructureScope = context.getOrderActionState({
     ...common,
     localId: '',
     selectedStructureId: '',
-    filterContract: {
-      scopes: [{ type: 'SEDE', referenceId: 'SEDE_1', includeDescendants: false }]
-    }
-  });
-  assert.equal(siteScopeWithoutLocal.enabled, false);
-  assert.match(siteScopeWithoutLocal.message, /Selecciona un local/i);
-
-  const parentSelection = context.getOrderActionState({
-    ...common,
-    selectedStructureId: 'ORG_PARENT'
-  });
-  assert.equal(parentSelection.enabled, false);
-  assert.match(parentSelection.message, /dependencias hijas/i);
-
-  const leafSelection = context.getOrderActionState({
-    ...common,
-    selectedStructureId: 'ORG_LEAF'
-  });
-  assert.equal(leafSelection.enabled, true);
-  assert.equal(leafSelection.structureId, 'ORG_LEAF');
-
-  const terminalStructureScope = context.getOrderActionState({
-    ...common,
-    localId: '',
-    selectedStructureId: '',
-    filterContract: {
-      scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_LEAF', includeDescendants: true }]
-    }
-  });
-  assert.equal(terminalStructureScope.enabled, true);
-  assert.equal(terminalStructureScope.structureId, 'SCOPE_LEAF');
-
-  const parentStructureScope = context.getOrderActionState({
-    ...common,
-    selectedStructureId: '',
-    filterContract: {
-      scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_PARENT', includeDescendants: false }]
-    }
-  });
-  assert.equal(parentStructureScope.enabled, false);
-  assert.match(parentStructureScope.message, /ámbito de acceso corresponde a una unidad/i);
-
-  const parentWithDescendantsScope = context.getOrderActionState({
-    ...common,
-    localId: '',
-    selectedStructureId: '',
+    records: [common.records[0]],
     filterContract: {
       scopes: [{ type: 'ESTRUCTURA_ORG', referenceId: 'SCOPE_PARENT', includeDescendants: true }]
     }
   });
-  assert.equal(parentWithDescendantsScope.enabled, false);
-  assert.match(parentWithDescendantsScope.message, /selecciona un órgano o dependencia del último nivel/i);
+  assert.equal(directStructureScope.enabled, true);
+  assert.equal(directStructureScope.targetType, 'STRUCTURE');
+  assert.equal(directStructureScope.structureId, 'SCOPE_PARENT',
+    'El ámbito estructural puede ordenar el conjunto directo de su raíz, aunque tenga hijos.');
 
   const missingEditPermission = context.getOrderActionState({
     ...common,
     canEdit: false,
-    selectedStructureId: 'ORG_LEAF'
+    selectedStructureId: 'ORG_PARENT'
   });
   assert.equal(missingEditPermission.enabled, false);
   assert.match(missingEditPermission.message, /permiso efectivo INFORMACION_PERSONAL_EDITAR/);
+});
+
+test('la pantalla no duplica el mensaje de selección de sede dentro de la tabla', () => {
+  assert.match(frontendScript, /container\.replaceChildren\(\);\s*return;/);
+  assert.doesNotMatch(frontendScript, /container\.textContent = 'Selecciona una sede para consultar la información de personal\.'/);
+});
+
+test('el formulario muestra loader en el cuerpo del modal durante el guardado', () => {
+  assert.match(frontendScript, /beginDirectorySectionLoading\(modalBody\|\|form,/);
+  assert.match(frontendScript, /await new Promise\(resolve=>window\.setTimeout\(resolve,30\)\)/);
+});
+
+test('el alta no queda bloqueada por una asignación histórica de otra sede', () => {
+  const context = assignmentContext();
+  context.locales.push({ id: 'LOC_OTHER', name: 'Local Zona V', sede_id: 'SEDE_2', tipo_local_id: 'TL_1' });
+  context.estructuraOrg.push({ id: 'EST_OTHER', name: 'Otra sede', parent_id: '', sede_id: 'SEDE_2', tipo_estructura_id: 'TE_1' });
+  context.estructuraLocal.push({ id: 'REL_OTHER', estructura_id: 'EST_OTHER', local_id: 'LOC_OTHER' });
+  context.asignaciones = [{
+    asignacion_id: 'ASG_LEGACY',
+    persona_id: 'PER_001',
+    cargo_id: 'CAR_001',
+    estructura_local_id: 'REL_OTHER',
+    local_id: '',
+    active: true,
+    order: 73
+  }];
+
+  const fixture = createAssignmentWriteSandbox(context);
+  let nextOrderQuery = null;
+  fixture.context._directoryGetNextOrderForLocation_ = (_ctx, _authorization, location) => {
+    nextOrderQuery = location;
+    return 74;
+  };
+
+  assert.doesNotThrow(() => fixture.context.saveDirectoryAssignment({
+    persona_id: 'PER_001',
+    cargo_id: 'CAR_001',
+    estructura_local_id: 'REL_1',
+    local_id: ''
+  }));
+  assert.equal(fixture.writes.length, 1);
+  assert.equal(fixture.writes[0].record.order, 74);
+  assert.equal(fixture.writes[0].record.estructura_local_id, 'REL_1');
+  assert.ok(nextOrderQuery);
 });
 
 test('el guardado persiste exactamente los tres modelos de adscripción', () => {
