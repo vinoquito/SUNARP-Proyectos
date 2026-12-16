@@ -1,18 +1,46 @@
 /**
  * Google Analytics 4 - Intranet SUNARP
  *
- * Se carga desde js/bootstrap.js. Las aplicaciones llaman a
- * intranetAnalytics.trackPageView() cuando termina de cargar cada vista.
+ * Reutiliza la etiqueta global de Google ya instalada para la propiedad
+ * de Intranet. Este módulo no crea otra propiedad, flujo ni etiqueta,
+ * y no necesita declarar un ID de medición independiente.
  *
- * Propiedad GA4 asignada: 386400434.
- * Configurar aquí el ID de medición del flujo web (formato G-...), no el ID numérico de propiedad.
+ * La vista inicial la registra la etiqueta global. Las vistas internas
+ * se envían desde content.js cuando cambia la ruta mediante hash.
  */
 (function () {
     'use strict';
 
     if (window.__sunarpIntranetAnalyticsLoaded) return;
 
-    const ID_MEDICION = '';
+    const SELECTOR_ETIQUETA_GOOGLE = [
+        'script[src*="googletagmanager.com/gtag/js"]',
+        'script[src*="googletagmanager.com/gtm.js"]'
+    ].join(',');
+
+    function existeEtiquetaGlobal() {
+        return (
+            typeof window.gtag === 'function' ||
+            Boolean(document.querySelector(SELECTOR_ETIQUETA_GOOGLE))
+        );
+    }
+
+    function prepararCanalGlobal() {
+        if (!existeEtiquetaGlobal()) {
+            console.warn(
+                '[SUNARP Analytics] No se detectó una etiqueta global de Google en esta página. ' +
+                'No se enviarán eventos para evitar crear una configuración paralela.'
+            );
+            return false;
+        }
+
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = window.gtag || function () {
+            window.dataLayer.push(arguments);
+        };
+
+        return true;
+    }
 
     function obtenerRutaSegura(path) {
         const value = String(path || window.location.pathname).trim();
@@ -42,9 +70,7 @@
     }
 
     function trackPageView({ pagePath, pageTitle } = {}) {
-        if (!window.__sunarpIntranetAnalyticsEnabled || typeof window.gtag !== 'function') {
-            return;
-        }
+        if (!prepararCanalGlobal()) return false;
 
         const safePath = obtenerRutaSegura(pagePath);
         const safeTitle = obtenerTituloSeguro(pageTitle);
@@ -54,34 +80,16 @@
             page_location: window.location.origin + safePath,
             page_path: safePath
         });
+
+        return true;
     }
 
     window.intranetAnalytics = {
-        enabled: false,
+        get enabled() {
+            return existeEtiquetaGlobal();
+        },
         trackPageView: trackPageView
     };
 
-    if (!/^G-[A-Z0-9]+$/.test(ID_MEDICION)) {
-        console.warn('[SUNARP Analytics] Falta configurar el ID de medición GA4 de la Intranet.');
-        return;
-    }
-
     window.__sunarpIntranetAnalyticsLoaded = true;
-    window.__sunarpIntranetAnalyticsEnabled = true;
-    window.intranetAnalytics.enabled = true;
-
-    window.dataLayer = window.dataLayer || [];
-    window.gtag = window.gtag || function () {
-        window.dataLayer.push(arguments);
-    };
-
-    window.gtag('js', new Date());
-    window.gtag('config', ID_MEDICION, {
-        send_page_view: false
-    });
-
-    const script = document.createElement('script');
-    script.async = true;
-    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID_MEDICION;
-    document.head.appendChild(script);
 })();
