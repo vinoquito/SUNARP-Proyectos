@@ -3834,6 +3834,8 @@ test('Ordenar personal enciende por asignación directa, aunque la unidad tenga 
 test('la pantalla no duplica el mensaje de selección de sede dentro de la tabla', () => {
   assert.match(frontendScript, /container\.replaceChildren\(\);\s*return;/);
   assert.doesNotMatch(frontendScript, /container\.textContent = 'Selecciona una sede para consultar la información de personal\.'/);
+  assert.doesNotMatch(frontendScript, /clearDirectoryTable\('Selecciona una sede y un local para consultar la información de personal\.'\)/);
+  assert.doesNotMatch(frontendScript, /clearDirectoryTable\(state\.hasTotalScope/);
 });
 
 test('el formulario muestra loader en el cuerpo del modal durante el guardado', () => {
