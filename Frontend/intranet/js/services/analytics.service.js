@@ -1,46 +1,19 @@
 /**
  * Google Analytics 4 - Intranet SUNARP
  *
- * Reutiliza la etiqueta global de Google ya instalada para la propiedad
- * de Intranet. Este módulo no crea otra propiedad, flujo ni etiqueta,
- * y no necesita declarar un ID de medición independiente.
+ * Utiliza la misma etiqueta de Google compartida por los proyectos SUNARP.
+ * No crea una propiedad ni un identificador de medición adicional.
  *
- * La vista inicial la registra la etiqueta global. Las vistas internas
- * se envían desde content.js cuando cambia la ruta mediante hash.
+ * index.js registra la portada y content.js registra la vista inicial
+ * y cada navegación interna mediante hash.
  */
 (function () {
     'use strict';
 
     if (window.__sunarpIntranetAnalyticsLoaded) return;
 
-    const SELECTOR_ETIQUETA_GOOGLE = [
-        'script[src*="googletagmanager.com/gtag/js"]',
-        'script[src*="googletagmanager.com/gtm.js"]'
-    ].join(',');
-
-    function existeEtiquetaGlobal() {
-        return (
-            typeof window.gtag === 'function' ||
-            Boolean(document.querySelector(SELECTOR_ETIQUETA_GOOGLE))
-        );
-    }
-
-    function prepararCanalGlobal() {
-        if (!existeEtiquetaGlobal()) {
-            console.warn(
-                '[SUNARP Analytics] No se detectó una etiqueta global de Google en esta página. ' +
-                'No se enviarán eventos para evitar crear una configuración paralela.'
-            );
-            return false;
-        }
-
-        window.dataLayer = window.dataLayer || [];
-        window.gtag = window.gtag || function () {
-            window.dataLayer.push(arguments);
-        };
-
-        return true;
-    }
+    // Etiqueta compartida utilizada también por el proyecto Servicios.
+    const ID_MEDICION = 'G-VE6CYJ15BJ';
 
     function obtenerRutaSegura(path) {
         const value = String(path || window.location.pathname).trim();
@@ -70,7 +43,7 @@
     }
 
     function trackPageView({ pagePath, pageTitle } = {}) {
-        if (!prepararCanalGlobal()) return false;
+        if (typeof window.gtag !== 'function') return false;
 
         const safePath = obtenerRutaSegura(pagePath);
         const safeTitle = obtenerTituloSeguro(pageTitle);
@@ -84,10 +57,23 @@
         return true;
     }
 
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () {
+        window.dataLayer.push(arguments);
+    };
+
+    window.gtag('js', new Date());
+    window.gtag('config', ID_MEDICION, {
+        send_page_view: false
+    });
+
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID_MEDICION;
+    document.head.appendChild(script);
+
     window.intranetAnalytics = {
-        get enabled() {
-            return existeEtiquetaGlobal();
-        },
+        enabled: true,
         trackPageView: trackPageView
     };
 
