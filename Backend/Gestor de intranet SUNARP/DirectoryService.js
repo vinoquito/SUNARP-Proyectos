@@ -1161,6 +1161,11 @@ function _directoryBuildAssignmentQuery_(context, authorization, options) {
       localIds = [];
     }
 
+    // Para ordenar una adscripción local-only se consulta exclusivamente el
+    // grupo local_id + estructura_local_id vacío. Las asignaciones vinculadas
+    // a unidades orgánicas permanecen en sus propias secuencias.
+    if (options.localOnly === true) relationIds = [];
+
     if (relationIds.length) {
       groups.push({ estructura_local_id: Array.from(new Set(relationIds)) });
     }
@@ -2959,6 +2964,255 @@ function saveDirectoryPersonnelOrder(structureId, sedeId, orderedAssignmentIds) 
     };
   });
 }
+
+/**
+ * Comprueba que el usuario pueda ordenar las asignaciones adscritas
+ * directamente a un local. Un ámbito ESTRUCTURA_ORG no autoriza este grupo.
+ */
+function _directoryAssertPersonnelLocalOrderScope_(localId, sedeId, authorization, context) {
+  const selectedLocalId = _directoryKey_(localId);
+  const selectedSedeId = _directoryKey_(sedeId);
+  if (!selectedLocalId || !selectedSedeId) {
+    throw new Error('Debes indicar el local y la sede para ordenar sus asignaciones directas.');
+  }
+
+  const local = (context.locales || []).find(item =>
+    _directoryKey_(item.id) === selectedLocalId && _directoryIsActive_(item)
+  );
+  if (!local) throw new Error('El local seleccionado no existe o está inactivo.');
+  if (_directoryKey_(local.sede_id) !== selectedSedeId) {
+    throw new Error('El local no pertenece a la sede seleccionada.');
+  }
+
+  const moduleAccess = (authorization.auth.moduleAccess || []).find(item =>
+    _directoryKey_(item.modulo_id) === _directoryKey_(authorization.moduleId)
+  );
+  const scopes = (moduleAccess && moduleAccess.scopes || []).filter(_directoryIsActive_);
+  const exclusiveTotal = scopes.length === 1 &&
+    _directoryText_(scopes[0].tipo_ambito_id).toUpperCase() === 'TOTAL' &&
+    !_directoryKey_(scopes[0].referencia_id);
+  if (exclusiveTotal) return local;
+
+  const hasSiteScope = scopes.some(scope =>
+    _directoryText_(scope.tipo_ambito_id).toUpperCase() === 'SEDE' &&
+    _directoryKey_(scope.referencia_id) === selectedSedeId
+  );
+  if (hasSiteScope) return local;
+
+  const hasLocalScope = scopes.some(scope =>
+    _directoryText_(scope.tipo_ambito_id).toUpperCase() === 'LOCAL' &&
+    _directoryKey_(scope.referencia_id) === selectedLocalId
+  );
+  if (hasLocalScope) return local;
+
+  throw new Error('No tienes ámbito de acceso sobre las asignaciones directas de este local.');
+}
+
+
+function _directoryGetLocalPersonnelOrderAssignments_(localId, sedeId, authorization, context) {
+  const selectedLocalId = _directoryKey_(localId);
+  const selectedSedeId = _directoryKey_(sedeId);
+  const local = _directoryAssertPersonnelLocalOrderScope_(
+    selectedLocalId,
+    selectedSedeId,
+    authorization,
+    context
+  );
+
+  const queryOptions = {
+    active: 'all',
+    sedeId: selectedSedeId,
+    localId: selectedLocalId,
+    localOnly: true
+  };
+  const descriptor = _directoryBuildAssignmentQuery_(context, authorization, queryOptions);
+  descriptor.queryOptions.querySession = Object.create(null);
+
+  const recordsById = new Map();
+  const pageSize = 1000;
+  let offset = 0;
+  let expectedTotal = null;
+  let pageCount = 0;
+  let hasMore = true;
+  let received = 0;
+
+  while (hasMore) {
+    const page = _directoryExecuteAssignmentQuery_(
+      context,
+      authorization,
+      queryOptions,
+      'asignacion_id',
+      offset,
+      pageSize,
+      false,
+      '',
+      [],
+      [],
+      descriptor
+    );
+    const rows = page.records || [];
+    if (expectedTotal === null) expectedTotal = Number(page.total) || 0;
+    received += rows.length;
+    pageCount++;
+
+    rows.forEach(record => {
+      if (_directoryKey_(record.estructura_local_id) ||
+          _directoryKey_(record.local_id) !== selectedLocalId) {
+        throw new Error('La consulta de orden local devolvió una asignación que no pertenece al grupo local-only.');
+      }
+      const location = _directoryResolveAssignmentLocation_(record, context, false);
+      if (_directoryKey_(location.sede_id) !== selectedSedeId ||
+          _directoryKey_(location.local && location.local.id) !== selectedLocalId ||
+          _directoryKey_(location.estructura_id)) {
+        throw new Error('La consulta de orden local devolvió una adscripción física incoherente.');
+      }
+      const assignmentId = _directoryKey_(record.asignacion_id);
+      if (!assignmentId) throw new Error('Existe una asignación local-only sin asignacion_id.');
+      if (recordsById.has(assignmentId)) {
+        throw new Error('La consulta devolvió dos veces la asignación "' + assignmentId + '".');
+      }
+      recordsById.set(assignmentId, record);
+    });
+
+    hasMore = Boolean(page.hasMore);
+    if (!hasMore) break;
+    if (!rows.length || pageCount > 10) {
+      throw new Error('No se pudo completar la lista de asignaciones directas del local. No se permitirá guardar una lista parcial.');
+    }
+    offset += rows.length;
+  }
+
+  if (received !== (expectedTotal || 0)) {
+    throw new Error('La consulta de asignaciones directas del local quedó incompleta.');
+  }
+
+  return {
+    local,
+    records: Array.from(recordsById.values()).sort((a, b) =>
+      _directoryCompare_(a.order, b.order) ||
+      _directoryCompare_(a.asignacion_id, b.asignacion_id)
+    )
+  };
+}
+
+
+/**
+ * Recupera asignaciones vinculadas directamente a un local, sin estructura.
+ * Es un grupo de orden separado de las unidades orgánicas.
+ */
+function getDirectoryLocalPersonnelOrderData(localId, sedeId) {
+  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_EDITAR');
+  const context = _directoryLoadContext_({
+    includePersonalData: false,
+    includePeople: false,
+    includeAssignments: false,
+    includeDocumentTypes: false,
+    validateSnapshot: false
+  });
+  const result = _directoryGetLocalPersonnelOrderAssignments_(
+    localId, sedeId, authorization, context
+  );
+  const assignments = _directoryEnrichAssignmentRecords_(result.records, context);
+  return {
+    targetType: 'LOCAL',
+    localId: _directoryKey_(result.local.id),
+    localName: _directoryText_(result.local.name),
+    sedeId: _directoryKey_(result.local.sede_id),
+    assignments,
+    total: assignments.length
+  };
+}
+
+
+/**
+ * Guarda la secuencia completa de asignaciones directas a un local.
+ * El servidor reconstruye el grupo autorizado antes de escribir el lote.
+ */
+function saveDirectoryLocalPersonnelOrder(localId, sedeId, orderedAssignmentIds) {
+  if (!Array.isArray(orderedAssignmentIds)) {
+    throw new Error('Debes enviar la secuencia completa de asignaciones del local.');
+  }
+  const ids = orderedAssignmentIds.map(_directoryKey_);
+  if (ids.some(id => !id)) throw new Error('La secuencia contiene un identificador de asignación vacío.');
+  if (new Set(ids).size !== ids.length) throw new Error('La secuencia contiene identificadores duplicados.');
+
+  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_EDITAR');
+  const context = _directoryLoadContext_({
+    includePersonalData: false,
+    includePeople: false,
+    includeAssignments: false,
+    includeDocumentTypes: false,
+    validateSnapshot: false
+  });
+  const current = _directoryGetLocalPersonnelOrderAssignments_(
+    localId, sedeId, authorization, context
+  );
+  const currentById = new Map(current.records.map(record => [
+    _directoryKey_(record.asignacion_id), record
+  ]));
+  if (ids.length !== currentById.size || ids.some(id => !currentById.has(id))) {
+    throw new Error('La lista de asignaciones del local cambió o está incompleta. Cierra el ordenamiento, actualiza la sede e inténtalo nuevamente.');
+  }
+  if (!ids.length) {
+    throw new Error('El local seleccionado no tiene asignaciones directas para ordenar.');
+  }
+
+  const changes = ids.map((id, index) => ({
+    id,
+    updates: { order: index + 1 }
+  }));
+  const before = current.records.map(record => ({
+    asignacion_id: _directoryKey_(record.asignacion_id),
+    order: record.order
+  }));
+  const after = changes.map(change => ({
+    asignacion_id: change.id,
+    order: change.updates.order
+  }));
+  const alreadyOrdered = changes.every(change =>
+    Number(currentById.get(change.id).order) === change.updates.order
+  );
+  if (alreadyOrdered) {
+    return {
+      success: true,
+      updated: 0,
+      message: 'La secuencia del local ya se encuentra guardada.'
+    };
+  }
+
+  const source = _directorySource_(DIRECTORY_SERVICE_CONFIG.sheets.asignaciones);
+  const event = {
+    accion: 'REORDENAR_ASIGNACIONES_DIRECTORIO',
+    modulo: 'INFORMACION_PERSONAL',
+    tipo_entidad: 'LOCAL',
+    registro_id: _directoryKey_(current.local.id),
+    registro_nombre: _directoryText_(current.local.name),
+    detalle: 'Actualización del orden de ' + changes.length + ' asignaciones directas del local.',
+    datos_antes: before
+  };
+
+  return _accessRunAudited_(authorization.auth, event, () => {
+    const result = SUNARPCore.updateRecordsByIdBatch(
+      source,
+      'asignacion_id',
+      changes,
+      {
+        schema: {
+          order: { label: 'Orden', required: true, type: 'integer', min: 1 }
+        }
+      }
+    );
+    return {
+      value: {
+        success: true,
+        updated: Number(result.updated) || changes.length,
+        message: 'El orden del personal del local se guardó correctamente.'
+      },
+      auditAfter: after
+    };
+  });
+}
+
 
 function listDirectoryPeople(options) {
   options = options || {};
