@@ -225,7 +225,7 @@
         return disabled('No se pudo identificar la unidad orgánica seleccionada. Vuelve a elegirla en la jerarquía.');
       }
       if (hasDirectStructureAssignments(selectedId)) return enableStructure(selectedId);
-      return disabled('La unidad seleccionada no tiene asignaciones directas para ordenar. Selecciona una unidad que sí tenga personal adscrito directamente.');
+      return disabled('La unidad seleccionada no tiene asignaciones directas. Para ordenar las asignaciones del local que no pertenecen a una unidad orgánica, limpia la selección de la cascada; para ordenar una unidad, selecciona una que tenga personal adscrito directamente.');
     }
 
     const filterContract = input.filterContract || {};
@@ -2319,7 +2319,9 @@ async function deleteDirectoryEntry(record) {
     const modalBody = document.getElementById('sunarpModalBody');
     const finishLoading = modalBody
       ? beginDirectorySectionLoading(modalBody, {
-          message: 'Consultando todas las asignaciones de la unidad seleccionada...'
+          message: targetType === 'LOCAL'
+            ? 'Consultando las asignaciones vinculadas directamente al local...'
+            : 'Consultando todas las asignaciones directas de la unidad seleccionada...'
         })
       : function () {};
     let result;
@@ -2752,7 +2754,7 @@ async function deleteDirectoryEntry(record) {
       populateLocalFilter();
       populateCargoFilter();
       renderHierarchyFilters();
-      clearDirectoryTable('Selecciona una sede y un local para consultar la información de personal.');
+      clearDirectoryTable('');
       return;
     }
 
@@ -2923,9 +2925,7 @@ async function deleteDirectoryEntry(record) {
         elements.localFilter.disabled = true;
       }
       if (elements.cargoFilter) elements.cargoFilter.value = '';
-      clearDirectoryTable(state.hasTotalScope
-        ? 'Selecciona una sede para consultar la información de personal.'
-        : 'Cargando únicamente la información de tus ámbitos autorizados...');
+      clearDirectoryTable('');
       populateSedeFilter();
       populateLocalFilter();
       populateCargoFilter();
