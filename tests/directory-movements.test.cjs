@@ -223,7 +223,7 @@ test('una solicitud sigue visible cuando el solicitante solo tiene ámbito en el
   assert.ok(destinationResolution.includes('destinationAllowed = false;'));
   assert.ok(destinationResolution.includes('destinationLocation = null;'));
   assert.equal(destinationResolution.includes('return;'), false);
-  assert.ok(serviceSource.includes('cargo_destino_display: destinationAllowed ?'));
+  assert.ok(serviceSource.includes('const destinationCargo = destinationAllowed ? cargoMap.get(_directoryKey_(request.cargo_destino_id)) : null;'));
 });
 
 test('las acciones de la bandeja usan iconos semánticos, tooltips y etiquetas accesibles', () => {
