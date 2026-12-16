@@ -196,7 +196,7 @@ const app = createBaseApp({
             this.loading = false;
 
             window.intranetAnalytics?.trackPageView({
-                pagePath: '/intranet/',
+                pagePath: window.location.pathname,
                 pageTitle: 'Intranet SUNARP'
             });
 
