@@ -286,6 +286,52 @@
   }
 
   /**
+   * Resuelve las raíces de estructura visibles en una sede según los ámbitos.
+   * Esta función es global porque la consume el resolver compartido con
+   * Movimientos; la página Directorio conserva su mismo contrato.
+   */
+  function _directoryGetHierarchyScopeRoots_(scopes, hierarchyIndex, selectableIds, siteId) {
+    const keyOf = value => String(value === null || value === undefined ? '' : value).trim();
+    const site = keyOf(siteId);
+    const byId = new Map();
+    (Array.isArray(scopes) ? scopes : []).forEach(scope => {
+      if (!scope || scope.type !== 'ESTRUCTURA_ORG') return;
+      const id = keyOf(scope.referenceId);
+      if (!id || !selectableIds.has(id)) return;
+      const node = hierarchyIndex && hierarchyIndex.structureById
+        ? hierarchyIndex.structureById.get(id)
+        : null;
+      if (!node || keyOf(node.sede_id) !== site) return;
+      const current = byId.get(id);
+      byId.set(id, {
+        referenceId: id,
+        includeDescendants: Boolean(scope.includeDescendants || (current && current.includeDescendants)),
+        node
+      });
+    });
+    const roots = Array.from(byId.values());
+    const visibleRoots = roots.filter(candidate => !roots.some(other =>
+      other.referenceId !== candidate.referenceId &&
+      other.includeDescendants &&
+      _directoryMatchesHierarchySubtree_(
+        candidate.referenceId, other.referenceId, hierarchyIndex
+      )
+    ));
+    visibleRoots.sort((a, b) => {
+      const orderA = a.node.order === null || a.node.order === undefined ||
+        String(a.node.order).trim() === '' ? Number.MAX_SAFE_INTEGER : Number(a.node.order);
+      const orderB = b.node.order === null || b.node.order === undefined ||
+        String(b.node.order).trim() === '' ? Number.MAX_SAFE_INTEGER : Number(b.node.order);
+      const normalizedA = Number.isFinite(orderA) ? orderA : Number.MAX_SAFE_INTEGER;
+      const normalizedB = Number.isFinite(orderB) ? orderB : Number.MAX_SAFE_INTEGER;
+      return normalizedA - normalizedB ||
+        keyOf(a.node.name).localeCompare(keyOf(b.node.name), 'es', { sensitivity: 'base' }) ||
+        keyOf(a.node.id).localeCompare(keyOf(b.node.id), 'es', { numeric: true, sensitivity: 'base' });
+    });
+    return visibleRoots;
+  }
+
+  /**
    * Funciones compartidas para construir la cascada de ubicaciones del
    * directorio y de Movimientos. La jerarquía y sus descendientes proceden de
    * SUNARP Core; aquí solo se aplica el contrato de ámbitos y se presenta.
@@ -305,9 +351,12 @@
     if (plan.hierarchyMode !== 'local') {
       const roots = _directoryGetHierarchyScopeRoots_(scopes, hierarchyIndex, selectableIds, activeSiteId);
       if (roots.length === 1) {
-        return roots[0].includeDescendants
-          ? _directoryGetSelectableHierarchyChildren_(roots[0].referenceId, hierarchyIndex, selectableIds)
-          : [];
+        if (!roots[0].includeDescendants) return [roots[0].node];
+        const descendants = _directoryGetSelectableHierarchyChildren_(
+          roots[0].referenceId, hierarchyIndex, selectableIds
+        );
+        // El ámbito de una unidad terminal también debe poder seleccionarse.
+        return descendants.length ? descendants : [roots[0].node];
       }
       return roots.map(item => item.node);
     }

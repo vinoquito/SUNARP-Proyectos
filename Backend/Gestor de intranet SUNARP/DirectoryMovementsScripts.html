@@ -486,8 +486,9 @@
     }
     fillSelect(select,locals,'Selecciona un local',selected,'id','name');
     select.disabled=group.hidden||locals.length===0;
-    state.destination.localId=selected;
-    return {plan:plan,locals:locals};
+    // La instancia destination se crea después de resolver los locales.
+    // Devuelve el ID seleccionado para incluirlo en su inicialización.
+    return {plan:plan,locals:locals,selectedLocalId:selected};
   }
   async function loadDestinationSite(siteId,mode,preserve){
     const selectedSite=text(siteId);
@@ -520,8 +521,7 @@
     const destination={
       mode:mode,
       siteId:selectedSite,
-      localId:localInfo.plan.localScopes.length===1?text(localInfo.plan.localScopes[0].referenceId):
-        (localInfo.plan.structureScopes.length&&!localInfo.plan.siteWide?'':text(byId('directoryMovementLocal').value)),
+      localId:localInfo.selectedLocalId,
       snapshot:snapshot,
       path:preserve&&state.destination?state.destination.path.slice():[],
       relationId:preserve&&state.destination?state.destination.relationId:'',

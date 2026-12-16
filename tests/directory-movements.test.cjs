@@ -210,6 +210,39 @@ test('la cascada conserva el árbol Core completo y filtra los nodos mediante el
   assert.doesNotMatch(serviceSource, /_directoryBuildRelations_\(context, true\)/);
 });
 
+
+test('el resolver compartido puede resolver las raíces desde el ámbito global de la página', () => {
+  const sharedRootsStart = directoryUiSource.indexOf('function _directoryGetHierarchyScopeRoots_(');
+  const directoryPageStart = directoryUiSource.indexOf('const DirectoryPage =');
+  assert.ok(sharedRootsStart >= 0 && sharedRootsStart < directoryPageStart);
+  const sharedRootsEnd = directoryUiSource.indexOf('function _directoryGetHierarchyNodesForContext_(', sharedRootsStart);
+  const sharedRootsSource = directoryUiSource.slice(sharedRootsStart, sharedRootsEnd);
+  assert.match(sharedRootsSource, /_directoryMatchesHierarchySubtree_/);
+  assert.match(directoryUiSource.slice(sharedRootsEnd, directoryUiSource.indexOf('function _directoryGetHierarchyLabel_(', sharedRootsEnd)), /_directoryGetHierarchyScopeRoots_/);
+  assert.match(directoryUiSource, /return descendants\.length \? descendants : \[roots\[0\]\.node\]/);
+});
+
+test('el selector Local no modifica state.destination antes de inicializarlo', () => {
+  const start = movementUiSource.indexOf('function renderLocalOptions(');
+  const end = movementUiSource.indexOf('async function loadDestinationSite(', start);
+  const localOptions = movementUiSource.slice(start, end);
+  assert.doesNotMatch(localOptions, /state\.destination\.localId/);
+  assert.match(localOptions, /selectedLocalId:selected/);
+  const initializerStart = movementUiSource.indexOf('const destination={', end);
+  const initializerEnd = movementUiSource.indexOf('};', initializerStart);
+  assert.match(movementUiSource.slice(initializerStart, initializerEnd), /localId:localInfo\.selectedLocalId/);
+});
+
+test('el formulario de movimientos mantiene separación visual entre encabezado, campos y secciones', () => {
+  assert.match(viewSource, /class="directory-movement-form-heading"/);
+  assert.match(viewSource, /class="directory-movement-form-subtitle"/);
+  assert.match(viewSource, /directory-movement-form-panel\{display:flex;flex-direction:column;gap:22px/);
+  assert.match(viewSource, /directory-movement-form-panel \.directory-form\{gap:26px\}/);
+  assert.match(viewSource, /directory-movement-form-panel \.directory-form-section\{gap:16px/);
+  assert.match(viewSource, /directory-movement-form-panel \.directory-form-document-fields[\s\S]*?gap:16px 20px/);
+  assert.doesNotMatch(viewSource, /Presenta solicitudes desde el origen o desde la unidad/);
+});
+
 test('la hoja solicitudes_movimientos_personal está configurada en la fuente DIRECTORY', () => {
   assert.match(serviceSource, /sourceKey:\s*'DIRECTORY'/);
   assert.match(serviceSource, /sheet:\s*'solicitudes_movimientos_personal'/);

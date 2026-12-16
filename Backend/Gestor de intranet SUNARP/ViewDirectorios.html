@@ -71,16 +71,25 @@
   .directory-movements-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
   .directory-movements-title{margin:0;color:var(--ui-ink);font-size:14px;font-weight:700}
   .directory-movements-heading p{margin:4px 0 0;color:var(--ui-muted);font-size:12px;line-height:1.5}
-  .directory-movement-form-panel{width:100%;min-width:0}
-  .directory-movement-form-panel .directory-form{gap:20px}
-  .directory-movement-form-panel .directory-form-section{padding-bottom:18px}
-  .directory-movement-form-panel .directory-form-document-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .directory-movement-form-panel .directory-form-hierarchy{margin-top:2px}
-  .directory-movement-form-panel .directory-form-actions{margin-top:2px}
-  .directory-movement-inline-actions{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+  .directory-movement-form-panel{display:flex;flex-direction:column;gap:22px;width:100%;min-width:0;margin-top:18px;padding-top:18px;border-top:1px solid var(--ui-border)}
+  .directory-movement-form-heading{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin:0;padding:0 0 16px;border-bottom:1px solid var(--ui-border)}
+  .directory-movement-form-heading .directory-movements-title{font-size:16px;line-height:1.35}
+  .directory-movement-form-subtitle{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.55}
+  .directory-movement-form-panel .directory-form{gap:26px}
+  .directory-movement-form-panel .directory-form-section{gap:16px;margin:0;padding:0 0 22px;border-bottom:1px solid var(--ui-border)}
+  .directory-movement-form-panel .directory-form-section:last-of-type{padding-bottom:0;border-bottom:0}
+  .directory-movement-form-panel .directory-form-section-heading{gap:7px;margin:0}
+  .directory-movement-form-panel .directory-form-section-heading h3{font-size:15px;line-height:1.4}
+  .directory-movement-form-panel .directory-form-section-heading p{line-height:1.55}
+  .directory-movement-form-panel .directory-form-document-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 20px}
+  .directory-movement-form-panel .directory-form-dates-grid{gap:16px 20px}
+  .directory-movement-form-panel .directory-form-hierarchy{gap:16px 20px;margin-top:2px}
+  .directory-movement-form-panel .directory-form-actions{margin-top:4px;padding-top:16px;border-top:1px solid var(--ui-border)}
+  .directory-movement-inline-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:2px}
   .directory-movement-inline-actions .sunarp-form-field{flex:1 1 220px}
-  .directory-movement-selection-summary{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
-  .directory-movement-form-note{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
+  .directory-movement-selection-summary{margin:2px 0 0;color:var(--ui-muted);font-size:12px;line-height:1.55}
+  .directory-movement-form-note{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.55}
+  .directory-movement-form-panel .sunarp-form-field{gap:7px}
   .directory-movement-return-summary{padding:12px;border:1px solid var(--ui-border);border-radius:7px;background:#fff;color:var(--ui-ink);font-size:12px;line-height:1.6}
   .directory-movement-message{margin:0;color:var(--ui-muted);font-size:12px}
   .directory-movement-action-list{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -88,7 +97,7 @@
   .directory-movement-state--ejecutada{background:#e8f3ed;color:#24613f}
   .directory-movement-state--observada{background:#fff4df;color:#865d14}
   .directory-movement-state--rechazada,.directory-movement-state--cancelada{background:#f8e9e9;color:#8d3030}
-  @media(max-width:720px){.directory-movements-heading{align-items:stretch;flex-direction:column}.directory-movement-form-panel .directory-form-document-fields{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:720px){.directory-movements-heading{align-items:stretch;flex-direction:column}.directory-movement-form-panel .directory-form-document-fields{grid-template-columns:minmax(0,1fr)}.directory-movement-form-panel .directory-form{gap:22px}}
   .directory-order-modal{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0}
   .directory-order-context{margin:0;color:var(--ui-ink);font-size:14px;line-height:1.45}
   .directory-order-instructions{margin:0;color:var(--ui-muted);font-size:12px;line-height:1.5}
@@ -168,7 +177,7 @@
       <div class="directory-movements-heading">
         <div>
           <div class="directory-movements-title">Movimientos de personal</div>
-          <p>Presenta solicitudes desde el origen o desde la unidad que requiere la incorporación. Administración revisa y ejecuta los movimientos.</p>
+          <p>Registra y consulta solicitudes de movimientos de personal según tus permisos y ámbitos de acceso.</p>
         </div>
         <div id="directoryMovementsToolbar" class="directory-movements-toolbar"></div>
       </div>
@@ -176,7 +185,7 @@
       <div id="directoryMovementFormPanel" class="directory-movement-form-panel" hidden>
         <div class="directory-movement-form-heading">
           <div id="directoryMovementFormTitle" class="directory-movements-title">Nueva solicitud de movimiento</div>
-          <p id="directoryMovementFormSubtitle" class="directory-movement-form-note">Registra la solicitud y señala la ubicación institucional que la requiere.</p>
+          <p id="directoryMovementFormSubtitle" class="directory-movement-form-subtitle">Registra la solicitud y señala la ubicación institucional que la requiere.</p>
         </div>
 
         <form id="directoryMovementForm" class="directory-form" novalidate>
