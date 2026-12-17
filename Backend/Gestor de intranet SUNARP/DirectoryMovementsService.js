@@ -701,8 +701,14 @@ function getDirectoryPersonnelMovementsData() {
       requestState === 'PENDIENTE';
     const sourceRelation = sourceLocation && sourceLocation.relation;
     const destinationRelation = destinationLocation && destinationLocation.relation;
-    const destinationCargo = destinationAllowed ? cargoMap.get(_directoryKey_(request.cargo_destino_id)) : null;
     const isReturn = /^RETORNO DE MOVIMIENTO:/i.test(_directoryText_(request.motivo));
+    // El esquema acordado no guarda un solicitante individual. La cancelación
+    // para usuarios solicitantes se autoriza por permiso de creación y por
+    // ámbito efectivo en al menos uno de los extremos de la solicitud.
+    const canCancelRequest = canRequest && !isReturn &&
+      ['PENDIENTE', 'OBSERVADA'].includes(requestState) &&
+      (sourceAllowed || destinationAllowed);
+    const destinationCargo = destinationAllowed ? cargoMap.get(_directoryKey_(request.cargo_destino_id)) : null;
     const temporaryAssignment = assignmentMap.get(_directoryKey_(request.asignacion_destino_id));
     const isReturnable = canManageBothEnds && !isReturn &&
       ['DESTAQUE', 'ROTACION'].includes(_directoryText_(request.tipo_movimiento_id).toUpperCase()) &&
@@ -758,6 +764,7 @@ function getDirectoryPersonnelMovementsData() {
       canAdminister: Boolean(canReviewRequest),
       canEdit: Boolean(canEditRequest),
       canExecute: Boolean(canExecuteRequest),
+      canCancel: Boolean(canCancelRequest),
       canCompleteOrigin: Boolean(
         canReviewRequest && !sourceId &&
         activeAssignments.some(item => item.persona_id === _directoryKey_(request.persona_id))
@@ -920,12 +927,26 @@ function updateDirectoryPersonnelMovement(payload) {
 }
 
 function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observations) {
-  const authorization = _directoryMovementAuthorization_();
+  const authorization = _directoryAuthorizationContext_('INFORMACION_PERSONAL_VER');
+  const canManage = SUNARPCore.authorizationHasPermission(
+    authorization.auth,
+    DIRECTORY_MOVEMENTS_CONFIG.permission,
+    DIRECTORY_MOVEMENTS_CONFIG.moduleId
+  ) === true;
+  const canRequest = SUNARPCore.authorizationHasPermission(
+    authorization.auth,
+    'INFORMACION_PERSONAL_CREAR',
+    DIRECTORY_MOVEMENTS_CONFIG.moduleId
+  ) === true;
   const id = _directoryText_(solicitudId);
   const targetState = _directoryText_(nextState).toUpperCase();
   if (!['PENDIENTE', 'OBSERVADA', 'RECHAZADA', 'CANCELADA'].includes(targetState)) {
     throw new Error('El estado solicitado no está permitido.');
   }
+  if (!canManage && !(targetState === 'CANCELADA' && canRequest)) {
+    throw new Error('No tienes permiso para realizar esta acción sobre la solicitud.');
+  }
+
   const existing = _directoryMovementFindRequest_(id);
   const currentState = _directoryText_(existing.estado).toUpperCase();
   const validTransition =
@@ -934,17 +955,55 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
   if (!validTransition) throw new Error('La solicitud ya no admite ese cambio de estado.');
 
   const context = _directoryMovementContext_();
-  // Observar, rechazar, cancelar o devolver a pendiente se autoriza desde
-  // el destino. La edición y ejecución siguen exigiendo ambos ámbitos.
-  const destinationLocation = _directoryResolveAssignmentLocation_({
-    estructura_local_id: existing.estructura_local_destino_id,
-    local_id: existing.local_destino_id
-  }, context, false);
-  _directoryMovementAssertScope_(
-    authorization,
-    _directoryMovementScopeRecord_(existing.persona_id, '', destinationLocation),
-    'El destino está fuera de tus ámbitos de acceso.'
-  );
+  if (targetState === 'CANCELADA' && !canManage) {
+    let sourceAllowed = false;
+    const sourceId = _directoryKey_(existing.asignacion_origen_id);
+    if (sourceId) {
+      const sourceAssignment = (context.asignaciones || []).find(item =>
+        _directoryKey_(item.asignacion_id) === sourceId
+      );
+      if (sourceAssignment) {
+        try {
+          const sourceLocation = _directoryResolveAssignmentLocation_(sourceAssignment, context, false);
+          sourceAllowed = _directoryMovementIsInScope_(
+            authorization,
+            _directoryMovementScopeRecord_(existing.persona_id, sourceId, sourceLocation)
+          );
+        } catch (error) {
+          sourceAllowed = false;
+        }
+      }
+    }
+
+    let destinationAllowed = false;
+    try {
+      const destinationLocation = _directoryResolveAssignmentLocation_({
+        estructura_local_id: existing.estructura_local_destino_id,
+        local_id: existing.local_destino_id
+      }, context, false);
+      destinationAllowed = _directoryMovementIsInScope_(
+        authorization,
+        _directoryMovementScopeRecord_(existing.persona_id, '', destinationLocation)
+      );
+    } catch (error) {
+      destinationAllowed = false;
+    }
+
+    if (!sourceAllowed && !destinationAllowed) {
+      throw new Error('Solo puedes cancelar solicitudes relacionadas con tus ámbitos de acceso.');
+    }
+  } else {
+    // Administración revisa y cancela desde el ámbito de destino.
+    const destinationLocation = _directoryResolveAssignmentLocation_({
+      estructura_local_id: existing.estructura_local_destino_id,
+      local_id: existing.local_destino_id
+    }, context, false);
+    _directoryMovementAssertScope_(
+      authorization,
+      _directoryMovementScopeRecord_(existing.persona_id, '', destinationLocation),
+      'El destino está fuera de tus ámbitos de acceso.'
+    );
+  }
 
   const note = observations === undefined
     ? _directoryText_(existing.observaciones)
@@ -955,12 +1014,18 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
   }
 
   return _accessRunAudited_(authorization.auth, {
-    accion: 'CAMBIAR_ESTADO_SOLICITUD_MOVIMIENTO_PERSONAL',
+    accion: targetState === 'CANCELADA'
+      ? 'CANCELAR_SOLICITUD_MOVIMIENTO_PERSONAL'
+      : 'CAMBIAR_ESTADO_SOLICITUD_MOVIMIENTO_PERSONAL',
     modulo: 'INFORMACION_PERSONAL',
     tipo_entidad: 'MOVIMIENTO_PERSONAL',
     registro_id: id,
     registro_nombre: id,
-    detalle: 'Cambio administrativo de estado de una solicitud de movimiento.',
+    detalle: targetState === 'CANCELADA'
+      ? (canManage
+        ? 'Administración canceló una solicitud de movimiento.'
+        : 'Un usuario con permiso de solicitud canceló una solicitud dentro de sus ámbitos de acceso.')
+      : 'Cambio administrativo de estado de una solicitud de movimiento.',
     datos_antes: existing
   }, function () {
     const changes = { estado: targetState, observaciones: note };
