@@ -69,7 +69,8 @@ El formulario obtiene los catálogos y ámbitos mediante `getDirectoryPersonnelM
 
 La bandeja muestra solicitudes que intersectan los ámbitos efectivos del usuario. Las acciones se separan por responsabilidad:
 
-- **Revisar, observar, devolver a pendiente, rechazar o cancelar:** requieren permiso administrativo y ámbito en destino. La acción Observar solicita una justificación obligatoria mediante un cuadro de texto SweetAlert2 de SUNARP UI, con máximo de 1000 caracteres. El servidor vuelve a validar que el contenido no esté vacío y que respete ese límite.
+- **Revisar, observar, devolver a pendiente o rechazar:** requieren permiso administrativo y ámbito en destino. La acción Observar solicita una justificación obligatoria mediante un cuadro de texto SweetAlert2 de SUNARP UI, con máximo de 1000 caracteres. El servidor vuelve a validar que el contenido no esté vacío y que respete ese límite.
+- **Cancelar:** Administración puede cancelar desde el ámbito de destino. Además, los usuarios con permiso `INFORMACION_PERSONAL_CREAR` pueden cancelar solicitudes pendientes u observadas cuando tienen ámbito efectivo en al menos uno de sus extremos. La cancelación no ejecuta ni modifica asignaciones.
 - **Identificar el origen de una solicitud desde destino:** requiere además una asignación activa de la persona visible dentro del ámbito del administrador. El servidor verifica que la asignación pertenezca a la persona y que los dos extremos estén autorizados.
 - **Editar o ejecutar:** requieren ámbito administrativo tanto en origen como en destino. La ejecución también exige que la solicitud esté pendiente y que el origen esté activo.
 - **Registrar retorno:** requiere ámbito en ambos extremos del movimiento ejecutado.
@@ -84,7 +85,9 @@ Estados:
 - `EJECUTADA`: movimiento aplicado.
 - `CANCELADA`: solicitud retirada o dejada sin efecto antes de ejecutar, sin equivaler necesariamente a una decisión desfavorable.
 
-**Distinción pendiente en la interfaz:** actualmente Rechazar y Cancelar se muestran como acciones administrativas y comparten el mismo endpoint y las mismas transiciones. La distinción conceptual no está respaldada todavía por reglas distintas de actor y causal; no deben tratarse como sinónimos. El flujo de cancelación por iniciativa del solicitante no está implementado en esta versión.
+**Diferencia entre rechazo y cancelación:** Rechazar es una decisión administrativa desfavorable; Cancelar retira o deja sin efecto una solicitud antes de ejecutarla. Administración conserva la posibilidad de cancelar desde destino y el usuario con permiso de solicitud puede cancelar desde sus ámbitos relacionados.
+
+El esquema conserva los 16 campos acordados y no almacena un identificador individual del usuario que creó la solicitud. Por ello, la autorización de cancelación para usuarios no administradores se basa en el permiso de creación y en tener ámbito efectivo en al menos uno de los extremos, no en una comparación individual con el creador.
 
 ## Consulta, fechas y acciones de la bandeja
 
@@ -92,7 +95,7 @@ La bandeja conserva una solicitud cuando el usuario tiene ámbito efectivo en al
 
 La bandeja lee las solicitudes mediante el modo `display` de SUNARP Core para recibir los valores tal como aparecen en la hoja. El normalizador convierte a `AAAA-MM-DD` fechas ISO, `dd/MM/yyyy`, `dd-MM-yyyy`, fechas con hora, nombres de mes en español/inglés, objetos `Date` y seriales numéricos de Sheets. Se valida que el día exista. Un valor anómalo se marca como `Fecha no válida` en su fila y no impide presentar el resto de la bandeja; las operaciones de edición y ejecución conservan la validación estricta.
 
-Las acciones de cada solicitud se representan con iconos Material Symbols semánticos. Cada control conserva un tooltip y una etiqueta accesible que identifica la operación.
+Las acciones de cada solicitud se representan con iconos Material Symbols semánticos. Cada control conserva un tooltip y una etiqueta accesible que identifica la operación. Los procesos de consulta, búsqueda de persona, carga de jerarquía, apertura de formularios, cambios de estado, ejecución y guardado usan el loader localizado `SUNARPUI.beginSectionLoading()`; cada operación lo retira en `finally`.
 
 La tabla mantiene separación visual respecto del encabezado y la descripción de la pestaña.
 
