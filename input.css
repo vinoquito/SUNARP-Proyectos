@@ -6,7 +6,7 @@
 
 @plugin "flowbite/plugin";
 
-@source "../node_modules/flowbite";
+@source "./node_modules/flowbite";
 
 /* Vue templates */
 @source "./assets/js";
