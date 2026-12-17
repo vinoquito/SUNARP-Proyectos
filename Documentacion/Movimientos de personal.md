@@ -69,7 +69,7 @@ El formulario obtiene los catálogos y ámbitos mediante `getDirectoryPersonnelM
 
 La bandeja muestra solicitudes que intersectan los ámbitos efectivos del usuario. Las acciones se separan por responsabilidad:
 
-- **Revisar, observar, devolver a pendiente, rechazar o cancelar:** requieren permiso administrativo y ámbito en destino.
+- **Revisar, observar, devolver a pendiente, rechazar o cancelar:** requieren permiso administrativo y ámbito en destino. La acción Observar solicita una justificación obligatoria mediante un cuadro de texto SweetAlert2 de SUNARP UI, con máximo de 1000 caracteres.
 - **Identificar el origen de una solicitud desde destino:** requiere además una asignación activa de la persona visible dentro del ámbito del administrador. El servidor verifica que la asignación pertenezca a la persona y que los dos extremos estén autorizados.
 - **Editar o ejecutar:** requieren ámbito administrativo tanto en origen como en destino. La ejecución también exige que la solicitud esté pendiente y que el origen esté activo.
 - **Registrar retorno:** requiere ámbito en ambos extremos del movimiento ejecutado.
@@ -80,9 +80,11 @@ Estados:
 
 - `PENDIENTE`: solicitud registrada y disponible para revisión; solo es ejecutable si ya tiene origen validado.
 - `OBSERVADA`: requiere atención; no se ejecuta hasta volver a `PENDIENTE`.
-- `RECHAZADA`: solicitud denegada.
+- `RECHAZADA`: decisión administrativa desfavorable luego de evaluar la solicitud.
 - `EJECUTADA`: movimiento aplicado.
-- `CANCELADA`: solicitud cancelada antes de ejecutar.
+- `CANCELADA`: solicitud retirada o dejada sin efecto antes de ejecutar, sin equivaler necesariamente a una decisión desfavorable.
+
+**Distinción pendiente en la interfaz:** actualmente Rechazar y Cancelar se muestran como acciones administrativas y comparten el mismo endpoint y las mismas transiciones. La distinción conceptual no está respaldada todavía por reglas distintas de actor y causal; no deben tratarse como sinónimos. El flujo de cancelación por iniciativa del solicitante no está implementado en esta versión.
 
 ## Consulta, fechas y acciones de la bandeja
 
