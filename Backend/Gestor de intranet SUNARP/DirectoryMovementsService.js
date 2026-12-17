@@ -705,7 +705,7 @@ function getDirectoryPersonnelMovementsData() {
     // El esquema acordado no guarda un solicitante individual. La cancelación
     // para usuarios solicitantes se autoriza por permiso de creación y por
     // ámbito efectivo en al menos uno de los extremos de la solicitud.
-    const canCancelRequest = canRequest && !isReturn &&
+    const canCancelRequest = !canManage && canRequest && !isReturn &&
       ['PENDIENTE', 'OBSERVADA'].includes(requestState) &&
       (sourceAllowed || destinationAllowed);
     const destinationCargo = destinationAllowed ? cargoMap.get(_directoryKey_(request.cargo_destino_id)) : null;
