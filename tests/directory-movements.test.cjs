@@ -258,6 +258,7 @@ test('Administración puede revisar desde destino, pero editar o ejecutar requie
   assert.match(statusSource, /INFORMACION_PERSONAL_CREAR/);
   assert.match(statusSource, /!sourceAllowed && !destinationAllowed/);
   assert.match(statusSource, /El destino está fuera de tus ámbitos de acceso/);
+  assert.match(serviceSource, /const canCancelRequest = !canManage && canRequest/);
   assert.match(serviceSource, /canCancel: Boolean\(canCancelRequest\)/);
   assert.match(movementUiSource, /request\.canCancel===true/);
 });
