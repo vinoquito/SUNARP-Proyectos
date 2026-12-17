@@ -43,6 +43,21 @@
     host.textContent=message||'';
     host.style.color=isError?'#9b2c2c':'';
   }
+  function beginMovementLoading(target,message){
+    if(!window.SUNARPUI||typeof SUNARPUI.beginSectionLoading!=='function'){
+      throw new Error('El loader localizado de SUNARP UI no está disponible.');
+    }
+    return SUNARPUI.beginSectionLoading(target,{message:message||'Procesando la operación...'});
+  }
+  async function withMovementLoading(target,message,operation){
+    const finishLoading=beginMovementLoading(target,message);
+    try{
+      await new Promise(resolve=>window.setTimeout(resolve,30));
+      return await operation();
+    }finally{
+      finishLoading();
+    }
+  }
   function setPersonMessage(message,isError){
     const host=byId('directoryMovementPersonMessage');
     if(!host)return;
@@ -562,7 +577,9 @@
     const siteId=byId('directoryMovementSite').value;
     if(!siteId)return;
     try{
-      await loadDestinationSite(siteId,getRequestType(),false);
+      await withMovementLoading(byId('directoryMovementDestinationSection'),'Cargando sedes, locales y jerarquía institucional...',async()=>{
+        await loadDestinationSite(siteId,getRequestType(),false);
+      });
     }catch(error){setFormMessage(error.message||'No se pudo cargar la jerarquía de destino.',true);}
   }
   function onLocalChange(){
@@ -700,15 +717,23 @@
            :'¿Cancelar la solicitud '+request.solicitud_id+'?',
          text:nextState==='RECHAZADA'
            ?'La solicitud quedará denegada y no podrá ejecutarse.'
-           :'La solicitud quedará cancelada y no podrá ejecutarse.',
+           :'La solicitud quedará cancelada y dejará de estar disponible para revisión o ejecución.',
          icon:'warning',
          confirmButtonText:nextState==='RECHAZADA'?'Rechazar solicitud':'Cancelar solicitud',
          cancelButtonText:'Volver'
        }))return;
     try{
-      await callServer('setDirectoryPersonnelMovementStatus',request.solicitud_id,nextState,note);
-      setMessage('La solicitud '+request.solicitud_id+' se actualizó correctamente.');
-      await loadData(true);
+      await withMovementLoading(
+        byId('directoryMovementsPanel'),
+        nextState==='CANCELADA'?'Cancelando solicitud de movimiento...':
+          nextState==='OBSERVADA'?'Registrando observación...':
+          nextState==='RECHAZADA'?'Rechazando solicitud...':'Actualizando estado de la solicitud...',
+        async()=>{
+          await callServer('setDirectoryPersonnelMovementStatus',request.solicitud_id,nextState,note);
+          setMessage('La solicitud '+request.solicitud_id+' se actualizó correctamente.');
+          await loadData(true,true);
+        }
+      );
     }catch(error){setMessage(error.message||'No se pudo actualizar la solicitud.',true);}
   }
   async function executeRequest(request){
@@ -721,9 +746,15 @@
     });
     if(!confirmed)return;
     try{
-      await callServer('executeDirectoryPersonnelMovement',request.solicitud_id);
-      setMessage('La solicitud '+request.solicitud_id+' se ejecutó correctamente.');
-      await loadData(true);
+      await withMovementLoading(
+        byId('directoryMovementsPanel'),
+        'Ejecutando el movimiento y actualizando las asignaciones...',
+        async()=>{
+          await callServer('executeDirectoryPersonnelMovement',request.solicitud_id);
+          setMessage('La solicitud '+request.solicitud_id+' se ejecutó correctamente.');
+          await loadData(true,true);
+        }
+      );
     }catch(error){setMessage(error.message||'No se pudo ejecutar el movimiento.',true);}
   }
   function renderTable(){
@@ -773,6 +804,8 @@
         }else if(current==='EJECUTADA'&&request.canReturn===true){
           appendIconAction(actions,'Registrar retorno','assignment_return','outline',()=>openReturn(request));
         }
+      }else if(request.canCancel===true&&['PENDIENTE','OBSERVADA'].includes(current)){
+        appendIconAction(actions,'Cancelar solicitud','cancel','outline',()=>changeStatus(request,'CANCELADA'));
       }else if(state.canManage&&['PENDIENTE','OBSERVADA'].includes(current)&&
         request.destino_display!=='Fuera de tu ámbito'){
         const note=document.createElement('span');
@@ -805,32 +838,34 @@
     if(searchButton)searchButton.disabled=true;
     setPersonMessage('Consultando el documento en Información de personal...',false);
     try{
-      const result=await callServer('searchDirectoryPersonByDocument',{
-        tipo_documento:documentType,numero_documento:documentNumber
-      });
-      if(!result||result.found!==true||!result.person){
-        resetPersonLookup();
-        setPersonMessage(result&&result.message||'No se encontró una persona registrada con ese documento.',true);
-        return;
-      }
-      state.selectedPerson=result.person;
-      byId('directoryMovementPersonSummary').textContent=[
-        text(result.person.nombres),text(result.person.apellidos)
-      ].filter(Boolean).join(' ')+' · '+text(result.person.persona_id);
-      byId('directoryMovementPersonSummary').hidden=false;
-      if(getRequestType()==='ORIGEN'){
-        const assignments=populateOrigin('',result.person.persona_id);
-        byId('directoryMovementOriginGroup').hidden=false;
-        byId('directoryMovementOrigin').required=true;
-        if(!assignments.length){
-          setPersonMessage('La persona no tiene asignaciones activas dentro de tus ámbitos para presentar una solicitud desde el origen.',true);
-        }else{
-          setPersonMessage('Persona identificada. Selecciona la asignación concreta que se propone mover.',false);
+      await withMovementLoading(byId('directoryMovementPersonSection'),'Consultando a la persona...',async()=>{
+        const result=await callServer('searchDirectoryPersonByDocument',{
+          tipo_documento:documentType,numero_documento:documentNumber
+        });
+        if(!result||result.found!==true||!result.person){
+          resetPersonLookup();
+          setPersonMessage(result&&result.message||'No se encontró una persona registrada con ese documento.',true);
+          return;
         }
-      }else{
-        byId('directoryMovementOriginGroup').hidden=true;
-        setPersonMessage('Persona identificada. Completa la ubicación que requiere su incorporación.',false);
-      }
+        state.selectedPerson=result.person;
+        byId('directoryMovementPersonSummary').textContent=[
+          text(result.person.nombres),text(result.person.apellidos)
+        ].filter(Boolean).join(' ')+' · '+text(result.person.persona_id);
+        byId('directoryMovementPersonSummary').hidden=false;
+        if(getRequestType()==='ORIGEN'){
+          const assignments=populateOrigin('',result.person.persona_id);
+          byId('directoryMovementOriginGroup').hidden=false;
+          byId('directoryMovementOrigin').required=true;
+          if(!assignments.length){
+            setPersonMessage('La persona no tiene asignaciones activas dentro de tus ámbitos para presentar una solicitud desde el origen.',true);
+          }else{
+            setPersonMessage('Persona identificada. Selecciona la asignación concreta que se propone mover.',false);
+          }
+        }else{
+          byId('directoryMovementOriginGroup').hidden=true;
+          setPersonMessage('Persona identificada. Completa la ubicación que requiere su incorporación.',false);
+        }
+      });
     }catch(error){
       resetPersonLookup();
       setPersonMessage(error.message||'No se pudo consultar a la persona.',true);
@@ -928,14 +963,16 @@
     state.formMode='new';state.requestId='';state.currentRequest=null;state.returnRequest=null;
     clearForm();
     try{
-      await loadFormBootstrap();
-      fillStaticCatalogs();
-      byId('directoryMovementRequestType').value='';
-      byId('directoryMovementType').value='DESTAQUE';
-      updateRequestTypeUi();
-      populateSites('DESTINO','');
-      setFormActions('new');
-      showForm('Nueva solicitud de movimiento','Completa las cuatro secciones para registrar la solicitud.');
+      await withMovementLoading(byId('directoryMovementsPanel'),'Preparando el formulario de solicitud...',async()=>{
+        await loadFormBootstrap();
+        fillStaticCatalogs();
+        byId('directoryMovementRequestType').value='';
+        byId('directoryMovementType').value='DESTAQUE';
+        updateRequestTypeUi();
+        populateSites('DESTINO','');
+        setFormActions('new');
+        showForm('Nueva solicitud de movimiento','Completa las cuatro secciones para registrar la solicitud.');
+      });
     }catch(error){setMessage(error.message||'No se pudo preparar el formulario.',true);}
   }
   async function openEdit(request){
@@ -944,87 +981,93 @@
     state.currentRequest=request;state.returnRequest=null;
     clearForm();
     try{
-      await loadFormBootstrap();
-      fillStaticCatalogs();
-      const hasOrigin=Boolean(text(request.asignacion_origen_id));
-      byId('directoryMovementRequestType').value=hasOrigin?'ORIGEN':'DESTINO';
-      byId('directoryMovementRequestType').disabled=true;
-      byId('directoryMovementType').value=request.tipo_movimiento_id||'';
-      byId('directoryMovementType').disabled=true;
-      updateRequestTypeUi();
-      byId('directoryMovementDocumentLookup').hidden=true;
-      byId('directoryMovementDocumentType').required=false;
-      byId('directoryMovementDocumentType').disabled=true;
-      byId('directoryMovementDocumentNumber').required=false;
-      byId('directoryMovementDocumentNumber').disabled=true;
-      byId('directoryMovementPersonSummary').hidden=false;
-      byId('directoryMovementPersonSummary').textContent=request.persona_nombre||request.persona_id;
-      state.selectedPerson={persona_id:request.persona_id};
-      populateOrigin(request.asignacion_origen_id||'',request.persona_id);
-      byId('directoryMovementOriginGroup').hidden=false;
-      byId('directoryMovementOrigin').required=true;
-      byId('directoryMovementOrigin').disabled=hasOrigin;
-      if(hasOrigin&&!getAssignment(request.asignacion_origen_id)){
-        const item=SUNARPUI.createSelect([{
-          value:request.asignacion_origen_id,
-          label:'Asignación '+request.asignacion_origen_id
-        }],request.asignacion_origen_id);
-        byId('directoryMovementOrigin').replaceChildren(...Array.from(item.options).map(option=>option.cloneNode(true)));
-        byId('directoryMovementOrigin').value=request.asignacion_origen_id;
-      }
-      const catalogs=state.bootstrap.catalogs;
-      const relation=(catalogs.estructuraLocal||[]).find(item=>
-        text(item.id)===text(request.estructura_local_destino_id));
-      const local=catalogs.locales.find(item=>
-        text(item.id)===text(relation&&relation.local_id||request.local_destino_id));
-      const structure=(catalogs.estructuraOrg||[]).find(item=>
-        text(item.id)===text(relation&&relation.estructura_id));
-      const prefill={
-        siteId:text(local&&local.sede_id||structure&&structure.sede_id),
-        localId:text(relation&&relation.local_id||request.local_destino_id),
-        relationId:text(request.estructura_local_destino_id),
-        structureId:text(relation&&relation.estructura_id)
-      };
-      await prepareDestination('DESTINO',prefill);
-      updateRequestTypeUi();
-      byId('directoryMovementCargo').value=request.cargo_destino_id||'';
-      byId('directoryMovementCondition').value=request.condicion_cargo_destino||'';
-      byId('directoryMovementAnnex').value=request.anexo_destino||'';
-      byId('directoryMovementStartDate').value=dateValue(request.fecha_inicio);
-      byId('directoryMovementEndDate').value=dateValue(request.fecha_fin_prevista);
-      byId('directoryMovementReason').value=request.motivo||'';
-      byId('directoryMovementDocument').value=request.documento_sustento||'';
-      byId('directoryMovementObservations').value=request.observaciones||'';
-      setFormActions('edit');
-      showForm(hasOrigin?'Revisar solicitud '+request.solicitud_id:'Identificar asignación de origen · '+request.solicitud_id,
-        hasOrigin?'Verifica la información de la solicitud antes de actualizarla.':'Selecciona la asignación activa de esta persona que corresponde al movimiento.');
+      await withMovementLoading(byId('directoryMovementsPanel'),'Cargando la solicitud y sus datos de revisión...',async()=>{
+        await loadFormBootstrap();
+        fillStaticCatalogs();
+        const hasOrigin=Boolean(text(request.asignacion_origen_id));
+        byId('directoryMovementRequestType').value=hasOrigin?'ORIGEN':'DESTINO';
+        byId('directoryMovementRequestType').disabled=true;
+        byId('directoryMovementType').value=request.tipo_movimiento_id||'';
+        byId('directoryMovementType').disabled=true;
+        updateRequestTypeUi();
+        byId('directoryMovementDocumentLookup').hidden=true;
+        byId('directoryMovementDocumentType').required=false;
+        byId('directoryMovementDocumentType').disabled=true;
+        byId('directoryMovementDocumentNumber').required=false;
+        byId('directoryMovementDocumentNumber').disabled=true;
+        byId('directoryMovementPersonSummary').hidden=false;
+        byId('directoryMovementPersonSummary').textContent=request.persona_nombre||request.persona_id;
+        state.selectedPerson={persona_id:request.persona_id};
+        populateOrigin(request.asignacion_origen_id||'',request.persona_id);
+        byId('directoryMovementOriginGroup').hidden=false;
+        byId('directoryMovementOrigin').required=true;
+        byId('directoryMovementOrigin').disabled=hasOrigin;
+        if(hasOrigin&&!getAssignment(request.asignacion_origen_id)){
+          const item=SUNARPUI.createSelect([{
+            value:request.asignacion_origen_id,
+            label:'Asignación '+request.asignacion_origen_id
+          }],request.asignacion_origen_id);
+          byId('directoryMovementOrigin').replaceChildren(...Array.from(item.options).map(option=>option.cloneNode(true)));
+          byId('directoryMovementOrigin').value=request.asignacion_origen_id;
+        }
+        const catalogs=state.bootstrap.catalogs;
+        const relation=(catalogs.estructuraLocal||[]).find(item=>
+          text(item.id)===text(request.estructura_local_destino_id));
+        const local=catalogs.locales.find(item=>
+          text(item.id)===text(relation&&relation.local_id||request.local_destino_id));
+        const structure=(catalogs.estructuraOrg||[]).find(item=>
+          text(item.id)===text(relation&&relation.estructura_id));
+        const prefill={
+          siteId:text(local&&local.sede_id||structure&&structure.sede_id),
+          localId:text(relation&&relation.local_id||request.local_destino_id),
+          relationId:text(request.estructura_local_destino_id),
+          structureId:text(relation&&relation.estructura_id)
+        };
+        await prepareDestination('DESTINO',prefill);
+        updateRequestTypeUi();
+        byId('directoryMovementCargo').value=request.cargo_destino_id||'';
+        byId('directoryMovementCondition').value=request.condicion_cargo_destino||'';
+        byId('directoryMovementAnnex').value=request.anexo_destino||'';
+        byId('directoryMovementStartDate').value=dateValue(request.fecha_inicio);
+        byId('directoryMovementEndDate').value=dateValue(request.fecha_fin_prevista);
+        byId('directoryMovementReason').value=request.motivo||'';
+        byId('directoryMovementDocument').value=request.documento_sustento||'';
+        byId('directoryMovementObservations').value=request.observaciones||'';
+        setFormActions('edit');
+        showForm(hasOrigin?'Revisar solicitud '+request.solicitud_id:'Identificar asignación de origen · '+request.solicitud_id,
+          hasOrigin?'Verifica la información de la solicitud antes de actualizarla.':'Selecciona la asignación activa de esta persona que corresponde al movimiento.');
+      });
     }catch(error){setFormMessage(error.message||'No se pudo abrir la solicitud.',true);}
   }
   async function openReturn(request){
     if(!state.canManage||request.canReturn!==true)return;
     state.formMode='return';state.requestId='';state.returnRequest=request;state.currentRequest=request;
     clearForm();
-    await loadFormBootstrap();
-    byId('directoryMovementRequestSection').hidden=true;
-    byId('directoryMovementPersonSection').hidden=true;
-    byId('directoryMovementDestinationSection').hidden=true;
-    [
-      'directoryMovementRequestType','directoryMovementType',
-      'directoryMovementDocumentType','directoryMovementDocumentNumber',
-      'directoryMovementOrigin','directoryMovementSite','directoryMovementLocal',
-      'directoryMovementRelation','directoryMovementCargo','directoryMovementCondition',
-      'directoryMovementAnnex'
-    ].forEach(id=>{const control=byId(id);control.disabled=true;control.required=false;});
-    byId('directoryMovementStandardFields').hidden=false;
-    byId('directoryMovementReturnSummary').hidden=false;
-    byId('directoryMovementReturnSummary').textContent=
-      'Retorno del movimiento '+request.solicitud_id+
-      '. Se desactivará la asignación temporal y se reactivará la asignación original ('+
-      request.asignacion_origen_id+'). No se creará una asignación adicional.';
-    byId('directoryMovementEndDate').value='';
-    byId('directoryMovementReason').value='';
-    setFormActions('return');
-    showForm('Registrar retorno','El retorno conserva la asignación original y no crea una tercera asignación.');
+    try{
+      await withMovementLoading(byId('directoryMovementsPanel'),'Preparando el formulario de retorno...',async()=>{
+        await loadFormBootstrap();
+        byId('directoryMovementRequestSection').hidden=true;
+        byId('directoryMovementPersonSection').hidden=true;
+        byId('directoryMovementDestinationSection').hidden=true;
+        [
+          'directoryMovementRequestType','directoryMovementType',
+          'directoryMovementDocumentType','directoryMovementDocumentNumber',
+          'directoryMovementOrigin','directoryMovementSite','directoryMovementLocal',
+          'directoryMovementRelation','directoryMovementCargo','directoryMovementCondition',
+          'directoryMovementAnnex'
+        ].forEach(id=>{const control=byId(id);control.disabled=true;control.required=false;});
+        byId('directoryMovementStandardFields').hidden=false;
+        byId('directoryMovementReturnSummary').hidden=false;
+        byId('directoryMovementReturnSummary').textContent=
+          'Retorno del movimiento '+request.solicitud_id+
+          '. Se desactivará la asignación temporal y se reactivará la asignación original ('+
+          request.asignacion_origen_id+'). No se creará una asignación adicional.';
+        byId('directoryMovementEndDate').value='';
+        byId('directoryMovementReason').value='';
+        setFormActions('return');
+        showForm('Registrar retorno','El retorno conserva la asignación original y no crea una tercera asignación.');
+      });
+    }catch(error){setMessage(error.message||'No se pudo preparar el formulario de retorno.',true);}
   }
   function getDestinationPayload(){
     if(!state.destination)throw new Error('Selecciona una ubicación institucional de destino.');
@@ -1045,66 +1088,83 @@
   }
   async function submitForm(){
     const form=byId('directoryMovementForm');
-    if(!form.reportValidity())return;
+    if(state.formLoading||!form.reportValidity())return;
+    state.formLoading=true;
     const saveButtons=Array.from(byId('directoryMovementFormActions').querySelectorAll('button'));
     saveButtons.forEach(control=>{control.disabled=true;});
     try{
-      const payload={
-        fecha_inicio:byId('directoryMovementStartDate').value,
-        fecha_fin_prevista:byId('directoryMovementEndDate').value,
-        motivo:byId('directoryMovementReason').value.trim(),
-        documento_sustento:byId('directoryMovementDocument').value.trim(),
-        observaciones:byId('directoryMovementObservations').value.trim()
-      };
-      if(state.formMode==='return'){
-        await callServer('createDirectoryPersonnelMovementReturn',state.returnRequest.solicitud_id,payload);
-        setMessage('La solicitud de retorno se registró correctamente.');
-      }else{
-        Object.assign(payload,{
-          tipo_movimiento_id:byId('directoryMovementType').value,
-          cargo_destino_id:byId('directoryMovementCargo').value,
-          condicion_cargo_destino:byId('directoryMovementCondition').value,
-          anexo_destino:byId('directoryMovementAnnex').value
-        },getDestinationPayload());
-        if(state.formMode==='new'){
-          if(!state.selectedPerson)throw new Error('Busca e identifica a la persona por su documento.');
-          const mode=getRequestType();
-          const origin=mode==='ORIGEN'?getAssignment(byId('directoryMovementOrigin').value):null;
-          if(mode==='ORIGEN'&&!origin)throw new Error('Selecciona la asignación concreta de origen.');
-          Object.assign(payload,{
-            solicitud_desde:mode,
-            persona_id:state.selectedPerson.persona_id,
-            asignacion_origen_id:origin?origin.asignacion_id:''
-          });
-          await callServer('createDirectoryPersonnelMovement',payload);
-          setMessage('La solicitud se registró correctamente.');
-        }else{
-          Object.assign(payload,{
-            solicitud_id:state.requestId,
-            persona_id:state.currentRequest.persona_id,
-            asignacion_origen_id:byId('directoryMovementOrigin').value||''
-          });
-          await callServer('updateDirectoryPersonnelMovement',payload);
-          setMessage('La solicitud '+state.requestId+' se actualizó y volvió a estado pendiente.');
+      await withMovementLoading(byId('directoryMovementsPanel'),
+        state.formMode==='return'?'Registrando el retorno del movimiento...':
+          state.formMode==='edit'?'Guardando la revisión de la solicitud...':'Registrando la solicitud de movimiento...',
+        async()=>{
+          const payload={
+            fecha_inicio:byId('directoryMovementStartDate').value,
+            fecha_fin_prevista:byId('directoryMovementEndDate').value,
+            motivo:byId('directoryMovementReason').value.trim(),
+            documento_sustento:byId('directoryMovementDocument').value.trim(),
+            observaciones:byId('directoryMovementObservations').value.trim()
+          };
+          if(state.formMode==='return'){
+            await callServer('createDirectoryPersonnelMovementReturn',state.returnRequest.solicitud_id,payload);
+            setMessage('La solicitud de retorno se registró correctamente.');
+          }else{
+            Object.assign(payload,{
+              tipo_movimiento_id:byId('directoryMovementType').value,
+              cargo_destino_id:byId('directoryMovementCargo').value,
+              condicion_cargo_destino:byId('directoryMovementCondition').value,
+              anexo_destino:byId('directoryMovementAnnex').value
+            },getDestinationPayload());
+            if(state.formMode==='new'){
+              if(!state.selectedPerson)throw new Error('Busca e identifica a la persona por su documento.');
+              const mode=getRequestType();
+              const origin=mode==='ORIGEN'?getAssignment(byId('directoryMovementOrigin').value):null;
+              if(mode==='ORIGEN'&&!origin)throw new Error('Selecciona la asignación concreta de origen.');
+              Object.assign(payload,{
+                solicitud_desde:mode,
+                persona_id:state.selectedPerson.persona_id,
+                asignacion_origen_id:origin?origin.asignacion_id:''
+              });
+              await callServer('createDirectoryPersonnelMovement',payload);
+              setMessage('La solicitud se registró correctamente.');
+            }else{
+              Object.assign(payload,{
+                solicitud_id:state.requestId,
+                persona_id:state.currentRequest.persona_id,
+                asignacion_origen_id:byId('directoryMovementOrigin').value||''
+              });
+              await callServer('updateDirectoryPersonnelMovement',payload);
+              setMessage('La solicitud '+state.requestId+' se actualizó y volvió a estado pendiente.');
+            }
+          }
+          hideForm();
+          await loadData(true,true);
         }
-      }
-      hideForm();
-      await loadData(true);
+      );
     }catch(error){setFormMessage(error.message||'No se pudo guardar la solicitud.',true);}
-    finally{saveButtons.forEach(control=>{control.disabled=false;});}
+    finally{
+      state.formLoading=false;
+      saveButtons.forEach(control=>{control.disabled=false;});
+    }
   }
-  async function loadData(force){
+  async function loadData(force,loadingActive){
     if(state.loading)return;
     if(state.loaded&&!force)return;
     state.loading=true;
-    setMessage('Consultando solicitudes relacionadas con tus ámbitos de acceso...',false);
-    try{
+    const load=async()=>{
+      setMessage('Consultando solicitudes relacionadas con tus ámbitos de acceso...',false);
       const data=await callServer('getDirectoryPersonnelMovementsData');
       state.data=data||{requests:[],assignments:[],destinations:[],requestDestinations:[],cargos:[],conditions:[],documentTypes:[]};
       state.canRequest=Boolean(state.data.canRequestMovements);
       state.canManage=Boolean(state.data.canManageMovements);
       state.loaded=true;
       renderToolbar();renderTable();setMessage('',false);
+    };
+    try{
+      if(loadingActive===true){
+        await load();
+      }else{
+        await withMovementLoading(byId('directoryMovementsPanel'),'Consultando solicitudes de movimientos de personal...',load);
+      }
     }catch(error){setMessage(error.message||'No se pudieron consultar los movimientos de personal.',true);}
     finally{state.loading=false;}
   }
