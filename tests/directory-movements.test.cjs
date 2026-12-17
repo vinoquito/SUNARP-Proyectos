@@ -206,6 +206,19 @@ test('Movimientos presenta un solo formulario con selector semántico de tipo de
 });
 
 
+test('Movimientos reutiliza el loader localizado de SUNARP UI en las operaciones asíncronas', () => {
+  assert.match(movementUiSource, /function beginMovementLoading\(target,message\)/);
+  assert.match(movementUiSource, /SUNARPUI\.beginSectionLoading\(target/);
+  assert.match(movementUiSource, /async function withMovementLoading\(/);
+  for (const action of [
+    /async function loadData\(force,loadingActive\)/,
+    /withMovementLoading\(byId\('directoryMovementsPanel'/,
+    /withMovementLoading\(byId\('directoryMovementPersonSection'/,
+    /withMovementLoading\(byId\('directoryMovementDestinationSection'/
+  ]) assert.match(movementUiSource, action);
+  assert.match(movementUiSource, /await loadData\(true,true\)/);
+});
+
 test('el formulario reutiliza los componentes visuales y la jerarquía institucional de SUNARP', () => {
   assert.match(viewSource, /class="sunarp-form-field"/);
   assert.match(viewSource, /class="sunarp-select"/);
@@ -241,8 +254,12 @@ test('Administración puede revisar desde destino, pero editar o ejecutar requie
   const statusStart = serviceSource.indexOf('function setDirectoryPersonnelMovementStatus(');
   const returnStart = serviceSource.indexOf('function createDirectoryPersonnelMovementReturn(', statusStart);
   const statusSource = serviceSource.slice(statusStart, returnStart);
-  assert.doesNotMatch(statusSource, /sourceAllowed|sourceAssignment/);
+  assert.match(statusSource, /targetState === 'CANCELADA' && !canManage/);
+  assert.match(statusSource, /INFORMACION_PERSONAL_CREAR/);
+  assert.match(statusSource, /sourceAllowed \|\| destinationAllowed/);
   assert.match(statusSource, /El destino está fuera de tus ámbitos de acceso/);
+  assert.match(serviceSource, /canCancel: Boolean\(canCancelRequest\)/);
+  assert.match(movementUiSource, /request\.canCancel===true/);
 });
 
 test('el servicio entrega el bootstrap de catálogos y Core reutilizado por el formulario', () => {
@@ -289,6 +306,7 @@ test('las acciones de la bandeja usan iconos semánticos, tooltips y etiquetas a
     "appendIconAction(actions,'Observar','rate_review'",
     "appendIconAction(actions,'Rechazar','block'",
     "appendIconAction(actions,'Cancelar','cancel'",
+    "appendIconAction(actions,'Cancelar solicitud','cancel'",
     "appendIconAction(actions,'Registrar retorno','assignment_return'"
   ]) assert.ok(tableRenderer.includes(action), action);
   assert.equal(tableRenderer.includes('appendAction(actions,'), false);
