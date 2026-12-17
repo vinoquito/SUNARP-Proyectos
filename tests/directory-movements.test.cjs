@@ -39,10 +39,10 @@ test('observar captura el texto mediante SweetAlert2 centralizado en SUNARP UI',
   const start = movementUiSource.indexOf('async function changeStatus(request,nextState)');
   const end = movementUiSource.indexOf('async function executeRequest(request)', start);
   const changeStatusSource = movementUiSource.slice(start, end);
-  assert.match(changeStatusSource, /SUNARPUI\\.requestText\\(/);
-  assert.doesNotMatch(changeStatusSource, /window\\.prompt|window\\.alert/);
-  assert.match(sunarpUiScriptsSource, /async function requestText\\(options = \\{\\}\\)/);
-  assert.match(sunarpUiScriptsSource, /window\\.Swal\\.fire\\(config\\)/);
+  assert.match(changeStatusSource, /SUNARPUI\.requestText\(/);
+  assert.doesNotMatch(changeStatusSource, /window\.prompt|window\.alert/);
+  assert.match(sunarpUiScriptsSource, /async function requestText\(options = \{\}\)/);
+  assert.match(sunarpUiScriptsSource, /window\.Swal\.fire\(config\)/);
   assert.match(sunarpUiScriptsSource, /requestText,/);
   assert.match(changeStatusSource, /maxLength:1000/);
   assert.match(changeStatusSource, /requiredMessage:/);
