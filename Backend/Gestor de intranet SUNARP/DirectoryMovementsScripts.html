@@ -676,19 +676,33 @@
     cell.appendChild(SUNARPUI.createBadge({label:status||'—',variant:variant}));
     row.appendChild(cell);
   }
-  async function changeStatus(request,nextState,promptText){
+  async function changeStatus(request,nextState){
     let note=request.observaciones||'';
-    if(promptText){
-      const value=window.prompt(promptText,note);
+    if(nextState==='OBSERVADA'){
+      const value=await SUNARPUI.requestText({
+        title:'Registrar observación',
+        text:'Describe claramente qué debe corregir o completar el solicitante.',
+        inputLabel:'Observación',
+        inputPlaceholder:'Escribe la observación que debe atenderse...',
+        inputValue:note,
+        maxLength:1000,
+        requiredMessage:'Debes ingresar la observación para devolver la solicitud.',
+        confirmButtonText:'Guardar observación',
+        cancelButtonText:'Cancelar'
+      });
       if(value===null)return;
       note=value;
     }
     if(['RECHAZADA','CANCELADA'].includes(nextState)&&
        !await SUNARPUI.confirmAction({
-         title:'¿Confirmas '+nextState.toLowerCase()+' la solicitud '+request.solicitud_id+'?',
-         text:'La solicitud dejará de estar disponible para ejecución.',
+         title:nextState==='RECHAZADA'
+           ?'¿Rechazar la solicitud '+request.solicitud_id+'?'
+           :'¿Cancelar la solicitud '+request.solicitud_id+'?',
+         text:nextState==='RECHAZADA'
+           ?'La solicitud quedará denegada y no podrá ejecutarse.'
+           :'La solicitud quedará cancelada y no podrá ejecutarse.',
          icon:'warning',
-         confirmButtonText:'Confirmar',
+         confirmButtonText:nextState==='RECHAZADA'?'Rechazar solicitud':'Cancelar solicitud',
          cancelButtonText:'Volver'
        }))return;
     try{
@@ -753,7 +767,7 @@
           if(request.canExecute===true){
             appendIconAction(actions,'Ejecutar','play_arrow','primary',()=>executeRequest(request));
           }
-          appendIconAction(actions,'Observar','rate_review','outline',()=>changeStatus(request,'OBSERVADA','Indica la observación que debe atenderse:'));
+          appendIconAction(actions,'Observar','rate_review','outline',()=>changeStatus(request,'OBSERVADA'));
           appendIconAction(actions,'Rechazar','block','danger',()=>changeStatus(request,'RECHAZADA'));
           appendIconAction(actions,'Cancelar','cancel','outline',()=>changeStatus(request,'CANCELADA'));
         }else if(current==='EJECUTADA'&&request.canReturn===true){
