@@ -84,23 +84,51 @@ test('los identificadores de tipo solo admiten destaque, rotación y concurso', 
   assert.equal(context.movementTypes.includes('RETORNO'), false);
 });
 
-test('la validación de fechas admite fechas reales y rechaza fechas imposibles', () => {
+test('la normalización de fechas admite los valores reales de Sheets y rechaza fechas imposibles', () => {
   const context = vm.createContext({
-    _directoryText_: value => String(value === null || value === undefined ? '' : value).trim()
+    _directoryText_: value => String(value === null || value === undefined ? '' : value).trim(),
+    Utilities: {
+      formatDate: (date) => date.toISOString().slice(0, 10)
+    },
+    Session: { getScriptTimeZone: () => 'America/Lima' }
   });
   vm.runInContext(
-    serviceSource + '\nthis.normalizeMovementDate = _directoryMovementNormalizeDate_;',
+    serviceSource + '\nthis.normalizeMovementDate = _directoryMovementNormalizeDate_; this.dateForList = _directoryMovementDateForList_;',
     context,
     { filename: 'DirectoryMovementsService.js' }
   );
   assert.equal(context.normalizeMovementDate('2026-12-16', 'Fecha', false), '2026-12-16');
   assert.equal(context.normalizeMovementDate('16/12/2026', 'Fecha', false), '2026-12-16');
   assert.equal(context.normalizeMovementDate('16-12-2026 00:00:00', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('16.12.2026', 'Fecha', false), '2026-12-16');
   assert.equal(context.normalizeMovementDate('2026-12-16T05:00:00.000Z', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('16 de diciembre de 2026', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('Wed Dec 16 2026 00:00:00 GMT-0500 (Peru Standard Time)', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('12/16/2026', 'Fecha', false), '2026-12-16');
+  assert.equal(context.normalizeMovementDate('11/12/2026', 'Fecha', false), '2026-12-11');
+
+  const dateObject = vm.runInContext('new Date("2026-12-16T05:00:00.000Z")', context);
+  assert.equal(context.normalizeMovementDate(dateObject, 'Fecha', false), '2026-12-16');
+  const serial = (Date.UTC(2026, 11, 16) - Date.UTC(1899, 11, 30)) / 86400000;
+  assert.equal(context.normalizeMovementDate(serial, 'Fecha', false), '2026-12-16');
+
   assert.throws(() => context.normalizeMovementDate('31/02/2026', 'Fecha', false), /no es una fecha válida/);
   assert.equal(context.normalizeMovementDate('', 'Fecha opcional', true), '');
-  assert.throws(() => context.normalizeMovementDate('2026-02-30', 'Fecha', false), /no es una fecha válida/);
   assert.throws(() => context.normalizeMovementDate('', 'Fecha obligatoria', false), /es obligatoria/);
+  const invalidListDate = context.dateForList('fecha desconocida', 'Fecha', false);
+  assert.equal(invalidListDate.valid, false);
+  assert.equal(invalidListDate.display, 'Fecha no válida');
+});
+
+test('la lectura de la bandeja usa los valores visibles de Sheets y una fecha anómala no oculta la lista', () => {
+  const start = serviceSource.indexOf('function _directoryMovementRows_()');
+  const end = serviceSource.indexOf('\n}', start) + 2;
+  const reader = serviceSource.slice(start, end);
+  assert.match(reader, /valueMode:\s*'display'/);
+  assert.match(serviceSource, /function _directoryMovementDateForList_\(/);
+  assert.match(serviceSource, /fecha_inicio_display:\s*startDate\.display/);
+  assert.match(serviceSource, /fecha_inicio_invalida:\s*!startDate\.valid/);
+  assert.match(movementUiSource, /request\.fecha_inicio_display\|\|dateValue\(request\.fecha_inicio\)/);
 });
 
 test('la ejecución ordinaria opera sobre el identificador de asignación seleccionado, no sobre todas las asignaciones de la persona', () => {

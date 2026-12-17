@@ -736,7 +736,7 @@
       td(row,request.solicitud_id);td(row,request.persona_nombre);
       td(row,request.tipo_movimiento_display||request.tipo_movimiento_id);
       td(row,request.origen_display);td(row,request.destino_display);
-      td(row,dateValue(request.fecha_inicio)||request.fecha_inicio);statusCell(row,request.estado);
+      td(row,request.fecha_inicio_display||dateValue(request.fecha_inicio)||request.fecha_inicio);statusCell(row,request.estado);
       const actionCell=document.createElement('td'),actions=document.createElement('div');
       actions.className='directory-movement-action-list';
       const current=text(request.estado).toUpperCase();

@@ -101,7 +101,10 @@ function _directoryMovementRows_() {
   const result = SUNARPCore.listRecordsFromSourcesCached([{
     key: 'requests',
     source: source,
-    requiredHeaders: DIRECTORY_MOVEMENT_HEADERS
+    requiredHeaders: DIRECTORY_MOVEMENT_HEADERS,
+    // Las fechas deben llegar como se muestran en Sheets. El normalizador
+    // convierte ese valor localizado al formato interno AAAA-MM-DD.
+    valueMode: 'display'
   }], 15);
   return result.requests || [];
 }
@@ -165,47 +168,127 @@ function _directoryMovementFindCondition_(conditionId) {
 }
 
 function _directoryMovementNormalizeDate_(value, label, optional) {
-  if (value === null || value === undefined || _directoryText_(value) === '') {
+  const empty = value === null || value === undefined ||
+    (typeof value === 'string' && value.trim() === '');
+  if (empty) {
     if (optional) return '';
     throw new Error(label + ' es obligatoria.');
   }
 
-  if (value instanceof Date) {
-    if (isNaN(value.getTime())) throw new Error(label + ' no es una fecha válida.');
-    return _directoryNormalizeDateInput_(value, label);
+  const toIsoDate = (yearValue, monthValue, dayValue) => {
+    const year = Number(yearValue);
+    const month = Number(monthValue);
+    const day = Number(dayValue);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (
+      !Number.isInteger(year) || year < 1 || year > 9999 ||
+      !Number.isInteger(month) || month < 1 || month > 12 ||
+      !Number.isInteger(day) || day < 1 ||
+      date.getUTCFullYear() !== year ||
+      date.getUTCMonth() !== month - 1 ||
+      date.getUTCDate() !== day
+    ) {
+      throw new Error(label + ' no es una fecha válida.');
+    }
+    return [
+      String(year).padStart(4, '0'),
+      String(month).padStart(2, '0'),
+      String(day).padStart(2, '0')
+    ].join('-');
+  };
+
+  const fromDateObject = date => {
+    if (!date || !Number.isFinite(date.getTime())) {
+      throw new Error(label + ' no es una fecha válida.');
+    }
+    const formatted = Utilities.formatDate(
+      date,
+      Session.getScriptTimeZone(),
+      'yyyy-MM-dd'
+    );
+    const match = formatted.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) throw new Error(label + ' no se pudo normalizar.');
+    return toIsoDate(match[1], match[2], match[3]);
+  };
+
+  // getValues() puede devolver Date y una lectura en caché puede devolver
+  // su representación ISO. También se cubren fechas seriales de Sheets.
+  if (Object.prototype.toString.call(value) === '[object Date]') {
+    return fromDateObject(value);
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0 || value > 2958465) {
+      throw new Error(label + ' no es una fecha válida.');
+    }
+    const serialDate = new Date(
+      Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000
+    );
+    return toIsoDate(
+      serialDate.getUTCFullYear(),
+      serialDate.getUTCMonth() + 1,
+      serialDate.getUTCDate()
+    );
   }
 
   const raw = _directoryText_(value);
-  const yearFirst = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:$|[T\s])/);
-  const dayFirst = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})(?:$|[T\s])/);
-  let year;
-  let month;
-  let day;
+  const yearFirst = raw.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:$|[T\s])/);
+  const numericDate = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})(?:$|[T\s])/);
   if (yearFirst) {
-    year = Number(yearFirst[1]);
-    month = Number(yearFirst[2]);
-    day = Number(yearFirst[3]);
-  } else if (dayFirst) {
-    day = Number(dayFirst[1]);
-    month = Number(dayFirst[2]);
-    year = Number(dayFirst[3]);
-  } else {
-    throw new Error(label + ' debe tener el formato AAAA-MM-DD.');
+    return toIsoDate(yearFirst[1], yearFirst[2], yearFirst[3]);
+  }
+  if (numericDate) {
+    const first = Number(numericDate[1]);
+    const second = Number(numericDate[2]);
+    const year = Number(numericDate[3]);
+    // Se reconoce MM/DD cuando el segundo componente no puede ser un mes.
+    // En fechas ambiguas se conserva DD/MM, la convención institucional.
+    const month = second > 12 && first <= 12 ? first : second;
+    const day = second > 12 && first <= 12 ? second : first;
+    return toIsoDate(year, month, day);
   }
 
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    !year || date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    throw new Error(label + ' no es una fecha válida.');
+  const normalizedName = raw.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const namedDate = normalizedName.match(
+    /^(\d{1,2})\s+(?:de\s+)?([a-z.]+)(?:\s+de)?\s+(\d{4})(?:$|\s)/
+  );
+  if (namedDate) {
+    const monthNames = {
+      ene: 1, enero: 1, jan: 1, january: 1,
+      feb: 2, febrero: 2, february: 2,
+      mar: 3, marzo: 3, march: 3,
+      abr: 4, abril: 4, apr: 4, april: 4,
+      may: 5, mayo: 5,
+      jun: 6, junio: 6, june: 6,
+      jul: 7, julio: 7, july: 7,
+      ago: 8, agosto: 8, aug: 8, august: 8,
+      sep: 9, sept: 9, septiembre: 9, setiembre: 9, september: 9,
+      oct: 10, octubre: 10, october: 10,
+      nov: 11, noviembre: 11, november: 11,
+      dic: 12, diciembre: 12, dec: 12, december: 12
+    };
+    const month = monthNames[namedDate[2].replace(/\.$/, '')];
+    if (month) return toIsoDate(namedDate[3], month, namedDate[1]);
   }
-  return [
-    String(year).padStart(4, '0'),
-    String(month).padStart(2, '0'),
-    String(day).padStart(2, '0')
-  ].join('-');
+
+  // Último recurso para representaciones textuales de Date con zona horaria.
+  const timestamp = Date.parse(raw);
+  if (Number.isFinite(timestamp)) {
+    return fromDateObject(new Date(timestamp));
+  }
+
+  throw new Error(label + ' debe tener el formato AAAA-MM-DD o una fecha reconocible de la hoja.');
+}
+
+function _directoryMovementDateForList_(value, label, optional) {
+  try {
+    const normalized = _directoryMovementNormalizeDate_(value, label, optional);
+    return { value: normalized, display: normalized, valid: true };
+  } catch (error) {
+    // Un dato de fecha anómalo no debe ocultar el resto de la bandeja.
+    // La ejecución y las escrituras mantienen la validación estricta.
+    return { value: '', display: 'Fecha no válida', valid: false };
+  }
 }
 function _directoryMovementToday_() {
   return _directoryNormalizeDateInput_(new Date(), 'La fecha actual');
@@ -641,9 +724,19 @@ function getDirectoryPersonnelMovementsData() {
       safeRequest.anexo_destino = '';
       safeRequest.asignacion_destino_id = '';
     }
+    const startDate = _directoryMovementDateForList_(
+      request.fecha_inicio, 'La fecha de inicio', false
+    );
+    const endDate = _directoryMovementDateForList_(
+      request.fecha_fin_prevista, 'La fecha de fin prevista', true
+    );
     visibleRequests.push(Object.assign(safeRequest, {
-      fecha_inicio: _directoryMovementNormalizeDate_(request.fecha_inicio, 'La fecha de inicio', false),
-      fecha_fin_prevista: _directoryMovementNormalizeDate_(request.fecha_fin_prevista, 'La fecha de fin prevista', true),
+      fecha_inicio: startDate.value,
+      fecha_inicio_display: startDate.display,
+      fecha_inicio_invalida: !startDate.valid,
+      fecha_fin_prevista: endDate.value,
+      fecha_fin_prevista_display: endDate.display,
+      fecha_fin_prevista_invalida: !endDate.valid,
       persona_nombre: [person.nombres, person.apellidos].filter(Boolean).join(' '),
       tipo_movimiento_display: _directoryText_(request.tipo_movimiento_id) + (isReturn ? ' · Retorno' : ''),
       origen_display: !sourceId

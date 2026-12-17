@@ -88,7 +88,7 @@ Estados:
 
 La bandeja conserva una solicitud cuando el usuario tiene ámbito efectivo en al menos uno de sus extremos (origen o destino). Si el extremo opuesto no se puede resolver dentro del contexto autorizado, se muestra como fuera del ámbito sin descartar la solicitud ni exponer sus identificadores o datos asociados.
 
-Las fechas se normalizan al formato interno `AAAA-MM-DD`, tanto cuando el origen devuelve un objeto de fecha como cuando la hoja entrega una fecha textual según la configuración regional (por ejemplo, `dd/MM/yyyy`). Se valida que el día exista antes de presentar el registro.
+La bandeja lee las solicitudes mediante el modo `display` de SUNARP Core para recibir los valores tal como aparecen en la hoja. El normalizador convierte a `AAAA-MM-DD` fechas ISO, `dd/MM/yyyy`, `dd-MM-yyyy`, fechas con hora, nombres de mes en español/inglés, objetos `Date` y seriales numéricos de Sheets. Se valida que el día exista. Un valor anómalo se marca como `Fecha no válida` en su fila y no impide presentar el resto de la bandeja; las operaciones de edición y ejecución conservan la validación estricta.
 
 Las acciones de cada solicitud se representan con iconos Material Symbols semánticos. Cada control conserva un tooltip y una etiqueta accesible que identifica la operación.
 
