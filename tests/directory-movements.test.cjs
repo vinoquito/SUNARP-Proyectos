@@ -256,7 +256,7 @@ test('Administración puede revisar desde destino, pero editar o ejecutar requie
   const statusSource = serviceSource.slice(statusStart, returnStart);
   assert.match(statusSource, /targetState === 'CANCELADA' && !canManage/);
   assert.match(statusSource, /INFORMACION_PERSONAL_CREAR/);
-  assert.match(statusSource, /sourceAllowed \|\| destinationAllowed/);
+  assert.match(statusSource, /!sourceAllowed && !destinationAllowed/);
   assert.match(statusSource, /El destino está fuera de tus ámbitos de acceso/);
   assert.match(serviceSource, /canCancel: Boolean\(canCancelRequest\)/);
   assert.match(movementUiSource, /request\.canCancel===true/);
