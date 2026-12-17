@@ -35,6 +35,11 @@ test('el servicio y las interfaces de movimientos tienen sintaxis JavaScript vá
   assert.doesNotThrow(() => new vm.Script(extractScript(sunarpUiScriptsSource, 'SUNARP UI')));
 });
 
+test('el servidor exige una observación no vacía al cambiar la solicitud a OBSERVADA', () => {
+  assert.match(serviceSource, /targetState === 'OBSERVADA' && !note/);
+  assert.match(serviceSource, /if \(note\.length > 1000\)/);
+});
+
 test('observar captura el texto mediante SweetAlert2 centralizado en SUNARP UI', () => {
   const start = movementUiSource.indexOf('async function changeStatus(request,nextState)');
   const end = movementUiSource.indexOf('async function executeRequest(request)', start);
