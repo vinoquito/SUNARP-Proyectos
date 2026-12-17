@@ -69,7 +69,7 @@ El formulario obtiene los catálogos y ámbitos mediante `getDirectoryPersonnelM
 
 La bandeja muestra solicitudes que intersectan los ámbitos efectivos del usuario. Las acciones se separan por responsabilidad:
 
-- **Revisar, observar, devolver a pendiente, rechazar o cancelar:** requieren permiso administrativo y ámbito en destino. La acción Observar solicita una justificación obligatoria mediante un cuadro de texto SweetAlert2 de SUNARP UI, con máximo de 1000 caracteres.
+- **Revisar, observar, devolver a pendiente, rechazar o cancelar:** requieren permiso administrativo y ámbito en destino. La acción Observar solicita una justificación obligatoria mediante un cuadro de texto SweetAlert2 de SUNARP UI, con máximo de 1000 caracteres. El servidor vuelve a validar que el contenido no esté vacío y que respete ese límite.
 - **Identificar el origen de una solicitud desde destino:** requiere además una asignación activa de la persona visible dentro del ámbito del administrador. El servidor verifica que la asignación pertenezca a la persona y que los dos extremos estén autorizados.
 - **Editar o ejecutar:** requieren ámbito administrativo tanto en origen como en destino. La ejecución también exige que la solicitud esté pendiente y que el origen esté activo.
 - **Registrar retorno:** requiere ámbito en ambos extremos del movimiento ejecutado.
