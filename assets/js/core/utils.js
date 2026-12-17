@@ -155,9 +155,54 @@ function buildAssetImageUrl(fileName) {
     return `assets/imagenes/ui/${fileName}`;
 }
 
-function buildImageUrl(id) {
+function buildImageUrl(source) {
 
-    if (!id) return '';
+    if (!source) return '';
 
-    return `https://lh3.googleusercontent.com/d/${id.trim()}`;
+    const value = String(source).trim();
+
+    if (!value) return '';
+
+    // Conservar URLs completas y recursos servidos desde otra ubicación.
+    if (/^(https?:)?\/\//i.test(value) || /^(data|blob):/i.test(value)) {
+        return value;
+    }
+
+    // Las rutas locales se guardan relativas a la raíz del proyecto.
+    const localPath = value
+        .replace(/\\/g, '/')
+        .replace(/^\.\/+/, '');
+
+    if (
+        localPath.startsWith('/') ||
+        localPath.includes('/') ||
+        /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(localPath)
+    ) {
+
+        // Evitar duplicar "servicios/" cuando ya viene en el valor guardado.
+        const basePath = window.getBasePath();
+        const normalizedBase = basePath.endsWith('/')
+            ? basePath
+            : basePath + '/';
+
+        const projectFolder = normalizedBase
+            .split('/')
+            .filter(Boolean)
+            .pop();
+
+        const relativePath = projectFolder &&
+            localPath.startsWith(projectFolder + '/')
+                ? localPath.slice(projectFolder.length + 1)
+                : localPath;
+
+        // Las rutas que comienzan en "/" ya son absolutas desde el dominio.
+        if (relativePath.startsWith('/')) {
+            return relativePath;
+        }
+
+        return normalizedBase + relativePath;
+    }
+
+    // Si no es una ruta, se interpreta como ID de archivo de Google Drive.
+    return `https://lh3.googleusercontent.com/d/${encodeURIComponent(value)}`;
 }
