@@ -950,6 +950,9 @@ function setDirectoryPersonnelMovementStatus(solicitudId, nextState, observation
     ? _directoryText_(existing.observaciones)
     : _directoryText_(observations);
   if (note.length > 1000) throw new Error('Las observaciones no deben exceder 1000 caracteres.');
+  if (targetState === 'OBSERVADA' && !note) {
+    throw new Error('Debes ingresar la observación para devolver la solicitud.');
+  }
 
   return _accessRunAudited_(authorization.auth, {
     accion: 'CAMBIAR_ESTADO_SOLICITUD_MOVIMIENTO_PERSONAL',
