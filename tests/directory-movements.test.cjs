@@ -10,12 +10,14 @@ const movementUiPath = path.join(root, 'Backend/Gestor de intranet SUNARP/Direct
 const directoryUiPath = path.join(root, 'Backend/Gestor de intranet SUNARP/DirectoryScripts.html');
 const viewPath = path.join(root, 'Backend/Gestor de intranet SUNARP/ViewDirectorios.html');
 const indexPath = path.join(root, 'Backend/Gestor de intranet SUNARP/Index.html');
+const sunarpUiScriptsPath = path.join(root, 'Backend/SUNARP UI/UIScripts.html');
 
 const serviceSource = fs.readFileSync(servicePath, 'utf8');
 const movementUiSource = fs.readFileSync(movementUiPath, 'utf8');
 const directoryUiSource = fs.readFileSync(directoryUiPath, 'utf8');
 const viewSource = fs.readFileSync(viewPath, 'utf8');
 const indexSource = fs.readFileSync(indexPath, 'utf8');
+const sunarpUiScriptsSource = fs.readFileSync(sunarpUiScriptsPath, 'utf8');
 
 function extractScript(source, label) {
   const startTag = source.indexOf('<script>');
@@ -30,6 +32,20 @@ test('el servicio y las interfaces de movimientos tienen sintaxis JavaScript vá
   assert.doesNotThrow(() => new vm.Script(serviceSource));
   assert.doesNotThrow(() => new vm.Script(extractScript(movementUiSource, 'DirectoryMovementsScripts')));
   assert.doesNotThrow(() => new vm.Script(extractScript(directoryUiSource, 'DirectoryScripts')));
+  assert.doesNotThrow(() => new vm.Script(extractScript(sunarpUiScriptsSource, 'SUNARP UI')));
+});
+
+test('observar captura el texto mediante SweetAlert2 centralizado en SUNARP UI', () => {
+  const start = movementUiSource.indexOf('async function changeStatus(request,nextState)');
+  const end = movementUiSource.indexOf('async function executeRequest(request)', start);
+  const changeStatusSource = movementUiSource.slice(start, end);
+  assert.match(changeStatusSource, /SUNARPUI\\.requestText\\(/);
+  assert.doesNotMatch(changeStatusSource, /window\\.prompt|window\\.alert/);
+  assert.match(sunarpUiScriptsSource, /async function requestText\\(options = \\{\\}\\)/);
+  assert.match(sunarpUiScriptsSource, /window\\.Swal\\.fire\\(config\\)/);
+  assert.match(sunarpUiScriptsSource, /requestText,/);
+  assert.match(changeStatusSource, /maxLength:1000/);
+  assert.match(changeStatusSource, /requiredMessage:/);
 });
 
 test('la hoja de solicitudes utiliza exactamente los 16 encabezados acordados', () => {
