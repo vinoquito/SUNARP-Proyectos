@@ -884,8 +884,11 @@
     const siteOptions=populateSites(mode,'');
     if(siteOptions.length===1){
       byId('directoryMovementSite').value=text(siteOptions[0].id);
-      loadDestinationSite(siteOptions[0].id,mode,false)
-        .catch(error=>setFormMessage(error.message||'No se pudo cargar el destino.',true));
+      withMovementLoading(
+        byId('directoryMovementDestinationSection'),
+        'Cargando sedes, locales y jerarquía institucional...',
+        async()=>loadDestinationSite(siteOptions[0].id,mode,false)
+      ).catch(error=>setFormMessage(error.message||'No se pudo cargar el destino.',true));
     }else{
       byId('directoryMovementHierarchy').replaceChildren();
       byId('directoryMovementLocalGroup').hidden=true;
