@@ -492,7 +492,7 @@ function reorganizeOrganizationStructure(siteId, nodes, expectedOriginal) {
 
   return _accessRunAudited_(authorization.auth, event, function () {
     const result = SUNARPCore.updateRecordsByIdBatch(
-      _somSource('estructura_org'),
+      _somSource_('estructura_org'),
       'id',
       changes
     );
