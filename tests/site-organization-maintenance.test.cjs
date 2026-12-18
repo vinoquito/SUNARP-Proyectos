@@ -659,6 +659,36 @@ test('el organizador obtiene el árbol de una sede mediante SUNARP Core e incluy
   assert.equal(editor.nodes.some(item => item.id === 'ZR_ROOT'), false);
 });
 
+test('el organizador muestra los locales asociados y conserva los niveles de la jerarquía local', () => {
+  const fixture = makeFixture({
+    locales: [
+      { id: 'LOCAL_BUILDING', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio administrativo Primavera', parent_id: '', order: 1, active: true },
+      { id: 'LOCAL_ANNEX', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'OFICINA_REGISTRAL', name: 'Anexo registral', parent_id: 'LOCAL_BUILDING', order: 1, active: true }
+    ],
+    estructura_org: [
+      { id: 'ROOT_ORG', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano principal', order: 1, active: true },
+      { id: 'CHILD_ORG', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_ORG', tipo_estructura_id: 'SERVICIO', name: 'Unidad dependiente', order: 1, active: true }
+    ],
+    estructura_local: [
+      { id: 'LINK_ROOT', estructura_id: 'ROOT_ORG', local_id: 'LOCAL_BUILDING', referencia: 'Ingreso principal', active: true },
+      { id: 'LINK_CHILD', estructura_id: 'CHILD_ORG', local_id: 'LOCAL_ANNEX', referencia: '5.° piso', active: true }
+    ]
+  });
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const root = editor.roots[0];
+  const child = root.children[0];
+
+  assert.equal(editor.totalLocations, 2);
+  assert.equal(root.locations[0].local_path, 'Edificio administrativo Primavera');
+  assert.equal(root.locations[0].referencia, 'Ingreso principal');
+  assert.equal(child.depth, 1);
+  assert.equal(child.path, 'Órgano principal / Unidad dependiente');
+  assert.equal(child.locations[0].local_path, 'Edificio administrativo Primavera / Anexo registral');
+  assert.equal(child.locations[0].tipo_local_name, 'Oficina Registral');
+  assert.equal(child.locations[0].referencia, '5.° piso');
+  assert.deepEqual(fixture.writes, []);
+});
+
 test('la reorganización permite mover nodos y reordenar hermanos en un solo lote Core', () => {
   const fixture = makeFixture({
     estructura_org: [
@@ -764,6 +794,9 @@ test('la interfaz incorpora filtros dependientes y el organizador jerárquico ba
   assert.match(uiSource, /reorganizeOrganizationStructure/);
   assert.match(uiSource, /moveOrganizationSibling/);
   assert.match(uiSource, /changeOrganizationParent/);
+  assert.match(uiSource, /Locales vinculados/);
+  assert.match(uiSource, /organization-tree-path/);
+  assert.match(uiSource, /locationHierarchyError/);
 });
 
 test('rechaza propuestas con una instantánea anterior desactualizada', () => {
