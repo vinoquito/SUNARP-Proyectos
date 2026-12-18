@@ -688,6 +688,10 @@ test('el organizador agrupa las unidades orgánicas debajo del local correspondi
 
 test('una misma unidad puede aparecer en más de un local y las asociaciones inactivas se excluyen de la vista', () => {
   const fixture = makeFixture({
+    locales: [
+      { id: 'SC_PRIMAVERA', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio administrativo Primavera', parent_id: '', order: 1, active: true },
+      { id: 'SC_PARDO', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio administrativo Pardo', parent_id: '', order: 2, active: true }
+    ],
     estructura_org: [
       { id: 'ORG_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Unidad A', order: 1, active: true },
       { id: 'ORG_B', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Unidad B', order: 2, active: true }
