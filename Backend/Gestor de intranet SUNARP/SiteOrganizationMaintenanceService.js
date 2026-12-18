@@ -365,6 +365,83 @@ function _somBuildOrganizationStructureSnapshot_(siteId, catalogs, submittedNode
   });
   const recordsById = new Map(records.map(item => [_somText_(item.id), item]));
 
+  // estructura_local vincula una unidad orgánica con uno o varios locales.
+  // No es una jerarquía alternativa ni una entidad editable en este organizador.
+  // La ruta física del local se resuelve con el mismo constructor de Core,
+  // usando locales.parent_id y conservando todos los niveles existentes.
+  const localRecords = (catalogs.locales || []).filter(item =>
+    _somText_(item.sede_id) === identifier
+  );
+  const localTypesById = new Map((catalogs.tipos_local || []).map(item => [
+    _somText_(item.id), item
+  ]));
+  const localNodesById = new Map();
+  let locationHierarchyError = '';
+  try {
+    const localHierarchy = SUNARPCore.buildOrganizationHierarchy(localRecords, {
+      includeInactive: true,
+      sites: [site]
+    });
+    localHierarchy.nodes.forEach(item => localNodesById.set(_somText_(item.id), item));
+  } catch (error) {
+    // Una inconsistencia en la jerarquía física no debe ocultar el árbol orgánico.
+    // Se conservan los locales relacionados y se informa que su ruta no pudo resolverse.
+    locationHierarchyError = error && error.message
+      ? error.message
+      : 'No se pudo resolver la jerarquía de locales.';
+  }
+
+  const locationsByStructureId = new Map();
+  (catalogs.estructura_local || []).forEach(function (relation) {
+    const structureId = _somText_(relation.estructura_id);
+    if (!recordsById.has(structureId)) return;
+
+    const localId = _somText_(relation.local_id);
+    const local = _somFindById_(catalogs.locales || [], localId);
+    const localBelongsToSite = Boolean(local) &&
+      _somText_(local.sede_id) === identifier;
+    const localNode = localBelongsToSite ? localNodesById.get(localId) : null;
+    const localType = local ? localTypesById.get(_somText_(local.tipo_local_id)) : null;
+    const location = {
+      id: _somText_(relation.id),
+      local_id: localId,
+      local_name: local
+        ? local.name
+        : 'Local no encontrado (' + (localId || 'sin identificador') + ')',
+      local_path: localNode
+        ? localNode.path
+        : localBelongsToSite
+          ? local.name
+          : local
+            ? local.name + ' (pertenece a otra sede)'
+            : 'Referencia de local no resuelta',
+      tipo_local_id: local ? local.tipo_local_id : '',
+      tipo_local_name: localType ? localType.name : (local ? local.tipo_local_id : ''),
+      referencia: _somText_(relation.referencia),
+      active: relation.active === true,
+      local_active: local ? local.active : null,
+      local_available: localBelongsToSite,
+      local_depth: localNode ? localNode.depth : null
+    };
+    if (!locationsByStructureId.has(structureId)) {
+      locationsByStructureId.set(structureId, []);
+    }
+    locationsByStructureId.get(structureId).push(location);
+  });
+
+  locationsByStructureId.forEach(function (locations) {
+    locations.sort(function (left, right) {
+      const pathDifference = _somNameKey_(left.local_path).localeCompare(
+        _somNameKey_(right.local_path), 'es'
+      );
+      if (pathDifference) return pathDifference;
+      const referenceDifference = _somNameKey_(left.referencia).localeCompare(
+        _somNameKey_(right.referencia), 'es'
+      );
+      return referenceDifference || left.id.localeCompare(right.id);
+    });
+  });
+
   function enrichNode(node) {
     const record = recordsById.get(_somText_(node.id));
     return {
@@ -378,19 +455,25 @@ function _somBuildOrganizationStructureSnapshot_(siteId, catalogs, submittedNode
       depth: node.depth,
       path: node.path,
       descendantIds: node.descendantIds || [],
+      locations: locationsByStructureId.get(_somText_(node.id)) || [],
       children: (node.children || []).map(enrichNode)
     };
   }
 
   const nodes = hierarchy.nodes.map(function (node) {
-    const enriched = enrichNode(Object.assign({}, node, { children: [] }));
-    return enriched;
+    return enrichNode(Object.assign({}, node, { children: [] }));
   });
+  const totalLocations = Array.from(locationsByStructureId.values()).reduce(
+    (total, locations) => total + locations.length,
+    0
+  );
 
   return {
     siteId: identifier,
     siteName: site.name,
     total: hierarchy.total,
+    totalLocations: totalLocations,
+    locationHierarchyError: locationHierarchyError,
     roots: hierarchy.roots.map(enrichNode),
     nodes: nodes,
     records: records.map(item => ({
