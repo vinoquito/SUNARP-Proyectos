@@ -149,6 +149,57 @@
     border-left: 2px solid var(--ui-border);
   }
 
+  .organization-tree-path {
+    overflow-wrap: anywhere;
+  }
+
+  .organization-tree-locations {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 7px;
+    margin: 7px 0 0 12px;
+    padding-left: 12px;
+    border-left: 2px solid var(--ui-border);
+  }
+
+  .organization-tree-location-heading {
+    flex: 0 0 100%;
+    color: var(--ui-muted);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .organization-tree-location {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 190px;
+    max-width: 100%;
+    padding: 7px 10px;
+    border: 1px dashed var(--ui-border);
+    border-radius: 6px;
+    background: var(--ui-surface);
+  }
+
+  .organization-tree-location strong {
+    color: var(--ui-ink);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-tree-location small,
+  .organization-tree-location-warning {
+    color: var(--ui-muted);
+    font-size: 11px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-tree-location-warning {
+    margin: 0 0 12px;
+  }
+
   .organization-tree-error {
     margin-bottom: 12px;
   }
