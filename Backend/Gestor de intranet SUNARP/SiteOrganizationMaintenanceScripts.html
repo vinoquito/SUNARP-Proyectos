@@ -670,13 +670,16 @@
     const branch = el('div', 'organization-tree-branch');
     const row = el('div', 'organization-tree-row');
     const copy = el('div', 'organization-tree-copy');
+    const typeName = nameFor('tipos_estructura', node.tipo_estructura_id) ||
+      node.tipo_estructura_id || 'Tipo no especificado';
     copy.appendChild(el('strong', '', node.name));
     copy.appendChild(el(
       'small',
       '',
-      (nameFor('tipos_estructura', node.tipo_estructura_id) || 'Tipo no disponible') +
+      'Nivel ' + (Number(node.depth) + 1) + ' · ' + typeName +
         (isActive(node.active) ? '' : ' · Inactivo')
     ));
+    copy.appendChild(el('small', 'organization-tree-path', 'Ruta: ' + (node.path || node.name)));
 
     const controls = el('div', 'organization-tree-controls');
     const parentField = SUNARPUI.createField({
@@ -715,6 +718,34 @@
 
     row.append(copy, controls);
     branch.appendChild(row);
+
+    const linkedLocations = node.locations || [];
+    if (linkedLocations.length) {
+      const locationGroup = el('div', 'organization-tree-locations');
+      locationGroup.appendChild(el(
+        'span',
+        'organization-tree-location-heading',
+        'Locales vinculados'
+      ));
+      linkedLocations.forEach(function (location) {
+        const item = el('div', 'organization-tree-location');
+        const localTitle = location.local_path || location.local_name;
+        item.appendChild(el('strong', '', localTitle));
+        const details = [
+          location.tipo_local_name || '',
+          location.referencia ? 'Referencia: ' + location.referencia : '',
+          location.active ? '' : 'Vínculo inactivo',
+          location.local_available && location.local_active !== true ? 'Local inactivo' : '',
+          !location.local_available ? 'Referencia no resuelta en esta sede' : ''
+        ].filter(Boolean);
+        if (details.length) {
+          item.appendChild(el('small', '', details.join(' · ')));
+        }
+        locationGroup.appendChild(item);
+      });
+      branch.appendChild(locationGroup);
+    }
+
     if (node.children && node.children.length) {
       const children = el('div', 'organization-tree-children');
       node.children.forEach(child => renderStructureNode(route, editor, child, children));
@@ -735,7 +766,12 @@
     const heading = el('div', 'maintenance-section-heading');
     const copy = el('div');
     copy.appendChild(el('h2', '', 'Organizar estructura orgánica'));
-    copy.appendChild(el('p', '', editor.siteName + ' · ' + editor.nodes.length + ' elementos'));
+    copy.appendChild(el(
+      'p',
+      '',
+      editor.siteName + ' · ' + editor.nodes.length + ' niveles orgánicos · ' +
+        (editor.totalLocations || 0) + ' vínculos con locales'
+    ));
     heading.appendChild(copy);
     heading.appendChild(makeOrganizerButton(
       'Volver al listado',
@@ -747,9 +783,17 @@
     const help = el(
       'p',
       'organization-tree-help',
-      'Cambia la dependencia para mover un órgano o unidad. Usa Subir y Bajar para reordenar elementos del mismo nivel. La vista se valida con SUNARP Core antes de guardar.'
+      'Los niveles orgánicos siguen la relación padre-hijo. Debajo de cada órgano o unidad se muestran sus locales vinculados y la referencia de ubicación. Cambia la dependencia para mover una estructura; usa Subir y Bajar para reordenar sus hermanos. La vista se valida con SUNARP Core antes de guardar.'
     );
     const treeHost = el('div', 'organization-tree');
+    if (editor.locationHierarchyError) {
+      panel.appendChild(el(
+        'p',
+        'organization-tree-location-warning',
+        'Aviso: no se pudo resolver por completo la jerarquía de locales. Se muestran las referencias disponibles por nombre. ' +
+          editor.locationHierarchyError
+      ));
+    }
     if (editor.error) {
       const error = el('p', 'maintenance-error organization-tree-error', editor.error);
       panel.append(heading, help, error, treeHost);
