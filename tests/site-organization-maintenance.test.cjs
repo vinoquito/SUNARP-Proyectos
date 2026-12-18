@@ -659,7 +659,7 @@ test('el organizador obtiene el árbol de una sede mediante SUNARP Core e incluy
   assert.equal(editor.nodes.some(item => item.id === 'ZR_ROOT'), false);
 });
 
-test('el organizador muestra los locales asociados y conserva los niveles de la jerarquía local', () => {
+test('el organizador agrupa las unidades orgánicas debajo del local correspondiente', () => {
   const fixture = makeFixture({
     locales: [
       { id: 'LOCAL_BUILDING', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio administrativo Primavera', parent_id: '', order: 1, active: true },
@@ -667,7 +667,8 @@ test('el organizador muestra los locales asociados y conserva los niveles de la 
     ],
     estructura_org: [
       { id: 'ROOT_ORG', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano principal', order: 1, active: true },
-      { id: 'CHILD_ORG', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_ORG', tipo_estructura_id: 'SERVICIO', name: 'Unidad dependiente', order: 1, active: true }
+      { id: 'CHILD_ORG', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_ORG', tipo_estructura_id: 'SERVICIO', name: 'Unidad dependiente', order: 1, active: true },
+      { id: 'UNASSIGNED_ORG', sede_id: 'SEDE_CENTRAL', parent_id: 'CHILD_ORG', tipo_estructura_id: 'SERVICIO', name: 'Unidad sin local', order: 2, active: true }
     ],
     estructura_local: [
       { id: 'LINK_ROOT', estructura_id: 'ROOT_ORG', local_id: 'LOCAL_BUILDING', referencia: 'Ingreso principal', active: true },
@@ -675,20 +676,38 @@ test('el organizador muestra los locales asociados y conserva los niveles de la 
     ]
   });
   const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
-  const root = editor.roots[0];
-  const child = root.children[0];
 
-  assert.equal(editor.totalLocations, 2);
-  assert.equal(root.locations[0].local_path, 'Edificio administrativo Primavera');
-  assert.equal(root.locations[0].referencia, 'Ingreso principal');
-  assert.equal(child.depth, 1);
-  assert.equal(child.path, 'Órgano principal / Unidad dependiente');
-  assert.equal(child.locations[0].local_path, 'Edificio administrativo Primavera / Anexo registral');
-  assert.equal(child.locations[0].tipo_local_name, 'Oficina Registral');
-  assert.equal(child.locations[0].referencia, '5.° piso');
+  assert.equal(editor.locationGroups.length, 2);
+  assert.equal(editor.locationGroups[0].localName, 'Edificio administrativo Primavera');
+  assert.equal(editor.locationGroups[0].roots[0].name, 'Órgano principal');
+  assert.equal(editor.locationGroups[1].localName, 'Anexo registral');
+  assert.equal(editor.locationGroups[1].roots[0].name, 'Unidad dependiente');
+  assert.equal(editor.unassignedRoots[0].name, 'Unidad sin local');
   assert.deepEqual(fixture.writes, []);
 });
 
+test('una misma unidad puede aparecer en más de un local y las asociaciones inactivas se excluyen de la vista', () => {
+  const fixture = makeFixture({
+    estructura_org: [
+      { id: 'ORG_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Unidad A', order: 1, active: true },
+      { id: 'ORG_B', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Unidad B', order: 2, active: true }
+    ],
+    estructura_local: [
+      { id: 'LINK_A1', estructura_id: 'ORG_A', local_id: 'SC_PRIMAVERA', referencia: '', active: true },
+      { id: 'LINK_A2', estructura_id: 'ORG_A', local_id: 'SC_PARDO', referencia: '', active: true },
+      { id: 'LINK_B', estructura_id: 'ORG_B', local_id: 'SC_PARDO', referencia: '', active: false }
+    ]
+  });
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const groupNames = editor.locationGroups.map(item => item.localName);
+  assert.deepEqual(groupNames, [
+    'Edificio administrativo Primavera',
+    'Edificio administrativo Pardo'
+  ]);
+  assert.equal(editor.locationGroups[0].roots[0].id, 'ORG_A');
+  assert.equal(editor.locationGroups[1].roots[0].id, 'ORG_A');
+  assert.deepEqual(editor.unassignedRoots.map(item => item.id), ['ORG_B']);
+});
 test('la reorganización permite mover nodos y reordenar hermanos en un solo lote Core', () => {
   const fixture = makeFixture({
     estructura_org: [
@@ -794,9 +813,12 @@ test('la interfaz incorpora filtros dependientes y el organizador jerárquico ba
   assert.match(uiSource, /reorganizeOrganizationStructure/);
   assert.match(uiSource, /moveOrganizationSibling/);
   assert.match(uiSource, /changeOrganizationParent/);
-  assert.match(uiSource, /Locales vinculados/);
-  assert.match(uiSource, /organization-tree-path/);
-  assert.match(uiSource, /locationHierarchyError/);
+  assert.match(uiSource, /editor\.locationGroups/);
+  assert.match(uiSource, /Sin local asignado/);
+  assert.match(uiSource, /organization-location-title/);
+  assert.match(uiSource, /Cambiar la dependencia de esta unidad/);
+  assert.doesNotMatch(uiSource, /Locales vinculados/);
+  assert.doesNotMatch(uiSource, /organization-tree-path/);
 });
 
 test('rechaza propuestas con una instantánea anterior desactualizada', () => {
