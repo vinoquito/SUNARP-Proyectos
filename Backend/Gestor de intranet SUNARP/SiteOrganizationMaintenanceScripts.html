@@ -910,7 +910,13 @@
     const editor = states[route].organizationEditor;
     if (!editor) return;
     const node = editor.nodes.find(item => String(item.id) === String(nodeId));
-    if (!node || String(node.parent_id || '') === String(parentId || '')) return;
+    if (!node) return;
+    if (String(node.parent_id || '') === String(parentId || '')) {
+      editor.editingNodeId = '';
+      editor.pendingParentId = undefined;
+      renderStructureOrganizer(route);
+      return;
+    }
     const previousParent = node.parent_id || '';
     const nextParent = parentId || '';
     editor.editingNodeId = '';
