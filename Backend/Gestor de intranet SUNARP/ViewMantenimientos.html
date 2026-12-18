@@ -77,127 +77,140 @@
   }
 
   .organization-tree-help {
-    margin: 0 0 14px;
+    margin: 0 0 18px;
     color: var(--ui-muted);
     font-size: 12px;
+    line-height: 1.45;
   }
 
   .organization-tree {
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 0;
     min-width: 0;
   }
 
+  .organization-location-group {
+    padding: 14px 0 16px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+
+  .organization-location-group:first-child {
+    padding-top: 0;
+  }
+
+  .organization-location-title {
+    margin: 0 0 8px;
+    color: var(--ui-ink);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-location-tree,
   .organization-tree-branch {
     min-width: 0;
   }
 
   .organization-tree-row {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(300px, 1.4fr);
+    display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 11px 12px;
-    border: 1px solid var(--ui-border);
-    border-radius: 7px;
-    background: var(--ui-surface);
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 32px;
+    padding: 3px 0;
   }
 
   .organization-tree-copy {
     display: flex;
-    flex-direction: column;
-    gap: 3px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
     min-width: 0;
   }
 
   .organization-tree-copy strong {
     color: var(--ui-ink);
     font-size: 13px;
-    overflow-wrap: anywhere;
-  }
-
-  .organization-tree-copy small {
-    color: var(--ui-muted);
-    font-size: 11px;
-  }
-
-  .organization-tree-controls {
-    display: grid;
-    grid-template-columns: minmax(180px, 1fr) auto;
-    align-items: end;
-    gap: 9px;
-  }
-
-  .organization-tree-parent {
-    margin: 0;
-  }
-
-  .organization-tree-order-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding-bottom: 1px;
-  }
-
-  .organization-tree-children {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin: 8px 0 0 18px;
-    padding-left: 14px;
-    border-left: 2px solid var(--ui-border);
-  }
-
-  .organization-tree-path {
-    overflow-wrap: anywhere;
-  }
-
-  .organization-tree-locations {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 7px;
-    margin: 7px 0 0 12px;
-    padding-left: 12px;
-    border-left: 2px solid var(--ui-border);
-  }
-
-  .organization-tree-location-heading {
-    flex: 0 0 100%;
-    color: var(--ui-muted);
-    font-size: 11px;
-    font-weight: 700;
-  }
-
-  .organization-tree-location {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    min-width: 190px;
-    max-width: 100%;
-    padding: 7px 10px;
-    border: 1px dashed var(--ui-border);
-    border-radius: 6px;
-    background: var(--ui-surface);
-  }
-
-  .organization-tree-location strong {
-    color: var(--ui-ink);
-    font-size: 12px;
-    overflow-wrap: anywhere;
-  }
-
-  .organization-tree-location small,
-  .organization-tree-location-warning {
-    color: var(--ui-muted);
-    font-size: 11px;
+    font-weight: 500;
     line-height: 1.45;
     overflow-wrap: anywhere;
   }
 
-  .organization-tree-location-warning {
-    margin: 0 0 12px;
+  .organization-tree-inactive {
+    color: var(--ui-muted);
+    font-size: 10px;
+  }
+
+  .organization-tree-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+
+  .organization-tree-move {
+    padding: 3px 7px;
+    border: 0;
+    background: transparent;
+    color: var(--ui-muted);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .organization-tree-move:hover {
+    color: var(--ui-ink);
+    text-decoration: underline;
+  }
+
+  .organization-tree-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    padding: 0;
+    border: 1px solid var(--ui-border);
+    border-radius: 5px;
+    background: var(--ui-surface);
+    color: var(--ui-muted);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .organization-tree-icon-button:hover:not(:disabled) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+  }
+
+  .organization-tree-icon-button:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+  }
+
+  .organization-tree-parent {
+    min-width: 240px;
+    margin: 0;
+  }
+
+  .organization-tree-parent > span {
+    display: none;
+  }
+
+  .organization-tree-apply,
+  .organization-tree-cancel {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .organization-tree-children {
+    margin: 1px 0 1px 17px;
+    padding-left: 16px;
+    border-left: 1px solid var(--ui-border);
   }
 
   .organization-tree-error {
@@ -215,7 +228,6 @@
     border-top: 1px solid var(--ui-border);
   }
 
-
   @media (max-width: 767.98px) {
     .maintenance-card {
       padding: 16px;
@@ -226,14 +238,21 @@
       flex-direction: column;
     }
 
-    .organization-tree-row,
-    .organization-tree-controls {
-      grid-template-columns: minmax(0, 1fr);
+    .organization-tree-row {
+      align-items: flex-start;
+    }
+
+    .organization-tree-actions {
+      gap: 2px;
+    }
+
+    .organization-tree-parent {
+      min-width: 180px;
     }
 
     .organization-tree-children {
       margin-left: 9px;
-      padding-left: 9px;
+      padding-left: 10px;
     }
   }
 </style>
