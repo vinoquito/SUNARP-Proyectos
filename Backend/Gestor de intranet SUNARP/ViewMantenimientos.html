@@ -117,7 +117,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
     min-height: 32px;
     padding: 3px 0;
   }
@@ -128,6 +129,7 @@
     flex-wrap: wrap;
     gap: 7px;
     min-width: 0;
+    flex: 1 1 240px;
   }
 
   .organization-tree-copy strong {
@@ -147,7 +149,8 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     gap: 4px;
   }
 
@@ -194,10 +197,6 @@
   .organization-tree-parent {
     min-width: 240px;
     margin: 0;
-  }
-
-  .organization-tree-parent > span {
-    display: none;
   }
 
   .organization-tree-apply,
