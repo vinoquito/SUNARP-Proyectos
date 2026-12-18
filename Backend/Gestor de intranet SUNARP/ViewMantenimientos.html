@@ -68,6 +68,102 @@
   }
 
 
+  .maintenance-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    max-width: 900px;
+    margin: 0 0 16px;
+  }
+
+  .organization-tree-help {
+    margin: 0 0 14px;
+    color: var(--ui-muted);
+    font-size: 12px;
+  }
+
+  .organization-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .organization-tree-branch {
+    min-width: 0;
+  }
+
+  .organization-tree-row {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) minmax(300px, 1.4fr);
+    align-items: center;
+    gap: 14px;
+    padding: 11px 12px;
+    border: 1px solid var(--ui-border);
+    border-radius: 7px;
+    background: var(--ui-surface);
+  }
+
+  .organization-tree-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .organization-tree-copy strong {
+    color: var(--ui-ink);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-tree-copy small {
+    color: var(--ui-muted);
+    font-size: 11px;
+  }
+
+  .organization-tree-controls {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) auto;
+    align-items: end;
+    gap: 9px;
+  }
+
+  .organization-tree-parent {
+    margin: 0;
+  }
+
+  .organization-tree-order-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 1px;
+  }
+
+  .organization-tree-children {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 8px 0 0 18px;
+    padding-left: 14px;
+    border-left: 2px solid var(--ui-border);
+  }
+
+  .organization-tree-error {
+    margin-bottom: 12px;
+  }
+
+  .organization-tree-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ui-border);
+  }
+
 
   @media (max-width: 767.98px) {
     .maintenance-card {
@@ -77,6 +173,16 @@
     .maintenance-section-heading {
       align-items: flex-start;
       flex-direction: column;
+    }
+
+    .organization-tree-row,
+    .organization-tree-controls {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .organization-tree-children {
+      margin-left: 9px;
+      padding-left: 9px;
     }
   }
 </style>

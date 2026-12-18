@@ -11,6 +11,10 @@ const serviceSource = fs.readFileSync(
   path.join(root, 'Backend/Gestor de intranet SUNARP/SiteOrganizationMaintenanceService.js'),
   'utf8'
 );
+const coreHierarchySource = fs.readFileSync(
+  path.join(root, 'Backend/SUNARP Core/CoreOrganizationHierarchy.js'),
+  'utf8'
+);
 const uiSource = fs.readFileSync(
   path.join(root, 'Backend/Gestor de intranet SUNARP/SiteOrganizationMaintenanceScripts.html'),
   'utf8'
@@ -164,6 +168,25 @@ function makeFixture(options) {
       cache.clear();
       return { success: true, message: 'Registro actualizado correctamente.' };
     },
+    updateRecordsByIdBatch(source, idField, changes) {
+      const sheet = source.sheetName;
+      assert.equal(source.spreadsheetId, 'MASTER_DATA_TEST', 'La reorganización debe usar la fuente maestra.');
+      assert.equal(sheet, 'estructura_org', 'El lote solo puede actualizar estructura_org.');
+      const matched = changes.map(change => {
+        const record = rows[sheet].find(item => String(item[idField]) === String(change.id));
+        assert.ok(record, 'Todos los registros del lote deben existir antes de escribir.');
+        return { record, change };
+      });
+      matched.forEach(({ record, change }) => Object.assign(record, change.updates));
+      writes.push({
+        method: 'updateRecordsByIdBatch',
+        source: source.spreadsheetId,
+        sheet,
+        changes: changes.map(item => ({ id: item.id, updates: { ...item.updates } }))
+      });
+      cache.clear();
+      return { success: true, updated: changes.length, ids: changes.map(item => item.id) };
+    },
     setRecordStatus(source, idField, id, statusField, statusValue, options) {
       return this.updateRecord(source, idField, id, { [statusField]: statusValue }, options);
     },
@@ -222,6 +245,8 @@ function makeFixture(options) {
   };
 
   vm.createContext(sandbox);
+  vm.runInContext(coreHierarchySource, sandbox, { filename: 'CoreOrganizationHierarchy.js' });
+  core.buildOrganizationHierarchy = sandbox.buildOrganizationHierarchy;
   vm.runInContext(serviceSource, sandbox, { filename: 'SiteOrganizationMaintenanceService.js' });
   return {
     sandbox,
@@ -614,3 +639,151 @@ test('GeographicMaintenance no intercepta los CRUD institucionales con vistas pr
   }
 });
 
+
+test('el organizador obtiene el árbol de una sede mediante SUNARP Core e incluye nodos inactivos', () => {
+  const fixture = makeFixture({
+    estructura_org: [
+      { id: 'ROOT_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano A', order: 2, active: true },
+      { id: 'ROOT_B', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano B', order: 1, active: true },
+      { id: 'CHILD_A', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_A', tipo_estructura_id: 'SERVICIO', name: 'Servicio A', order: 1, active: false },
+      { id: 'ZR_ROOT', sede_id: 'ZR_I', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano Zonal', order: 1, active: true }
+    ]
+  });
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+
+  assert.equal(editor.siteName, 'Sede Central');
+  assert.equal(editor.roots.map(item => item.id).join('|'), 'ROOT_B|ROOT_A');
+  assert.equal(editor.roots[1].children.map(item => item.id).join('|'), 'CHILD_A');
+  assert.equal(editor.roots[1].children[0].active, false);
+  assert.equal(editor.nodes.length, 3);
+  assert.equal(editor.nodes.some(item => item.id === 'ZR_ROOT'), false);
+});
+
+test('la reorganización permite mover nodos y reordenar hermanos en un solo lote Core', () => {
+  const fixture = makeFixture({
+    estructura_org: [
+      { id: 'ROOT_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano A', order: 1, active: true },
+      { id: 'ROOT_B', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano B', order: 2, active: true },
+      { id: 'CHILD_A', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_A', tipo_estructura_id: 'SERVICIO', name: 'Servicio A', order: 1, active: true }
+    ]
+  });
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const proposed = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.id === 'CHILD_A' ? 'ROOT_B' : item.parent_id,
+    order: item.id === 'ROOT_A' ? 2 : item.id === 'ROOT_B' ? 1 : item.order
+  }));
+  const preview = fixture.call(
+    "previewOrganizationStructureReorganization('SEDE_CENTRAL'," + JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+
+  assert.equal(preview.roots.map(item => item.id).join('|'), 'ROOT_B|ROOT_A');
+  assert.equal(preview.roots[0].children[0].id, 'CHILD_A');
+
+  const result = fixture.call(
+    "reorganizeOrganizationStructure('SEDE_CENTRAL'," + JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 3);
+  assert.equal(fixture.rows.estructura_org.find(item => item.id === 'CHILD_A').parent_id, 'ROOT_B');
+  assert.equal(fixture.rows.estructura_org.find(item => item.id === 'ROOT_A').order, 2);
+  assert.equal(fixture.rows.estructura_org.find(item => item.id === 'ROOT_B').order, 1);
+  assert.equal(fixture.writes.length, 1);
+  assert.equal(fixture.writes[0].method, 'updateRecordsByIdBatch');
+  assert.equal(fixture.writes[0].changes.length, 3);
+  assert.equal(fixture.audit.at(-1).accion, 'REORGANIZAR_ESTRUCTURA_ORGANICA');
+  assert.equal(fixture.audit.at(-1).resultado, 'OK');
+});
+
+test('el organizador rechaza ciclos, referencias de otra sede y propuestas incompletas antes de escribir', () => {
+  const fixture = makeFixture();
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const cycle = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.id === 'SC_GERENCIA_GENERAL' ? 'SC_UF_INTEGRIDAD' : item.parent_id,
+    order: item.order
+  }));
+  assert.throws(
+    () => fixture.call("previewOrganizationStructureReorganization('SEDE_CENTRAL'," + JSON.stringify(cycle) + "," + JSON.stringify(original) + ")"),
+    /ciclo/
+  );
+
+  const crossSite = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.id === 'SC_UF_INTEGRIDAD' ? 'ZR_I_JEFATURA' : item.parent_id,
+    order: item.order
+  }));
+  assert.throws(
+    () => fixture.call("reorganizeOrganizationStructure('SEDE_CENTRAL'," + JSON.stringify(crossSite) + "," + JSON.stringify(original) + ")"),
+    /otra sede|misma sede|no existe/
+  );
+
+  assert.throws(
+    () => fixture.call("reorganizeOrganizationStructure('SEDE_CENTRAL'," + JSON.stringify(editor.nodes.slice(1).map(item => ({id:item.id,parent_id:item.parent_id,order:item.order}))) + "," + JSON.stringify(original) + ")"),
+    /no contiene todos los nodos/
+  );
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('el organizador y la escritura batch requieren permiso efectivo de edición', () => {
+  const fixture = makeFixture({
+    allowedPermissions: ['MANTENIMIENTOS_VER', 'MANTENIMIENTOS_CREAR']
+  });
+  assert.throws(
+    () => fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')"),
+    /Permiso denegado/
+  );
+  assert.throws(
+    () => fixture.call("previewOrganizationStructureReorganization('SEDE_CENTRAL',[])"),
+    /Permiso denegado/
+  );
+  assert.throws(
+    () => fixture.call("reorganizeOrganizationStructure('SEDE_CENTRAL',[])"),
+    /Permiso denegado/
+  );
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('la interfaz incorpora filtros dependientes y el organizador jerárquico basado en Core', () => {
+  assert.match(uiSource, /local-site-filter/);
+  assert.match(uiSource, /local-type-filter/);
+  assert.match(uiSource, /organization-site-filter/);
+  assert.match(uiSource, /Organizar estructura/);
+  assert.match(uiSource, /getOrganizationStructureEditorData/);
+  assert.match(uiSource, /previewOrganizationStructureReorganization/);
+  assert.match(uiSource, /reorganizeOrganizationStructure/);
+  assert.match(uiSource, /moveOrganizationSibling/);
+  assert.match(uiSource, /changeOrganizationParent/);
+});
+
+test('rechaza propuestas con una instantánea anterior desactualizada', () => {
+  const fixture = makeFixture();
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  fixture.call("SUNARPCore.updateRecord({spreadsheetId:'MASTER_DATA_TEST',sheetName:'estructura_org'},'id','SC_GERENCIA_GENERAL',{order:9})");
+  const proposed = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  assert.throws(
+    () => fixture.call("reorganizeOrganizationStructure('SEDE_CENTRAL'," + JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"),
+    /cambió mientras el organizador estaba abierto/
+  );
+  assert.equal(fixture.writes.length, 1);
+  assert.equal(fixture.writes[0].method, 'updateRecord');
+});

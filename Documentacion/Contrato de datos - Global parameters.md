@@ -132,6 +132,8 @@ Reglas para futuros formularios:
 - Los extractos muestran \`parent_id\` y \`order\` vacíos. No inventar valores por defecto. La lógica ya existente del Directorio conserva el orden recibido cuando no todos los locales tienen \`order\` configurado.
 - La muestra de \`locales\` utiliza \`OFICINA_RECEPTORA\`, pero ese identificador no aparece en el extracto de \`tipos_local\`. Los extractos pueden ser parciales: inspeccionar el catálogo completo antes de declarar huérfana esa relación o bloquear datos existentes.
 
+**Filtros del listado de Locales:** el mantenimiento dispone de selectores combinables de `sede_id` y `tipo_local_id`. Ambos filtran el conjunto visible de la tabla sin alterar la consulta maestra ni modificar el contrato físico.
+
 ### 3.2. Organización institucional
 
 #### Pestaña \`tipos_estructura\`
@@ -185,6 +187,16 @@ Reglas para futuros formularios:
 - \`order\` conserva la jerarquía/orden institucional. No renumerar automáticamente toda una sede ni sustituirlo por un contador global.
 - El catálogo compartido es el de tipos reales en \`tipos_estructura\`; no inventar identificadores de tipos.
 - En el extracto de \`estructura_org\` aparecen \`UNIDAD_FUNCIONAL\`, \`SERVICIO\` y \`ARCHIVO\`, que no figuran en el extracto de \`tipos_estructura\`. No asumir que están ausentes de la hoja completa ni insertar tipos automáticamente. Revisar la hoja completa antes de imponer validación de referencia.
+
+**Filtro y organizador de Estructura orgánica:**
+
+- El listado filtra por `sede_id`. La acción **Organizar estructura** se habilita cuando se selecciona una sede y el usuario tiene permiso efectivo `MANTENIMIENTOS_EDITAR`.
+- El organizador obtiene el árbol mediante `SUNARPCore.buildOrganizationHierarchy()`, con el catálogo de una sola sede e incluyendo nodos inactivos para no ocultar dependencias existentes. No implementa un recorrido paralelo de `parent_id`.
+- Para cada nodo permite cambiar el padre a otro elemento de la misma sede o dejarlo como raíz. Los candidatos que provocarían un ciclo no se ofrecen. Los botones **Subir** y **Bajar** reordenan únicamente a los hermanos del nodo seleccionado.
+- Al mover un elemento se actualiza el orden de los grupos de hermanos de origen y destino. Al usar Subir/Bajar se actualiza el orden del grupo correspondiente; se escriben valores consecutivos desde 1 solo en ese grupo, no se renumera la sede completa.
+- La vista previa se valida en servidor con `buildOrganizationHierarchy()`. El guardado revalida todos los nodos y utiliza `SUNARPCore.updateRecordsByIdBatch()` para cambiar conjuntamente `parent_id` y `order`. Los identificadores, sede, tipo y estado no se modifican.
+- La operación exige permiso `MANTENIMIENTOS_EDITAR`, vuelve a validar que todos los nodos enviados pertenezcan a la sede y registra un único evento de auditoría `REORGANIZAR_ESTRUCTURA_ORGANICA`. La validación de Core rechaza referencias inexistentes, padres de otra sede y ciclos.
+- La vista conserva una instantánea de `parent_id` y `order`. La vista previa y el guardado la comparan con el catálogo vigente; si se detectan cambios concurrentes, la operación se rechaza para evitar sobrescribir reorganizaciones ajenas.
 
 #### Pestaña relacional \`estructura_local\` (no CRUD independiente)
 
@@ -361,6 +373,8 @@ Extracto proporcionado:
 | \`id\` | Código UBIGEO de distrito | Seis dígitos; los cuatro primeros corresponden a la provincia |
 | \`name\` | Nombre | Texto |
 | \`id_provincia\` | Provincia padre inmediata | Referencia obligatoria a \`provincia.id\` |
+
+**Filtros del listado geográfico:** Provincias filtra por departamento. Distritos ofrece departamento y provincia; al cambiar el departamento se limita la lista de provincias y se limpia la selección de provincia cuando deja de pertenecer al departamento elegido. La relación de departamento de un distrito se deriva a través de `distrito.id_provincia → provincia.id → provincia.id_departamento`. No se añade `id_departamento` a la pestaña `distrito`.
 
 Extracto proporcionado:
 

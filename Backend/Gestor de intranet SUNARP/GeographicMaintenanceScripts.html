@@ -8,7 +8,12 @@
     table: null,
     data: null,
     loadPromise: null,
-    activeTab: 'departments'
+    activeTab: 'departments',
+    filters: {
+      provincesDepartment: '',
+      districtsDepartment: '',
+      districtsProvince: ''
+    }
   };
 
   const geoTabs = [
@@ -146,6 +151,115 @@
     return found ? found.label.toLowerCase() : 'registro';
   }
 
+  function geoFilterField(host, label, value, options, onChange, name) {
+    const field = SUNARPUI.createField({
+      label: label,
+      kind: 'select',
+      value: value || '',
+      options: options || [],
+      name: name || '',
+      required: false,
+      wrapperClassName: 'sunarp-form-field',
+      inputClassName: 'sunarp-select'
+    });
+    host.appendChild(field.wrapper);
+    field.input.addEventListener('change', function () {
+      onChange(field.input.value);
+    });
+    return field.input;
+  }
+
+  function geoProvinceById(id) {
+    return (geoState.data.provinces || []).find(item => String(item.id) === String(id)) || null;
+  }
+
+  function geoFilteredRecords(tab) {
+    const rows = geoState.data[tab] || [];
+    if (tab === 'provinces') {
+      const departmentId = geoState.filters.provincesDepartment;
+      return departmentId
+        ? rows.filter(item => String(item.id_departamento) === String(departmentId))
+        : rows;
+    }
+    if (tab === 'districts') {
+      const departmentId = geoState.filters.districtsDepartment;
+      const provinceId = geoState.filters.districtsProvince;
+      return rows.filter(function (item) {
+        if (provinceId && String(item.id_provincia) !== String(provinceId)) return false;
+        if (!departmentId) return true;
+        const province = geoProvinceById(item.id_provincia);
+        return Boolean(province && String(province.id_departamento) === String(departmentId));
+      });
+    }
+    return rows;
+  }
+
+  function geoRenderFilters(host, tab) {
+    host.replaceChildren();
+    if (tab !== 'provinces' && tab !== 'districts') return;
+
+    const row = geoElement('div', 'maintenance-filter-grid');
+    const departmentOptions = [{ value: '', label: 'Todos los departamentos' }]
+      .concat((geoState.data.departments || []).map(item => ({
+        value: item.id,
+        label: item.name
+      })));
+
+    if (tab === 'provinces') {
+      geoFilterField(
+        row,
+        'Departamento',
+        geoState.filters.provincesDepartment,
+        departmentOptions,
+        value => {
+          geoState.filters.provincesDepartment = value;
+          geoRenderTab();
+        },
+        'province-department-filter'
+      );
+    } else {
+      geoFilterField(
+        row,
+        'Departamento',
+        geoState.filters.districtsDepartment,
+        departmentOptions,
+        value => {
+          geoState.filters.districtsDepartment = value;
+          const selectedProvince = geoProvinceById(geoState.filters.districtsProvince);
+          if (selectedProvince && value &&
+              String(selectedProvince.id_departamento) !== String(value)) {
+            geoState.filters.districtsProvince = '';
+          }
+          geoRenderTab();
+        },
+        'district-department-filter'
+      );
+
+      const departmentId = geoState.filters.districtsDepartment;
+      const provinceOptions = [{ value: '', label: 'Todas las provincias' }]
+        .concat((geoState.data.provinces || [])
+          .filter(item => !departmentId || String(item.id_departamento) === String(departmentId))
+          .map(item => ({
+            value: item.id,
+            label: item.name
+          })));
+
+      geoFilterField(
+        row,
+        'Provincia',
+        geoState.filters.districtsProvince,
+        provinceOptions,
+        value => {
+          geoState.filters.districtsProvince = value;
+          geoRenderTab();
+        },
+        'district-province-filter'
+      );
+    }
+
+    host.appendChild(row);
+  }
+
   function geoCreateTable(host, tab) {
     const capabilities = geoState.data.capabilities || {};
     const actions = [];
@@ -195,7 +309,7 @@
     geoState.table = SUNARPUI.createDataTable({
       containerId: host.id,
       mode: 'client',
-      data: geoState.data[tab] || [],
+      data: geoFilteredRecords(tab),
       columns: geoColumns(tab),
       rowActions: actions,
       search: true,
@@ -233,9 +347,13 @@
       ));
     }
 
+    const filterHost = geoElement('div');
+    geoRenderFilters(filterHost, geoState.activeTab);
+
     const tableHost = geoElement('div', 'maintenance-table-host');
     tableHost.id = 'geographicMaintenanceTable';
     panel.appendChild(heading);
+    if (filterHost.childNodes.length) panel.appendChild(filterHost);
     panel.appendChild(tableHost);
     geoCreateTable(tableHost, geoState.activeTab);
   }

@@ -258,6 +258,259 @@ function getSiteOrganizationMaintenanceData() {
   return { catalogs: catalogs, entities: entities };
 }
 
+/**
+ * Impide guardar sobre una jerarquía que cambió desde que se abrió el
+ * organizador. Solo compara las columnas que esta operación puede modificar.
+ */
+function _somAssertOrganizationStructureSnapshotCurrent_(currentRecords, expectedOriginal) {
+  if (!Array.isArray(expectedOriginal)) {
+    throw new Error('La versión original de la estructura no está disponible. Cierra y vuelve a abrir el organizador.');
+  }
+  const expectedById = new Map();
+  expectedOriginal.forEach(function (item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('La versión original de la estructura contiene datos no válidos.');
+    }
+    const id = _somText_(item.id);
+    if (!id || expectedById.has(id)) {
+      throw new Error('La versión original contiene identificadores vacíos o duplicados.');
+    }
+    expectedById.set(id, {
+      parent_id: _somText_(item.parent_id),
+      order: _somParseOrder_(item.order)
+    });
+  });
+
+  if (expectedById.size !== currentRecords.length) {
+    throw new Error('La estructura cambió mientras el organizador estaba abierto. Actualiza la vista y vuelve a organizar.');
+  }
+
+  currentRecords.forEach(function (current) {
+    const id = _somText_(current.id);
+    const expected = expectedById.get(id);
+    if (!expected ||
+        expected.parent_id !== _somText_(current.parent_id) ||
+        String(expected.order) !== String(_somParseOrder_(current.order))) {
+      throw new Error('La estructura cambió mientras el organizador estaba abierto. Actualiza la vista y vuelve a organizar.');
+    }
+  });
+}
+
+/**
+ * Prepara la vista jerárquica de una sede a partir del contrato padre-hijo
+ * existente. SUNARP Core valida IDs, referencias, sede y ciclos; este servicio
+ * solo enriquece los nodos con el tipo y estado físicos para la interfaz.
+ */
+function _somBuildOrganizationStructureSnapshot_(siteId, catalogs, submittedNodes, expectedOriginal) {
+  const identifier = _somText_(siteId);
+  const site = _somFindById_(catalogs.sede || [], identifier);
+  if (!site) throw new Error('Selecciona una sede existente para organizar su estructura.');
+
+  const currentRecords = (catalogs.estructura_org || []).filter(item =>
+    _somText_(item.sede_id) === identifier
+  );
+  let records = currentRecords.map(item => Object.assign({}, item));
+
+  if (submittedNodes !== undefined) {
+    _somAssertOrganizationStructureSnapshotCurrent_(currentRecords, expectedOriginal);
+    if (!Array.isArray(submittedNodes)) {
+      throw new Error('La propuesta de estructura debe ser una lista de nodos.');
+    }
+    const submittedById = new Map();
+    submittedNodes.forEach(function (item) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('La propuesta contiene un nodo no válido.');
+      }
+      const id = _somText_(item.id);
+      if (!id || submittedById.has(id)) {
+        throw new Error('La propuesta contiene un identificador vacío o duplicado.');
+      }
+      submittedById.set(id, {
+        parent_id: _somText_(item.parent_id),
+        order: _somParseOrder_(item.order)
+      });
+    });
+
+    if (submittedById.size !== currentRecords.length ||
+        currentRecords.some(item => !submittedById.has(_somText_(item.id)))) {
+      throw new Error('La estructura cambió o la propuesta no contiene todos los nodos de la sede. Actualiza la vista y vuelve a intentarlo.');
+    }
+
+    const allStructures = catalogs.estructura_org || [];
+    records = currentRecords.map(function (current) {
+      const proposed = submittedById.get(_somText_(current.id));
+      const parentId = _somText_(proposed.parent_id);
+      if (parentId) {
+        const parent = _somFindById_(allStructures, parentId);
+        if (!parent) {
+          throw new Error('El elemento padre seleccionado ya no existe.');
+        }
+        if (_somText_(parent.sede_id) !== identifier) {
+          throw new Error('No puedes mover una estructura a otra sede.');
+        }
+        if (parent.active === false && parentId !== _somText_(current.parent_id)) {
+          throw new Error('No puedes asignar una estructura a un elemento padre inactivo.');
+        }
+      }
+      return Object.assign({}, current, {
+        parent_id: parentId,
+        order: proposed.order
+      });
+    });
+  }
+
+  const hierarchy = SUNARPCore.buildOrganizationHierarchy(records, {
+    includeInactive: true,
+    sites: [site]
+  });
+  const recordsById = new Map(records.map(item => [_somText_(item.id), item]));
+
+  function enrichNode(node) {
+    const record = recordsById.get(_somText_(node.id));
+    return {
+      id: node.id,
+      name: node.name,
+      sede_id: node.sede_id,
+      parent_id: node.parent_id || '',
+      tipo_estructura_id: record ? record.tipo_estructura_id : '',
+      active: record ? record.active : false,
+      order: node.order === undefined ? '' : node.order,
+      depth: node.depth,
+      path: node.path,
+      descendantIds: node.descendantIds || [],
+      children: (node.children || []).map(enrichNode)
+    };
+  }
+
+  const nodes = hierarchy.nodes.map(function (node) {
+    const enriched = enrichNode(Object.assign({}, node, { children: [] }));
+    return enriched;
+  });
+
+  return {
+    siteId: identifier,
+    siteName: site.name,
+    total: hierarchy.total,
+    roots: hierarchy.roots.map(enrichNode),
+    nodes: nodes,
+    records: records.map(item => ({
+      id: item.id,
+      sede_id: item.sede_id,
+      parent_id: item.parent_id || '',
+      tipo_estructura_id: item.tipo_estructura_id,
+      name: item.name,
+      order: item.order === undefined ? '' : item.order,
+      active: item.active
+    }))
+  };
+}
+
+/**
+ * Apertura del organizador: solo usuarios con permiso efectivo de edición.
+ */
+function getOrganizationStructureEditorData(siteId) {
+  _somRequirePermission_('EDITAR');
+  const catalogs = _somLoadCatalogs_();
+  return _somBuildOrganizationStructureSnapshot_(siteId, catalogs);
+}
+
+/**
+ * Valida y devuelve una vista previa sin escribir datos. La validación de la
+ * jerarquía se delega a buildOrganizationHierarchy de SUNARP Core.
+ */
+function previewOrganizationStructureReorganization(siteId, nodes, expectedOriginal) {
+  _somRequirePermission_('EDITAR');
+  const catalogs = _somLoadCatalogs_();
+  return _somBuildOrganizationStructureSnapshot_(siteId, catalogs, nodes, expectedOriginal);
+}
+
+/**
+ * Guarda todos los cambios de parent_id/order mediante la operación batch de
+ * Core. El conjunto se valida por completo antes de iniciar la escritura.
+ */
+function reorganizeOrganizationStructure(siteId, nodes, expectedOriginal) {
+  const authorization = _somRequirePermission_('EDITAR');
+  const catalogs = _somLoadCatalogs_();
+  const preview = _somBuildOrganizationStructureSnapshot_(siteId, catalogs, nodes, expectedOriginal);
+  const currentById = new Map(
+    (catalogs.estructura_org || []).map(item => [_somText_(item.id), item])
+  );
+  const changes = [];
+
+  preview.records.forEach(function (record) {
+    const current = currentById.get(_somText_(record.id));
+    if (!current) throw new Error('La estructura cambió durante la reorganización. Actualiza la vista y vuelve a intentarlo.');
+    const nextParent = _somText_(record.parent_id);
+    const nextOrder = _somParseOrder_(record.order);
+    const currentParent = _somText_(current.parent_id);
+    const currentOrder = _somParseOrder_(current.order);
+    if (nextParent === currentParent && String(nextOrder) === String(currentOrder)) return;
+
+    changes.push({
+      id: record.id,
+      updates: {
+        parent_id: nextParent,
+        order: nextOrder
+      }
+    });
+  });
+
+  if (!changes.length) {
+    return {
+      success: true,
+      updated: 0,
+      records: preview.records,
+      message: 'No hay cambios que guardar.'
+    };
+  }
+
+  const before = changes.map(function (change) {
+    const record = currentById.get(_somText_(change.id));
+    return {
+      id: record.id,
+      parent_id: _somText_(record.parent_id),
+      order: _somParseOrder_(record.order)
+    };
+  });
+  const after = changes.map(function (change) {
+    return {
+      id: change.id,
+      parent_id: change.updates.parent_id,
+      order: change.updates.order
+    };
+  });
+  const site = _somFindById_(catalogs.sede, preview.siteId);
+  const event = {
+    accion: 'REORGANIZAR_ESTRUCTURA_ORGANICA',
+    modulo: SITE_ORGANIZATION_MAINTENANCE_CONFIG.moduleCode,
+    tipo_entidad: 'ESTRUCTURA_ORG',
+    registro_id: preview.siteId,
+    registro_nombre: site ? site.name : preview.siteId,
+    detalle: 'Reorganización jerárquica de la sede. Registros modificados: ' + changes.length + '.',
+    datos_antes: before
+  };
+
+  return _accessRunAudited_(authorization.auth, event, function () {
+    const result = SUNARPCore.updateRecordsByIdBatch(
+      _somSource('estructura_org'),
+      'id',
+      changes
+    );
+    return {
+      value: {
+        success: true,
+        updated: result.updated,
+        ids: result.ids,
+        records: preview.records,
+        message: 'Se reorganizó la estructura orgánica de ' + preview.siteName +
+          '. Registros actualizados: ' + result.updated + '.'
+      },
+      auditAfter: after
+    };
+  });
+}
+
+
 function _somFindSitePrefix_(siteId, catalogs) {
   const site = _somFindById_(catalogs.sede || [], siteId);
   const id = _somText_(siteId).toUpperCase();

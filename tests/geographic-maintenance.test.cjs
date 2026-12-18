@@ -611,3 +611,15 @@ test('la interfaz exige código UBIGEO al crear y lo vuelve inmutable al editar'
   assert.match(geoUiSource, /id: editing \? record\.id : codeField\.input\.value\.trim\(\)/);
 });
 
+
+test('los listados geográficos incorporan filtros dependientes por departamento y provincia', () => {
+  assert.match(geoUiSource, /geoFilterField\(/);
+  assert.match(geoUiSource, /geoState\.filters\.provincesDepartment/);
+  assert.match(geoUiSource, /geoState\.filters\.districtsDepartment/);
+  assert.match(geoUiSource, /geoState\.filters\.districtsProvince/);
+  assert.match(geoUiSource, /geoProvinceById\(item\.id_provincia\)/);
+  assert.match(geoUiSource, /geoFilteredRecords\(tab\)/);
+  assert.match(geoUiSource, /Todos los departamentos/);
+  assert.match(geoUiSource, /Todas las provincias/);
+  assert.match(maintenanceViewSource, /\.maintenance-filter-grid/);
+});
