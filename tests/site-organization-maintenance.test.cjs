@@ -704,13 +704,13 @@ test('una misma unidad puede aparecer en más de un local y las asociaciones ina
   });
   const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
   const groupNames = editor.locationGroups.map(item => item.localName);
-  assert.deepEqual(groupNames, [
+  assert.equal(groupNames.join('|'), [
     'Edificio administrativo Primavera',
     'Edificio administrativo Pardo'
-  ]);
+  ].join('|'));
   assert.equal(editor.locationGroups[0].roots[0].id, 'ORG_A');
   assert.equal(editor.locationGroups[1].roots[0].id, 'ORG_A');
-  assert.deepEqual(editor.unassignedRoots.map(item => item.id), ['ORG_B']);
+  assert.equal(editor.unassignedRoots.map(item => item.id).join('|'), 'ORG_B');
 });
 test('la reorganización permite mover nodos y reordenar hermanos en un solo lote Core', () => {
   const fixture = makeFixture({
