@@ -19,6 +19,10 @@ const uiSource = fs.readFileSync(
   path.join(root, 'Backend/Gestor de intranet SUNARP/SiteOrganizationMaintenanceScripts.html'),
   'utf8'
 );
+const viewMaintenanceSource = fs.readFileSync(
+  path.join(root, 'Backend/Gestor de intranet SUNARP/ViewMantenimientos.html'),
+  'utf8'
+);
 const geographicSource = fs.readFileSync(
   path.join(root, 'Backend/Gestor de intranet SUNARP/GeographicMaintenanceScripts.html'),
   'utf8'
@@ -602,6 +606,25 @@ test('la interfaz comparte caché entre rutas, conserva pestañas y no consulta 
   assert.match(uiSource, /function initializeRoute\(route\)/);
   assert.match(uiSource, /if \(shared\.data\) \{\s*renderActiveTab\(route\);\s*return;/);
   assert.match(uiSource, /onChange: function \(tabId\) \{\s*state\.activeTab = tabId;\s*renderActiveTab\(route\)/);
+});
+
+test('el organizador separa la descripción del primer local y mantiene las acciones junto al nombre', () => {
+  assert.match(
+    viewMaintenanceSource,
+    /\.organization-tree\s*\{[^}]*margin-top:\s*14px/s
+  );
+  assert.match(
+    viewMaintenanceSource,
+    /\.organization-tree-row\s*\{[^}]*justify-content:\s*flex-start/s
+  );
+  assert.match(
+    viewMaintenanceSource,
+    /\.organization-tree-copy\s*\{[^}]*flex:\s*0 1 auto/s
+  );
+  assert.match(
+    viewMaintenanceSource,
+    /\.organization-tree-actions\s*\{[^}]*flex:\s*0 0 auto/s
+  );
 });
 
 test('la interfaz incluye acciones de fila, estado inline, historial y formularios sin checkbox active', () => {
