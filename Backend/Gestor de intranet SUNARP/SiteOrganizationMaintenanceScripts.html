@@ -645,7 +645,7 @@
 
   function organizationParentOptions(editor, node) {
     const blocked = new Set((node.descendantIds || []).map(String));
-    const options = [{ value: '', label: 'Sin elemento padre (nivel superior)' }];
+    const options = [{ value: '', label: 'Nivel superior' }];
     editor.nodes.forEach(item => {
       if (String(item.id) === String(node.id) || blocked.has(String(item.id))) return;
       if (!isActive(item.active) && String(item.id) !== String(node.parent_id || '')) return;
@@ -661,7 +661,12 @@
     const button = el('button', className, label);
     button.type = 'button';
     button.disabled = disabled === true;
-    if (title) button.title = title;
+    if (title) {
+      button.title = title;
+      button.setAttribute('aria-label', title);
+    } else {
+      button.setAttribute('aria-label', label);
+    }
     button.addEventListener('click', onClick);
     return button;
   }
@@ -670,81 +675,87 @@
     const branch = el('div', 'organization-tree-branch');
     const row = el('div', 'organization-tree-row');
     const copy = el('div', 'organization-tree-copy');
-    const typeName = nameFor('tipos_estructura', node.tipo_estructura_id) ||
-      node.tipo_estructura_id || 'Tipo no especificado';
     copy.appendChild(el('strong', '', node.name));
-    copy.appendChild(el(
-      'small',
-      '',
-      'Nivel ' + (Number(node.depth) + 1) + ' · ' + typeName +
-        (isActive(node.active) ? '' : ' · Inactivo')
-    ));
-    copy.appendChild(el('small', 'organization-tree-path', 'Ruta: ' + (node.path || node.name)));
-
-    const controls = el('div', 'organization-tree-controls');
-    const parentField = SUNARPUI.createField({
-      label: 'Depende de',
-      kind: 'select',
-      value: node.parent_id || '',
-      options: organizationParentOptions(editor, node),
-      name: 'parent_' + node.id,
-      required: false,
-      wrapperClassName: 'sunarp-form-field organization-tree-parent',
-      inputClassName: 'sunarp-select'
-    });
-    parentField.input.addEventListener('change', function () {
-      changeOrganizationParent(route, node.id, parentField.input.value);
-    });
-    controls.appendChild(parentField.wrapper);
-
-    const siblings = orderedDraftSiblings(editor, node.parent_id);
-    const index = siblings.findIndex(item => String(item.id) === String(node.id));
-    const actions = el('div', 'organization-tree-order-actions');
-    actions.appendChild(makeOrganizerButton(
-      'Subir',
-      'sunarp-btn sunarp-btn--outline',
-      () => moveOrganizationSibling(route, node.id, -1),
-      index <= 0,
-      'Subir dentro del mismo nivel'
-    ));
-    actions.appendChild(makeOrganizerButton(
-      'Bajar',
-      'sunarp-btn sunarp-btn--outline',
-      () => moveOrganizationSibling(route, node.id, 1),
-      index < 0 || index >= siblings.length - 1,
-      'Bajar dentro del mismo nivel'
-    ));
-    controls.appendChild(actions);
-
-    row.append(copy, controls);
-    branch.appendChild(row);
-
-    const linkedLocations = node.locations || [];
-    if (linkedLocations.length) {
-      const locationGroup = el('div', 'organization-tree-locations');
-      locationGroup.appendChild(el(
-        'span',
-        'organization-tree-location-heading',
-        'Locales vinculados'
-      ));
-      linkedLocations.forEach(function (location) {
-        const item = el('div', 'organization-tree-location');
-        const localTitle = location.local_path || location.local_name;
-        item.appendChild(el('strong', '', localTitle));
-        const details = [
-          location.tipo_local_name || '',
-          location.referencia ? 'Referencia: ' + location.referencia : '',
-          location.active ? '' : 'Vínculo inactivo',
-          location.local_available && location.local_active !== true ? 'Local inactivo' : '',
-          !location.local_available ? 'Referencia no resuelta en esta sede' : ''
-        ].filter(Boolean);
-        if (details.length) {
-          item.appendChild(el('small', '', details.join(' · ')));
-        }
-        locationGroup.appendChild(item);
-      });
-      branch.appendChild(locationGroup);
+    if (!isActive(node.active)) {
+      copy.appendChild(el('small', 'organization-tree-inactive', 'Inactivo'));
     }
+
+    const actions = el('div', 'organization-tree-actions');
+    const currentNode = editor.nodes.find(item => String(item.id) === String(node.id)) || node;
+    const editingThisNode = String(editor.editingNodeId || '') === String(node.id);
+
+    if (editingThisNode) {
+      const parentField = SUNARPUI.createField({
+        label: 'Nueva dependencia',
+        kind: 'select',
+        value: editor.pendingParentId === undefined
+          ? (currentNode.parent_id || '')
+          : editor.pendingParentId,
+        options: organizationParentOptions(editor, currentNode),
+        name: 'parent_' + node.id,
+        required: false,
+        wrapperClassName: 'sunarp-form-field organization-tree-parent',
+        inputClassName: 'sunarp-select'
+      });
+      parentField.input.addEventListener('change', function () {
+        editor.pendingParentId = parentField.input.value;
+      });
+      actions.appendChild(parentField.wrapper);
+      actions.appendChild(makeOrganizerButton(
+        'Aplicar',
+        'sunarp-btn sunarp-btn--primary organization-tree-apply',
+        () => changeOrganizationParent(
+          route,
+          node.id,
+          editor.pendingParentId === undefined
+            ? (currentNode.parent_id || '')
+            : editor.pendingParentId
+        ),
+        false
+      ));
+      actions.appendChild(makeOrganizerButton(
+        'Cancelar',
+        'sunarp-btn sunarp-btn--outline organization-tree-cancel',
+        () => {
+          editor.editingNodeId = '';
+          editor.pendingParentId = undefined;
+          renderStructureOrganizer(route);
+        },
+        false
+      ));
+    } else {
+      actions.appendChild(makeOrganizerButton(
+        'Mover',
+        'organization-tree-move',
+        () => {
+          editor.editingNodeId = String(node.id);
+          editor.pendingParentId = currentNode.parent_id || '';
+          renderStructureOrganizer(route);
+        },
+        false,
+        'Cambiar la dependencia de esta unidad'
+      ));
+
+      const siblings = orderedDraftSiblings(editor, currentNode.parent_id);
+      const index = siblings.findIndex(item => String(item.id) === String(node.id));
+      actions.appendChild(makeOrganizerButton(
+        '↑',
+        'organization-tree-icon-button',
+        () => moveOrganizationSibling(route, node.id, -1),
+        index <= 0,
+        'Subir un nivel entre sus hermanos'
+      ));
+      actions.appendChild(makeOrganizerButton(
+        '↓',
+        'organization-tree-icon-button',
+        () => moveOrganizationSibling(route, node.id, 1),
+        index < 0 || index >= siblings.length - 1,
+        'Bajar un nivel entre sus hermanos'
+      ));
+    }
+
+    row.append(copy, actions);
+    branch.appendChild(row);
 
     if (node.children && node.children.length) {
       const children = el('div', 'organization-tree-children');
@@ -754,9 +765,20 @@
     host.appendChild(branch);
   }
 
+  function renderLocationGroup(route, editor, group, host) {
+    const section = el('section', 'organization-location-group');
+    section.appendChild(el('h3', 'organization-location-title', group.localName));
+    const tree = el('div', 'organization-location-tree');
+    (group.roots || []).forEach(root => renderStructureNode(route, editor, root, tree));
+    if (!group.roots || !group.roots.length) {
+      tree.appendChild(el('p', 'maintenance-placeholder', 'No hay unidades orgánicas asociadas.'));
+    }
+    section.appendChild(tree);
+    host.appendChild(section);
+  }
+
   function renderStructureOrganizer(route) {
-    const state = states[route];
-    const editor = state.organizationEditor;
+    const editor = states[route].organizationEditor;
     const config = groups[route];
     const panel = document.getElementById(config.panelId);
     if (!panel || !editor) return;
@@ -766,12 +788,7 @@
     const heading = el('div', 'maintenance-section-heading');
     const copy = el('div');
     copy.appendChild(el('h2', '', 'Organizar estructura orgánica'));
-    copy.appendChild(el(
-      'p',
-      '',
-      editor.siteName + ' · ' + editor.nodes.length + ' estructuras orgánicas · ' +
-        (editor.totalLocations || 0) + ' vínculos con locales'
-    ));
+    copy.appendChild(el('p', '', editor.siteName));
     heading.appendChild(copy);
     heading.appendChild(makeOrganizerButton(
       'Volver al listado',
@@ -783,29 +800,34 @@
     const help = el(
       'p',
       'organization-tree-help',
-      'Los niveles orgánicos siguen la relación padre-hijo. Debajo de cada órgano o unidad se muestran sus locales vinculados y la referencia de ubicación. Cambia la dependencia para mover una estructura; usa Subir y Bajar para reordenar sus hermanos. La vista se valida con SUNARP Core antes de guardar.'
+      'Cada local agrupa las unidades orgánicas que tienen asignada esa ubicación. La sangría muestra la dependencia entre ellas.'
     );
     const treeHost = el('div', 'organization-tree');
-    if (editor.locationHierarchyError) {
-      panel.appendChild(el(
-        'p',
-        'organization-tree-location-warning',
-        'Aviso: no se pudo resolver por completo la jerarquía de locales. Se muestran las referencias disponibles por nombre. ' +
-          editor.locationHierarchyError
-      ));
-    }
+
     if (editor.error) {
-      const error = el('p', 'maintenance-error organization-tree-error', editor.error);
-      panel.append(heading, help, error, treeHost);
+      treeHost.appendChild(el('p', 'maintenance-error organization-tree-error', editor.error));
     } else {
-      panel.append(heading, help, treeHost);
+      (editor.locationGroups || []).forEach(group =>
+        renderLocationGroup(route, editor, group, treeHost)
+      );
+
+      if (editor.unassignedRoots && editor.unassignedRoots.length) {
+        renderLocationGroup(route, editor, {
+          localName: 'Sin local asignado',
+          roots: editor.unassignedRoots
+        }, treeHost);
+      }
+
+      if (!(editor.locationGroups || []).length && !(editor.unassignedRoots || []).length) {
+        treeHost.appendChild(el(
+          'p',
+          'maintenance-placeholder',
+          'No hay unidades orgánicas registradas para esta sede.'
+        ));
+      }
     }
 
-    if (!editor.roots.length) {
-      treeHost.appendChild(el('p', 'maintenance-placeholder', 'La sede no tiene estructuras orgánicas registradas.'));
-    } else {
-      editor.roots.forEach(root => renderStructureNode(route, editor, root, treeHost));
-    }
+    panel.append(heading, help, treeHost);
 
     const footer = el('div', 'organization-tree-footer');
     footer.appendChild(el(
@@ -837,6 +859,8 @@
       editor.previewValid = true;
       editor.loading = false;
       editor.error = '';
+      editor.editingNodeId = '';
+      editor.pendingParentId = undefined;
       states[route].organizationEditor = editor;
       renderStructureOrganizer(route);
     } catch (error) {
@@ -869,6 +893,9 @@
       editor.roots = preview.roots;
       editor.nodes = preview.nodes;
       editor.records = preview.records;
+      editor.locationGroups = preview.locationGroups;
+      editor.unassignedRoots = preview.unassignedRoots;
+      editor.totalLocations = preview.totalLocations;
       editor.previewValid = true;
     } catch (error) {
       editor.error = error.message || 'La estructura propuesta no es válida.';
@@ -886,6 +913,8 @@
     if (!node || String(node.parent_id || '') === String(parentId || '')) return;
     const previousParent = node.parent_id || '';
     const nextParent = parentId || '';
+    editor.editingNodeId = '';
+    editor.pendingParentId = undefined;
     node.parent_id = nextParent;
     normalizeDraftSiblingGroup(editor, previousParent);
     const destinationSiblings = orderedDraftSiblings(editor, nextParent)
