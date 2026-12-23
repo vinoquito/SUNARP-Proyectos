@@ -105,6 +105,84 @@ function _somSource_(sheetName, sourceKey) {
 }
 
 /**
+ * Solicita la reconstrucción de las salidas derivadas de Información de
+ * personal después de que estructura_org ya fue persistida en MASTER_DATA.
+ *
+ * La biblioteca receptora es una dependencia externa del proyecto. Si todavía
+ * no está configurada, la escritura maestra se conserva y se devuelve un
+ * estado explícito de sincronización pendiente; nunca se simula éxito.
+ */
+function _somRequestInformationPersonalSync_(operation, details) {
+  details = details || {};
+  const requestId = typeof Utilities !== 'undefined' &&
+    Utilities && typeof Utilities.getUuid === 'function'
+      ? Utilities.getUuid()
+      : 'SYNC_' + Date.now();
+
+  const records = Array.isArray(details.records) ? details.records : [];
+  const recordIds = Array.isArray(details.recordIds)
+    ? details.recordIds.map(_somText_).filter(Boolean)
+    : records.map(item => _somText_(item && item.id)).filter(Boolean);
+
+  const request = {
+    requestId: requestId,
+    origin: 'GLOBAL_PARAMETERS',
+    source: 'GESTOR_INTRANET_MANTENIMIENTOS',
+    entity: 'estructura_org',
+    operation: _somText_(operation).toUpperCase(),
+    siteId: _somText_(details.siteId),
+    recordIds: Array.from(new Set(recordIds)),
+    records: records.map(item => Object.assign({}, item))
+  };
+
+  try {
+    const receiver = typeof INFORMACION_PERSONAL_RECEIVER !== 'undefined'
+      ? INFORMACION_PERSONAL_RECEIVER
+      : null;
+
+    if (!receiver || typeof receiver.sincronizarEstructuraDesdeGlobalParameters !== 'function') {
+      return {
+        requested: false,
+        success: false,
+        status: 'NOT_CONFIGURED',
+        requestId: requestId,
+        message: 'No está configurada la conexión con el proyecto Información de personal (biblioteca INFORMACION_PERSONAL_RECEIVER).'
+      };
+    }
+
+    const response = receiver.sincronizarEstructuraDesdeGlobalParameters(request);
+    if (!response || response.success !== true) {
+      const detail = _somText_(response && response.message);
+      return {
+        requested: true,
+        success: false,
+        status: 'FAILED',
+        requestId: requestId,
+        message: detail || 'El proyecto Información de personal no confirmó la sincronización de data servidores.'
+      };
+    }
+
+    return {
+      requested: true,
+      success: true,
+      status: 'COMPLETED',
+      requestId: requestId,
+      message: _somText_(response.message) || 'La sincronización de data servidores terminó correctamente.'
+    };
+  } catch (error) {
+    const message = _somText_(error && error.message || error);
+    console.error('[SiteOrganizationMaintenance] No se pudo sincronizar data servidores:', message);
+    return {
+      requested: true,
+      success: false,
+      status: 'FAILED',
+      requestId: requestId,
+      message: message || 'No se pudo invocar el punto de entrada de Información de personal.'
+    };
+  }
+}
+
+/**
  * Estos catálogos institucionales son compartidos. Se requiere permiso efectivo
  * y un único ámbito TOTAL sin referencia, sin relajar las reglas de MANTENIMIENTOS.
  */
@@ -623,12 +701,17 @@ function reorganizeOrganizationStructure(siteId, nodes, expectedOriginal) {
       'id',
       changes
     );
+    const synchronization = _somRequestInformationPersonalSync_('REORGANIZE', {
+      siteId: preview.siteId,
+      records: after
+    });
     return {
       value: {
         success: true,
         updated: result.updated,
         ids: result.ids,
         records: preview.records,
+        synchronization: synchronization,
         message: 'Se reorganizó la estructura orgánica de ' + preview.siteName +
           '. Registros actualizados: ' + result.updated + '.'
       },
@@ -912,10 +995,17 @@ function saveSiteOrganizationMaintenanceRecord(payload) {
         updates
       );
     }
+    const synchronization = entity === 'estructura_org'
+      ? _somRequestInformationPersonalSync_(action === 'create' ? 'CREATE' : 'UPDATE', {
+          siteId: next.sede_id,
+          records: [next]
+        })
+      : null;
     return {
       value: Object.assign({}, result, {
         success: true,
         record: next,
+        synchronization: synchronization,
         message: action === 'create' ? 'El registro se creó correctamente.' : 'El registro se actualizó correctamente.'
       }),
       auditAfter: next
@@ -951,10 +1041,17 @@ function setSiteOrganizationMaintenanceStatus(entity, id, active) {
         'active',
         active
       );
+      const synchronization = definition.key === 'estructura_org'
+        ? _somRequestInformationPersonalSync_('CHANGE_STATUS', {
+            siteId: next.sede_id,
+            records: [next]
+          })
+        : null;
       return {
         value: Object.assign({}, result, {
           success: true,
           record: next,
+          synchronization: synchronization,
           message: active ? 'El registro se activó correctamente.' : 'El registro se desactivó correctamente.'
         }),
         auditAfter: next
@@ -1038,9 +1135,17 @@ function deleteSiteOrganizationMaintenanceRecord(entity, id) {
     _somAuditEvent_('ELIMINAR', definition.key, record),
     function () {
       const result = SUNARPCore.deleteRecord(_somSource_(config.sheetName), 'id', identifier);
+      const synchronization = definition.key === 'estructura_org'
+        ? _somRequestInformationPersonalSync_('DELETE', {
+            siteId: record.sede_id,
+            recordIds: [identifier],
+            records: [record]
+          })
+        : null;
       return {
         value: Object.assign({}, result, {
           success: true,
+          synchronization: synchronization,
           message: 'El registro se eliminó correctamente.'
         }),
         auditAfter: null
