@@ -611,6 +611,25 @@ test('solicita sincronización después de editar, cambiar estado y eliminar est
   assert.deepEqual(deleted.syncRequests[0].recordIds, ['ROOT_DELETE']);
 });
 
+test('cuando falta la biblioteca receptora, confirma el guardado y deja la sincronización expresamente pendiente', () => {
+  const fixture = makeFixture();
+  const result = fixture.call('saveSiteOrganizationMaintenanceRecord(' + JSON.stringify({
+    entity: 'estructura_org',
+    action: 'edit',
+    id: 'SC_GERENCIA_GENERAL',
+    name: 'Gerencia General con receptor pendiente',
+    sede_id: 'SEDE_CENTRAL',
+    tipo_estructura_id: 'GERENCIA',
+    parent_id: '',
+    order: '3'
+  }) + ')');
+  assert.equal(result.success, true);
+  assert.equal(result.synchronization.success, false);
+  assert.equal(result.synchronization.requested, false);
+  assert.equal(result.synchronization.status, 'NOT_CONFIGURED');
+  assert.equal(fixture.writes.length, 1);
+});
+
 test('un fallo del receptor no revierte ni oculta una escritura maestra ya confirmada', () => {
   const fixture = makeFixture({ syncReceiver: true, syncFailure: true });
   const result = fixture.call('saveSiteOrganizationMaintenanceRecord(' + JSON.stringify({
