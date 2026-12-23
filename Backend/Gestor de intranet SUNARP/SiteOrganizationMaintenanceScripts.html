@@ -74,6 +74,19 @@
     }
   }
 
+  function notifyMutationResult(result, fallback) {
+    const message = result && result.message || fallback;
+    const synchronization = result && result.synchronization;
+    if (synchronization && synchronization.success !== true) {
+      const detail = synchronization.message
+        ? ' ' + synchronization.message
+        : ' La sincronización de data servidores quedó pendiente.';
+      notify('warning', message + ' El cambio de estructura quedó guardado.' + detail);
+      return;
+    }
+    notify('success', message);
+  }
+
   function beginLoading(target, message) {
     if (window.SUNARPUI && typeof SUNARPUI.beginSectionLoading === 'function') {
       return SUNARPUI.beginSectionLoading(target, { message: message || '' });
@@ -330,7 +343,7 @@
           const updated = result.record || Object.assign({}, record, { active: nextActive });
           replaceLocalRecord(entity, 'status', updated, record.id);
           renderActiveTab(route);
-          notify('success', result.message || 'Estado actualizado correctamente.');
+          notifyMutationResult(result, 'Estado actualizado correctamente.');
           return Object.assign({}, result, { record: updated, active: updated.active === true });
         } finally {
           finish();
@@ -994,7 +1007,7 @@
         changedRecords.get(String(item.id)) || item
       );
       states[route].organizationEditor = null;
-      notify('success', result.message || 'La estructura orgánica se reorganizó correctamente.');
+      notifyMutationResult(result, 'La estructura orgánica se reorganizó correctamente.');
       renderActiveTab(route);
     } catch (error) {
       notify('error', error.message || 'No se pudo guardar la reorganización.');
@@ -1235,7 +1248,7 @@
         const result = await rpc('saveSiteOrganizationMaintenanceRecord', payload);
         replaceLocalRecord(entity, editing ? 'edit' : 'create', result.record || payload, editing && record.id);
         SUNARPUI.closeModal();
-        notify('success', result.message || 'El registro se guardó correctamente.');
+        notifyMutationResult(result, 'El registro se guardó correctamente.');
         renderActiveTab(route);
       } catch (error) {
         notify('error', error.message || 'No se pudo guardar el registro.');
@@ -1273,7 +1286,7 @@
     try {
       const result = await rpc('deleteSiteOrganizationMaintenanceRecord', entity, record.id);
       replaceLocalRecord(entity, 'delete', null, record.id);
-      notify('success', result.message || 'El registro se eliminó correctamente.');
+      notifyMutationResult(result, 'El registro se eliminó correctamente.');
       renderActiveTab(route);
     } catch (error) {
       notify('error', error.message || 'No se pudo eliminar el registro.');
