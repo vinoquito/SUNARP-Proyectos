@@ -81,7 +81,20 @@ function makeFixture(options) {
   const writes = [];
   const batches = [];
   const cacheReads = [];
+  const syncRequests = [];
   const cache = new Map();
+  let syncRequestNumber = 0;
+  const syncReceiver = options.syncReceiver === true
+    ? {
+        sincronizarEstructuraDesdeGlobalParameters(request) {
+          syncRequests.push(JSON.parse(JSON.stringify(request)));
+          if (options.syncFailure === true) {
+            return { success: false, message: 'Fallo simulado del receptor de Información de personal.' };
+          }
+          return { success: true, message: 'Sincronización simulada completada.' };
+        }
+      }
+    : undefined;
   let globalScope = options.globalScope !== false;
   const permissions = new Set(options.allowedPermissions || [
     'MANTENIMIENTOS_VER',
@@ -208,6 +221,8 @@ function makeFixture(options) {
 
   const sandbox = {
     console,
+    Utilities: { getUuid: () => 'SYNC_TEST_' + (++syncRequestNumber) },
+    INFORMACION_PERSONAL_RECEIVER: syncReceiver,
     SUNARPCore: core,
     getIntranetDataSource(sourceKey, sheetName, headerRow) {
       assert.ok(sourceKey === 'MASTER_DATA' || sourceKey === 'DIRECTORY');
@@ -259,6 +274,7 @@ function makeFixture(options) {
     writes,
     batches,
     cacheReads,
+    syncRequests,
     call(expression) {
       return vm.runInContext(expression, sandbox);
     },
@@ -336,7 +352,7 @@ test('genera códigos previsibles según sede, tipo y nombre, sin modificar clav
 });
 
 test('crea sedes y tipos sin columnas inventadas, y crea locales y estructuras activos por defecto', () => {
-  const fixture = makeFixture();
+  const fixture = makeFixture({ syncReceiver: true });
   const cases = [
     {
       payload: { entity: 'sede', action: 'create', id: 'SEDE_SUR', name: 'Sede Sur' },
@@ -387,6 +403,11 @@ test('crea sedes y tipos sin columnas inventadas, y crea locales y estructuras a
   });
   assert.equal(fixture.writes.length, 4);
   assert.ok(fixture.writes.every(item => item.source === 'MASTER_DATA_TEST'));
+  assert.equal(fixture.syncRequests.length, 1, 'Solo la escritura de estructura_org debe solicitar sincronización.');
+  assert.equal(fixture.syncRequests[0].origin, 'GLOBAL_PARAMETERS');
+  assert.equal(fixture.syncRequests[0].entity, 'estructura_org');
+  assert.equal(fixture.syncRequests[0].operation, 'CREATE');
+  assert.deepEqual(fixture.syncRequests[0].recordIds, ['SC_UF_ADMINISTRACION']);
 });
 
 test('rechaza identificadores manuales que no correspondan al generador del servidor', () => {
@@ -553,6 +574,78 @@ test('permite eliminar físicamente un catálogo sin referencias y audita la ope
   });
   assert.equal(fixture.audit[0].tipo_entidad, 'SEDE');
   assert.equal(fixture.audit[0].resultado, 'OK');
+});
+
+test('solicita sincronización después de editar, cambiar estado y eliminar estructura_org', () => {
+  const edited = makeFixture({ syncReceiver: true });
+  const editResult = edited.call('saveSiteOrganizationMaintenanceRecord(' + JSON.stringify({
+    entity: 'estructura_org',
+    action: 'edit',
+    id: 'SC_GERENCIA_GENERAL',
+    name: 'Gerencia General modificada',
+    sede_id: 'SEDE_CENTRAL',
+    tipo_estructura_id: 'GERENCIA',
+    parent_id: '',
+    order: '3'
+  }) + ')');
+  assert.equal(editResult.success, true);
+  assert.equal(edited.syncRequests.length, 1);
+  assert.equal(edited.syncRequests[0].operation, 'UPDATE');
+
+  const statusResult = edited.call("setSiteOrganizationMaintenanceStatus('estructura_org','SC_GERENCIA_GENERAL',false)");
+  assert.equal(statusResult.success, true);
+  assert.equal(edited.syncRequests.length, 2);
+  assert.equal(edited.syncRequests[1].operation, 'CHANGE_STATUS');
+
+  const deleted = makeFixture({
+    syncReceiver: true,
+    estructura_org: [
+      { id: 'ROOT_DELETE', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano a eliminar', order: 1, active: true }
+    ],
+    estructura_local: []
+  });
+  const deleteResult = deleted.call("deleteSiteOrganizationMaintenanceRecord('estructura_org','ROOT_DELETE')");
+  assert.equal(deleteResult.success, true);
+  assert.equal(deleted.syncRequests.length, 1);
+  assert.equal(deleted.syncRequests[0].operation, 'DELETE');
+  assert.deepEqual(deleted.syncRequests[0].recordIds, ['ROOT_DELETE']);
+});
+
+test('un fallo del receptor no revierte ni oculta una escritura maestra ya confirmada', () => {
+  const fixture = makeFixture({ syncReceiver: true, syncFailure: true });
+  const result = fixture.call('saveSiteOrganizationMaintenanceRecord(' + JSON.stringify({
+    entity: 'estructura_org',
+    action: 'edit',
+    id: 'SC_GERENCIA_GENERAL',
+    name: 'Gerencia General actualizada',
+    sede_id: 'SEDE_CENTRAL',
+    tipo_estructura_id: 'GERENCIA',
+    parent_id: '',
+    order: '3'
+  }) + ')');
+  assert.equal(result.success, true);
+  assert.equal(result.synchronization.success, false);
+  assert.equal(result.synchronization.status, 'FAILED');
+  assert.equal(fixture.rows.estructura_org.find(item => item.id === 'SC_GERENCIA_GENERAL').name, 'Gerencia General actualizada');
+  assert.equal(fixture.writes.length, 1);
+});
+
+test('no solicita sincronización cuando el organizador no tiene cambios persistibles', () => {
+  const fixture = makeFixture({ syncReceiver: true });
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const result = fixture.call(
+    "reorganizeOrganizationStructure('SEDE_CENTRAL'," +
+      JSON.stringify(original) + "," + JSON.stringify(original) + ")"
+  );
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 0);
+  assert.equal(fixture.syncRequests.length, 0);
+  assert.equal(fixture.writes.length, 0);
 });
 
 test('cambia active mediante operación independiente y no ofrece estado para sede', () => {
@@ -737,6 +830,7 @@ test('una misma unidad puede aparecer en más de un local y las asociaciones ina
 });
 test('la reorganización permite mover nodos y reordenar hermanos en un solo lote Core', () => {
   const fixture = makeFixture({
+    syncReceiver: true,
     estructura_org: [
       { id: 'ROOT_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano A', order: 1, active: true },
       { id: 'ROOT_B', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano B', order: 2, active: true },
@@ -774,6 +868,10 @@ test('la reorganización permite mover nodos y reordenar hermanos en un solo lot
   assert.equal(fixture.writes[0].changes.length, 3);
   assert.equal(fixture.audit.at(-1).accion, 'REORGANIZAR_ESTRUCTURA_ORGANICA');
   assert.equal(fixture.audit.at(-1).resultado, 'OK');
+  assert.equal(fixture.syncRequests.length, 1, 'Una reorganización por lote debe producir una sola solicitud.');
+  assert.equal(fixture.syncRequests[0].operation, 'REORGANIZE');
+  assert.equal(fixture.syncRequests[0].siteId, 'SEDE_CENTRAL');
+  assert.deepEqual(fixture.syncRequests[0].recordIds.sort(), ['CHILD_A', 'ROOT_A', 'ROOT_B']);
 });
 
 test('el organizador rechaza ciclos, referencias de otra sede y propuestas incompletas antes de escribir', () => {
@@ -838,6 +936,8 @@ test('la interfaz incorpora filtros dependientes y el organizador jerárquico ba
   assert.match(uiSource, /getOrganizationStructureEditorData/);
   assert.match(uiSource, /previewOrganizationStructureReorganization/);
   assert.match(uiSource, /reorganizeOrganizationStructure/);
+  assert.match(uiSource, /notifyMutationResult/);
+  assert.match(uiSource, /La sincronización de data servidores quedó pendiente/);
   assert.match(uiSource, /moveOrganizationSibling/);
   assert.match(uiSource, /changeOrganizationParent/);
   assert.match(uiSource, /editor\.locationGroups/);
