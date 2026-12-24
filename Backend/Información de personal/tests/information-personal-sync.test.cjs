@@ -135,7 +135,7 @@ test('la instantánea completa de REORGANIZE reemplaza la sede aunque IMPORTRANG
   const indice = fixture.sandbox.crearIndiceDataServidores_(actualizados, 'estructura_org');
   const ruta = fixture.sandbox.obtenerRutaEstructuraDataServidores_('CHILD_A', indice, 'ASIG_TEST');
 
-  assert.deepEqual(ruta.map(item => item.name), ['Órgano A', 'Unidad A']);
+  assert.deepEqual(Array.from(ruta, item => item.name), ['Órgano A', 'Unidad A']);
   assert.equal(actualizados.some(item => item.id === 'OTHER_SITE'), true);
   assert.equal(actualizados.find(item => item.id === 'CHILD_A').parent_id, 'ROOT_A');
 });
@@ -160,7 +160,7 @@ test('la instantánea de REORGANIZE también refleja bajar una estructura a una 
   const indice = fixture.sandbox.crearIndiceDataServidores_(actualizados, 'estructura_org');
   const ruta = fixture.sandbox.obtenerRutaEstructuraDataServidores_('CHILD_A', indice, 'ASIG_TEST');
 
-  assert.deepEqual(ruta.map(item => item.name), ['Órgano A', 'Gerencia A', 'Unidad A']);
+  assert.deepEqual(Array.from(ruta, item => item.name), ['Órgano A', 'Gerencia A', 'Unidad A']);
 });
 
 test('las operaciones DELETE eliminan de la instantánea en memoria los IDs suprimidos', () => {
