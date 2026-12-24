@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const crypto = require('node:crypto');
 
 const root = path.join(__dirname, '..');
 const serviceSource = fs.readFileSync(
@@ -436,25 +435,7 @@ test('crea sedes y tipos sin columnas inventadas, y crea locales y estructuras a
   assert.equal(fixture.syncRequests[0].entity, 'estructura_org');
   assert.equal(fixture.syncRequests[0].operation, 'CREATE');
   assert.deepEqual(fixture.syncRequests[0].recordIds, ['SC_UF_ADMINISTRACION']);
-  assert.equal(
-    fixture.syncRequests[0].expectedStructureSnapshot.recordCount,
-    fixture.rows.estructura_org.length
-  );
-  const expectedRows = fixture.rows.estructura_org
-    .map(record => [
-      record.id,
-      record.sede_id,
-      record.parent_id || '',
-      record.tipo_estructura_id,
-      record.name,
-      String(record.order === undefined || record.order === null ? '' : record.order),
-      record.active === true ? 'TRUE' : 'FALSE'
-    ])
-    .sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
-  assert.equal(
-    fixture.syncRequests[0].expectedStructureSnapshot.sha256,
-    crypto.createHash('sha256').update(JSON.stringify(expectedRows), 'utf8').digest('base64')
-  );
+  assert.equal(fixture.syncRequests[0].expectedStructureSnapshot, undefined);
 });
 
 test('rechaza identificadores manuales que no correspondan al generador del servidor', () => {
@@ -1034,4 +1015,15 @@ test('rechaza propuestas con una instantánea anterior desactualizada', () => {
   );
   assert.equal(fixture.writes.length, 1);
   assert.equal(fixture.writes[0].method, 'updateRecord');
+});
+
+
+test('la solicitud del Gestor invoca el receptor sin una segunda lectura ni firma de estructura_org', () => {
+  assert.doesNotMatch(serviceSource, /_somBuildExpectedStructureOrgSnapshot_|expectedStructureSnapshot|computeDigest/);
+  const start = serviceSource.indexOf('function _somRequestInformationPersonalSync_');
+  assert.notEqual(start, -1);
+  const end = serviceSource.indexOf('\n}\n', start) + 3;
+  const requestFunction = serviceSource.slice(start, end);
+  assert.match(requestFunction, /receiver\.sincronizarEstructuraDesdeGlobalParameters\(request\)/);
+  assert.doesNotMatch(requestFunction, /listRecordsFromSources|computeDigest|expectedStructureSnapshot|MIRROR_WAIT/);
 });
