@@ -126,9 +126,12 @@ function _somBuildExpectedStructureOrgSnapshot_() {
   const rows = records.map(function (record) {
     const row = [
       _somText_(record.id),
-      _somText_(record.name),
+      _somText_(record.sede_id),
       _somText_(record.parent_id),
-      _somText_(record.sede_id)
+      _somText_(record.tipo_estructura_id),
+      _somText_(record.name),
+      _somText_(record.order),
+      record.active === true ? 'TRUE' : 'FALSE'
     ];
     if (!row[0]) throw new Error('MASTER_DATA.estructura_org contiene un registro sin ID.');
     if (ids.has(row[0])) throw new Error('MASTER_DATA.estructura_org contiene el ID duplicado "' + row[0] + '".');
