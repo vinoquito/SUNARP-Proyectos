@@ -441,7 +441,15 @@ test('crea sedes y tipos sin columnas inventadas, y crea locales y estructuras a
     fixture.rows.estructura_org.length
   );
   const expectedRows = fixture.rows.estructura_org
-    .map(record => [record.id, record.name, record.parent_id || '', record.sede_id])
+    .map(record => [
+      record.id,
+      record.sede_id,
+      record.parent_id || '',
+      record.tipo_estructura_id,
+      record.name,
+      String(record.order === undefined || record.order === null ? '' : record.order),
+      record.active === true ? 'TRUE' : 'FALSE'
+    ])
     .sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
   assert.equal(
     fixture.syncRequests[0].expectedStructureSnapshot.sha256,
