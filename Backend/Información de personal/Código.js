@@ -24,6 +24,12 @@
    ============================================================================ */
 
 const DATA_SERVIDORES_CONFIG = Object.freeze({
+  // Libro Directorios telefónicos (fuente DIRECTORY del Gestor).
+  // Se abre por ID para que la biblioteca funcione también cuando la invoque el Gestor.
+  SPREADSHEET_ID: '1voZ8scqmrhy06J18cS1_rCPrxQADRXUq49x8Owxbg6E',
+  MIRROR_WAIT_TIMEOUT_MS: 60000,
+  MIRROR_POLL_INTERVAL_MS: 2000,
+
   // Tablas fuente principales.
   HOJA_PERSONAS: 'personas',
   HOJA_ASIGNACIONES: 'asignaciones',
@@ -1645,10 +1651,12 @@ function sincronizarDataServidores() {
   }
 
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = SpreadsheetApp.openById(
+      DATA_SERVIDORES_CONFIG.SPREADSHEET_ID
+    );
 
     if (!ss) {
-      throw new Error('No se encontró el archivo de Google Sheets activo.');
+      throw new Error('No se pudo abrir el libro Directorios telefónicos.');
     }
 
     const nombresDestinos = [
@@ -1861,4 +1869,176 @@ function instalarDisparadoresDataServidores() {
   );
 
   return resultado;
+}
+
+
+/* ============================================================================
+   PUNTO DE ENTRADA PARA LA BIBLIOTECA DEL GESTOR DE INTRANET
+   ============================================================================ */
+
+/**
+ * Canoniza la parte de estructura_org que consume la reconstrucción de
+ * Información de personal. Se ordena por ID para comparar el espejo aunque
+ * las filas estén en distinto orden físico.
+ */
+function _firmaEstructuraOrgDataServidores_(registros) {
+  const ids = new Set();
+  const filas = (registros || []).map(registro => {
+    const fila = [
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'id')),
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'name')),
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'parent_id')),
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'sede_id'))
+    ];
+
+    if (!fila[0]) {
+      throw new Error('La hoja espejo estructura_org contiene un registro sin ID.');
+    }
+    if (ids.has(fila[0])) {
+      throw new Error('La hoja espejo estructura_org contiene el ID duplicado "' + fila[0] + '".');
+    }
+    ids.add(fila[0]);
+    return fila;
+  });
+
+  filas.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    JSON.stringify(filas),
+    Utilities.Charset.UTF_8
+  );
+
+  return {
+    recordCount: filas.length,
+    sha256: Utilities.base64Encode(digest)
+  };
+}
+
+
+/**
+ * Espera a que el espejo DIRECTORY.estructura_org refleje la instantánea
+ * que el Gestor acaba de leer de MASTER_DATA.estructura_org.
+ *
+ * No utiliza eventos ni dispara por cambios de IMPORTRANGE: la comprobación
+ * ocurre únicamente como parte de la solicitud explícita del Gestor.
+ */
+function _esperarEspejoEstructuraOrgDataServidores_(ss, esperado) {
+  const hoja = ss.getSheetByName(DATA_SERVIDORES_CONFIG.HOJAS_CATALOGOS.ESTRUCTURAS);
+
+  if (!hoja) {
+    throw new Error('No existe la pestaña espejo "estructura_org" en Directorios telefónicos.');
+  }
+
+  const inicio = Date.now();
+  let observado = null;
+  let ultimoError = '';
+
+  while (true) {
+    try {
+      const registros = leerRegistrosDataServidores_(
+        hoja,
+        ['id', 'name', 'parent_id', 'sede_id']
+      );
+      observado = _firmaEstructuraOrgDataServidores_(registros);
+
+      if (
+        observado.recordCount === esperado.recordCount &&
+        observado.sha256 === esperado.sha256
+      ) {
+        return observado;
+      }
+    } catch (error) {
+      ultimoError = String(error && error.message ? error.message : error);
+    }
+
+    if (Date.now() - inicio >= DATA_SERVIDORES_CONFIG.MIRROR_WAIT_TIMEOUT_MS) {
+      break;
+    }
+
+    Utilities.sleep(DATA_SERVIDORES_CONFIG.MIRROR_POLL_INTERVAL_MS);
+  }
+
+  const detalleObservado = observado
+    ? 'Filas observadas: ' + observado.recordCount + '.'
+    : 'No se pudo obtener una lectura válida del espejo.';
+  const detalleError = ultimoError ? ' Detalle: ' + ultimoError : '';
+
+  throw new Error(
+    'El espejo "estructura_org" de Directorios telefónicos no se actualizó ' +
+    'con la última versión de Global parameters dentro de ' +
+    DATA_SERVIDORES_CONFIG.MIRROR_WAIT_TIMEOUT_MS / 1000 +
+    ' segundos. Filas esperadas: ' + esperado.recordCount + '. ' +
+    detalleObservado + detalleError
+  );
+}
+
+
+/**
+ * Función pública de biblioteca llamada por el Gestor después de confirmar
+ * una escritura en MASTER_DATA.estructura_org.
+ *
+ * Valida el contrato, espera a que el espejo DIRECTORY esté actualizado y,
+ * recién entonces, reconstruye las tres salidas derivadas.
+ *
+ * @param {Object} request Solicitud originada por el CRUD de mantenimiento.
+ * @return {{success:boolean, requestId:string, message:string, resumen:Object}}
+ */
+function sincronizarEstructuraDesdeGlobalParameters(request) {
+  if (!request || typeof request !== 'object' || Array.isArray(request)) {
+    throw new Error('La solicitud de sincronización de estructura orgánica no es válida.');
+  }
+
+  const requestId = textoDataServidores_(request.requestId);
+  const operation = textoDataServidores_(request.operation).toUpperCase();
+  const operacionesPermitidas = [
+    'CREATE',
+    'UPDATE',
+    'CHANGE_STATUS',
+    'DELETE',
+    'REORGANIZE'
+  ];
+
+  if (!requestId) {
+    throw new Error('La solicitud de sincronización no contiene requestId.');
+  }
+  if (request.origin !== 'GLOBAL_PARAMETERS' ||
+      request.source !== 'GESTOR_INTRANET_MANTENIMIENTOS' ||
+      request.entity !== 'estructura_org') {
+    throw new Error('El origen de la solicitud no está autorizado para sincronizar estructura_org.');
+  }
+  if (!operacionesPermitidas.includes(operation)) {
+    throw new Error('La operación de sincronización "' + operation + '" no está permitida.');
+  }
+
+  const esperado = request.expectedStructureSnapshot;
+  if (
+    !esperado ||
+    !Number.isInteger(esperado.recordCount) ||
+    esperado.recordCount < 0 ||
+    !/^[A-Za-z0-9+/=]{20,}$/.test(String(esperado.sha256 || ''))
+  ) {
+    throw new Error('La solicitud no contiene una firma válida de la estructura orgánica esperada.');
+  }
+
+  const ss = SpreadsheetApp.openById(DATA_SERVIDORES_CONFIG.SPREADSHEET_ID);
+  const espejoVerificado = _esperarEspejoEstructuraOrgDataServidores_(ss, esperado);
+
+  const resumen = sincronizarDataServidores();
+
+  const response = {
+    success: true,
+    requestId: requestId,
+    operation: operation,
+    espejoVerificado: espejoVerificado,
+    resumen: resumen,
+    message: 'El espejo estructura_org fue verificado y las tres salidas derivadas se sincronizaron correctamente.'
+  };
+
+  Logger.log(
+    '[Información de personal] Sincronización solicitada por el Gestor: ' +
+    JSON.stringify(response)
+  );
+
+  return response;
 }
