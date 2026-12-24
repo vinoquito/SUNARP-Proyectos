@@ -52,7 +52,7 @@ La función receptora valida `requestId`, origen, sistema emisor, entidad y oper
 sincronizarDataServidores()
 ```
 
-La función existente abre el libro Directorios telefónicos mediante `DATA_SERVIDORES_CONFIG.SPREADSHEET_ID`, lee sus tablas y catálogos disponibles y reconstruye conjuntamente:
+La función existente abre el libro Directorios telefónicos mediante `DATA_SERVIDORES_CONFIG.SPREADSHEET_ID`, lee sus tablas y catálogos disponibles y reconstruye conjuntamente. Para `REORGANIZE`, el emisor envía además la instantánea completa de `estructura_org` de la sede afectada. El receptor sustituye en memoria las filas de esa sede por la instantánea recién guardada antes de calcular las rutas; de ese modo la publicación no depende del recálculo inmediato de `IMPORTRANGE`. La pestaña espejo no se escribe ni se altera. Para altas, ediciones y cambios de estado se aplican en memoria los registros completos recibidos; para eliminaciones se retiran los IDs indicados:
 
 - `data servidores`
 - `data telefonos`
