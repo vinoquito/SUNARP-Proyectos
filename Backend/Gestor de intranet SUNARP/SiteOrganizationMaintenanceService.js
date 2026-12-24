@@ -703,7 +703,8 @@ function reorganizeOrganizationStructure(siteId, nodes, expectedOriginal) {
     );
     const synchronization = _somRequestInformationPersonalSync_('REORGANIZE', {
       siteId: preview.siteId,
-      records: after
+      recordIds: changes.map(change => change.id),
+      records: preview.records
     });
     return {
       value: {
