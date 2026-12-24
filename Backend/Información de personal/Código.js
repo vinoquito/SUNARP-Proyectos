@@ -635,7 +635,99 @@ function obtenerConfiguracionDataServidores_(hojaConfiguracion) {
    CONSTRUCCIÓN DE DATA SERVIDORES
    ============================================================================ */
 
-function construirRegistrosDataServidores_(ss) {
+/**
+ * Aplica a la lectura en memoria de DIRECTORY.estructura_org los datos que
+ * el Gestor acaba de guardar en MASTER_DATA. Así la publicación no depende
+ * del tiempo de recálculo de IMPORTRANGE.
+ *
+ * REORGANIZE recibe la instantánea completa de la sede. CREATE/UPDATE/
+ * CHANGE_STATUS reciben el registro completo afectado. DELETE elimina IDs.
+ * Nunca escribe ni altera la pestaña espejo.
+ */
+function aplicarSolicitudEstructuraOrgDataServidores_(estructurasEspejo, solicitud) {
+  const resultado = (estructurasEspejo || []).map(registro =>
+    Object.assign({}, registro)
+  );
+
+  if (!solicitud) return resultado;
+
+  const operation = textoDataServidores_(solicitud.operation).toUpperCase();
+  const records = Array.isArray(solicitud.records) ? solicitud.records : [];
+  const recordIds = Array.isArray(solicitud.recordIds)
+    ? solicitud.recordIds.map(textoDataServidores_).filter(Boolean)
+    : [];
+
+  if (operation === 'DELETE') {
+    const idsEliminados = new Set(recordIds);
+    records.forEach(registro => {
+      const id = textoDataServidores_(obtenerCampoDataServidores_(registro, 'id'));
+      if (id) idsEliminados.add(id);
+    });
+    return resultado.filter(registro =>
+      !idsEliminados.has(textoDataServidores_(obtenerCampoDataServidores_(registro, 'id')))
+    );
+  }
+
+  if (operation === 'REORGANIZE') {
+    const siteId = textoDataServidores_(solicitud.siteId);
+    if (!siteId || !records.length) {
+      throw new Error('La reorganización no contiene la instantánea completa de estructura_org de la sede.');
+    }
+
+    const ids = new Set();
+    const snapshot = records.map(registro => {
+      const id = textoDataServidores_(obtenerCampoDataServidores_(registro, 'id'));
+      const recordSiteId = textoDataServidores_(obtenerCampoDataServidores_(registro, 'sede_id'));
+      if (!id || ids.has(id)) {
+        throw new Error('La instantánea de reorganización contiene IDs vacíos o duplicados.');
+      }
+      if (recordSiteId !== siteId) {
+        throw new Error('La instantánea de reorganización contiene una estructura de otra sede.');
+      }
+      ids.add(id);
+      return Object.assign({}, registro);
+    });
+
+    return resultado.filter(registro =>
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'sede_id')) !== siteId
+    ).concat(snapshot);
+  }
+
+  if (!['CREATE', 'UPDATE', 'CHANGE_STATUS'].includes(operation)) {
+    throw new Error('La operación de actualización de estructura_org no está permitida.');
+  }
+
+  if (!records.length) {
+    throw new Error('La solicitud no contiene registros de estructura_org para aplicar.');
+  }
+
+  const indices = new Map();
+  resultado.forEach((registro, index) => {
+    const id = textoDataServidores_(obtenerCampoDataServidores_(registro, 'id'));
+    if (id) indices.set(id, index);
+  });
+
+  records.forEach(function (registro) {
+    const id = textoDataServidores_(obtenerCampoDataServidores_(registro, 'id'));
+    if (!id) throw new Error('La solicitud contiene una estructura_org sin ID.');
+
+    const index = indices.get(id);
+    if (index === undefined) {
+      resultado.push(Object.assign({}, registro));
+      indices.set(id, resultado.length - 1);
+    } else {
+      // Actualización superficial: conserva campos del espejo no incluidos
+      // en un payload parcial y aplica parent_id incluso cuando llega vacío.
+      Object.keys(registro).forEach(campo => {
+        resultado[index][campo] = registro[campo];
+      });
+    }
+  });
+
+  return resultado;
+}
+
+function construirRegistrosDataServidores_(ss, solicitudEstructuraOrg) {
   const cfg = DATA_SERVIDORES_CONFIG;
   const nombres = cfg.HOJAS_CATALOGOS;
 
@@ -698,9 +790,13 @@ function construirRegistrosDataServidores_(ss) {
     ['id', 'name', 'sede_id']
   );
 
-  const estructuras = leerRegistrosDataServidores_(
+  const estructurasEspejo = leerRegistrosDataServidores_(
     hojaEstructuras,
     ['id', 'name', 'parent_id', 'sede_id']
+  );
+  const estructuras = aplicarSolicitudEstructuraOrgDataServidores_(
+    estructurasEspejo,
+    solicitudEstructuraOrg
   );
 
   const estructurasLocales = leerRegistrosDataServidores_(
@@ -1639,7 +1735,7 @@ function publicarDataDerivadaDataServidores_(ss, nombreHoja, resultado) {
    SINCRONIZACIÓN CONJUNTA DE LAS TRES SALIDAS
    ============================================================================ */
 
-function sincronizarDataServidores() {
+function sincronizarDataServidores(solicitudEstructuraOrg) {
   const bloqueo = LockService.getScriptLock();
 
   if (!bloqueo.tryLock(30000)) {
@@ -1684,7 +1780,7 @@ function sincronizarDataServidores() {
      * ocurre antes de escribir. Si falla una validación, ninguna salida
      * se modifica.
      */
-    const resultadoServidores = construirRegistrosDataServidores_(ss);
+    const resultadoServidores = construirRegistrosDataServidores_(ss, solicitudEstructuraOrg);
     const resultadoTelefonosYAnexos = construirDatosTelefonosYAnexos_(ss);
 
     // Preparar la matriz de data servidores con el mismo contrato actual.
@@ -1912,7 +2008,12 @@ function sincronizarEstructuraDesdeGlobalParameters(request) {
     throw new Error('La operación de sincronización "' + operation + '" no está permitida.');
   }
 
-  const resumen = sincronizarDataServidores();
+  const resumen = sincronizarDataServidores({
+    operation: operation,
+    siteId: textoDataServidores_(request.siteId),
+    recordIds: Array.isArray(request.recordIds) ? request.recordIds : [],
+    records: Array.isArray(request.records) ? request.records : []
+  });
 
   const response = {
     success: true,
