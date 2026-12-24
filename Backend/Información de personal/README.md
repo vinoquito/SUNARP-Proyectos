@@ -16,6 +16,20 @@ El código de este proyecto debe descargarse desde su propio Script ID mediante 
 
 Una vez incorporado el proyecto, esta carpeta contendrá su `.clasp.json`, `appsscript.json` y los archivos de código originales.
 
+## Integración con el Gestor de intranet
+
+Este proyecto también se expone como biblioteca Apps Script del Gestor de intranet mediante el Script ID registrado en `.clasp.json`.
+
+La función pública de integración es:
+
+```javascript
+sincronizarEstructuraDesdeGlobalParameters(request)
+```
+
+El Gestor la invoca después de confirmar un cambio en `MASTER_DATA.estructura_org`. El receptor verifica que la pestaña espejo `estructura_org` del libro Directorios telefónicos refleje la instantánea maestra y, solo entonces, ejecuta `sincronizarDataServidores()`.
+
+La sincronización abre el libro por el ID configurado en `DATA_SERVIDORES_CONFIG.SPREADSHEET_ID`; no depende de `getActiveSpreadsheet()` al ejecutarse como biblioteca.
+
 ## Alcance de trabajo previsto
 
 Preparar la publicación de datos para las páginas de cumpleaños y años de servicio del frontend de la intranet, manteniendo la hoja de personal como fuente original y generando las dos hojas de publicación acordadas:
