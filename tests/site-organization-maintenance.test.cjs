@@ -1027,3 +1027,78 @@ test('la solicitud del Gestor invoca el receptor sin una segunda lectura ni firm
   assert.match(requestFunction, /receiver\.sincronizarEstructuraDesdeGlobalParameters\(request\)/);
   assert.doesNotMatch(requestFunction, /listRecordsFromSources|computeDigest|expectedStructureSnapshot|MIRROR_WAIT/);
 });
+
+
+test('subir una estructura un nivel en la jerarquía guarda parent_id e invoca la sincronización', () => {
+  const fixture = makeFixture({
+    syncReceiver: true,
+    estructura_org: [
+      { id: 'ROOT_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano A', order: 1, active: true },
+      { id: 'MID_A', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_A', tipo_estructura_id: 'GERENCIA', name: 'Gerencia A', order: 1, active: true },
+      { id: 'CHILD_A', sede_id: 'SEDE_CENTRAL', parent_id: 'MID_A', tipo_estructura_id: 'UNIDAD_FUNCIONAL', name: 'Unidad A', order: 1, active: true }
+    ]
+  });
+
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const proposed = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.id === 'CHILD_A' ? 'ROOT_A' : item.parent_id,
+    order: item.order === undefined ? '' : item.order
+  }));
+
+  const preview = fixture.call(
+    "previewOrganizationStructureReorganization('SEDE_CENTRAL'," + JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+  assert.equal(preview.records.find(item => item.id === 'CHILD_A').parent_id, 'ROOT_A');
+
+  const result = fixture.call(
+    "reorganizeOrganizationStructure('SEDE_CENTRAL'," + JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 1);
+  assert.equal(fixture.rows.estructura_org.find(item => item.id === 'CHILD_A').parent_id, 'ROOT_A');
+  assert.equal(fixture.writes.length, 1);
+  assert.equal(fixture.writes[0].method, 'updateRecordsByIdBatch');
+  assert.equal(fixture.syncRequests.length, 1);
+  assert.equal(fixture.syncRequests[0].operation, 'REORGANIZE');
+  assert.deepEqual(fixture.syncRequests[0].recordIds, ['CHILD_A']);
+});
+
+test('promover una estructura a nivel superior limpia parent_id e invoca la sincronización', () => {
+  const fixture = makeFixture({
+    syncReceiver: true,
+    estructura_org: [
+      { id: 'ROOT_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Órgano A', order: 1, active: true },
+      { id: 'CHILD_A', sede_id: 'SEDE_CENTRAL', parent_id: 'ROOT_A', tipo_estructura_id: 'GERENCIA', name: 'Gerencia A', order: 1, active: true }
+    ]
+  });
+
+  const editor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const proposed = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.id === 'CHILD_A' ? '' : item.parent_id,
+    order: item.id === 'CHILD_A' ? 2 : item.order
+  }));
+
+  const result = fixture.call(
+    "reorganizeOrganizationStructure('SEDE_CENTRAL'," + JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 1);
+  assert.equal(fixture.rows.estructura_org.find(item => item.id === 'CHILD_A').parent_id, '');
+  assert.equal(fixture.syncRequests.length, 1);
+  assert.equal(fixture.syncRequests[0].operation, 'REORGANIZE');
+  assert.deepEqual(fixture.syncRequests[0].recordIds, ['CHILD_A']);
+});
