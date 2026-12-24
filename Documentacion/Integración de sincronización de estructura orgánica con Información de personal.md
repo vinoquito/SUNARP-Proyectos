@@ -40,23 +40,25 @@ Una reorganización produce una sola solicitud después de `updateRecordsByIdBat
 
 No se solicita sincronización al consultar catálogos, abrir el organizador, generar una vista previa, mover elementos sin guardar, cancelar una edición ni guardar una reorganización sin cambios.
 
-## Verificación del espejo
+## Ejecución de la sincronización
 
-Después de la escritura, el emisor consulta nuevamente `MASTER_DATA.estructura_org` mediante `SUNARPCore.listRecordsFromSources()` y calcula una firma SHA-256 de la instantánea completa.
+Después de que SUNARP Core confirma la escritura en `MASTER_DATA.estructura_org`, el Gestor invoca directamente la biblioteca `INFORMACION_PERSONAL_RECEIVER`.
 
-La firma se calcula sobre los siete campos de la estructura, canonizados y ordenados por `id`:
+El libro **Directorios telefónicos** mantiene sus catálogos, incluida la pestaña `estructura_org`, mediante el mecanismo de réplica existente (`IMPORTRANGE`). El flujo de integración no vuelve a consultar `MASTER_DATA`, no calcula firmas SHA-256, no compara filas ni incorpora esperas o sondeos sobre el espejo.
 
-```text
-id, sede_id, parent_id, tipo_estructura_id, name, order, active
+La función receptora valida `requestId`, origen, sistema emisor, entidad y operación. A continuación ejecuta directamente:
+
+```javascript
+sincronizarDataServidores()
 ```
 
-El receptor abre el libro Directorios telefónicos y compara esa firma con los valores actuales de su pestaña espejo `estructura_org`. Consulta el espejo cada 2 segundos, hasta un máximo de 60 segundos.
+La función existente abre el libro Directorios telefónicos mediante `DATA_SERVIDORES_CONFIG.SPREADSHEET_ID`, lee sus tablas y catálogos disponibles y reconstruye conjuntamente:
 
-Esto permite verificar también cambios que solo alteren `order` o `active`, además de altas, ediciones, eliminaciones y cambios de `parent_id`. La comparación no depende del orden físico de las filas.
+- `data servidores`
+- `data telefonos`
+- `data anexos ambientes`
 
-**Si el espejo no coincide, la función no ejecuta la reconstrucción** y devuelve un error concreto. No publica datos utilizando una jerarquía anterior ni declara éxito anticipadamente.
-
-La fórmula `IMPORTRANGE` continúa siendo el mecanismo de réplica de los catálogos en el libro Directorios telefónicos; no es el disparador de la sincronización. El disparador funcional entre proyectos es la llamada de biblioteca desde el CRUD del Gestor, seguida de la verificación explícita del espejo.
+De esta manera, cada guardado confirmado de `estructura_org` solicita una reconstrucción de las salidas derivadas. No se instala ningún disparador adicional ni se espera a que una comparación del espejo autorice la ejecución.
 
 ## Función receptora y salidas
 
@@ -66,19 +68,7 @@ El Gestor invoca:
 INFORMACION_PERSONAL_RECEIVER.sincronizarEstructuraDesdeGlobalParameters(request)
 ```
 
-El receptor valida `requestId`, origen, sistema emisor, entidad, operación y firma esperada. Cuando confirma que el espejo está actualizado, ejecuta una sola vez:
-
-```javascript
-sincronizarDataServidores()
-```
-
-Esta función reconstruye conjuntamente las tres salidas del proyecto:
-
-- `data servidores`
-- `data telefonos`
-- `data anexos ambientes`
-
-El receptor devuelve `success: true` junto con la firma verificada y el resumen de filas publicadas. Si el espejo no se actualiza dentro del límite de espera o falla la reconstrucción, devuelve un error.
+El receptor ejecuta una sola vez `sincronizarDataServidores()`. Esta función reconstruye conjuntamente las tres salidas derivadas. El receptor devuelve `success: true` junto con el resumen de filas publicadas; si falla la reconstrucción, devuelve el error producido por `sincronizarDataServidores()`.
 
 ## Comportamiento del emisor ante errores
 
@@ -96,7 +86,7 @@ La llamada automática cubre los cambios que se guarden después de instalar est
 Para desplegar los cambios:
 
 1. En `Backend/Información de personal`, ejecutar `clasp push` para publicar el receptor y la apertura explícita del libro.
-2. En `Backend/Gestor de intranet SUNARP`, ejecutar `clasp push` para incorporar la biblioteca receptora y el emisor con firma.
+2. En `Backend/Gestor de intranet SUNARP`, ejecutar `clasp push` para incorporar la biblioteca receptora y la invocación directa desde el emisor.
 3. Ejecutar una vez `sincronizarDataServidores()` en Información de personal para reconstruir el estado actual.
 4. Probar un cambio nuevo en `estructura_org` desde el CRUD y comprobar que el resultado de la operación informa `synchronization.status: COMPLETED`.
 
