@@ -35,7 +35,8 @@
         locales: { siteId: '', typeId: '' },
         estructura_org: { siteId: '' }
       },
-      organizationEditor: null
+      organizationEditor: null,
+      localOrderEditor: null
     };
   });
 
@@ -555,6 +556,11 @@
     const panel = document.getElementById(config.panelId);
     if (!panel || !shared.data) return;
     const entity = state.activeTab;
+    if (entity === 'locales' && state.localOrderEditor) {
+      destroyTable(route);
+      renderLocalOrderOrganizer(route);
+      return;
+    }
     if (entity === 'estructura_org' && state.organizationEditor) {
       destroyTable(route);
       renderStructureOrganizer(route);
@@ -575,6 +581,19 @@
     block.appendChild(el('h2', '', metadata.label));
     block.appendChild(el('p', '', 'Administra el catálogo maestro y conserva sus relaciones institucionales.'));
     heading.appendChild(block);
+    if (entity === 'locales' && metadata.capabilities && metadata.capabilities.canEdit) {
+      const selectedSiteId = state.filters.locales.siteId;
+      const organize = SUNARPUI.createButton({
+        label: 'Organizar locales',
+        variant: 'outline',
+        icon: 'sort',
+        disabled: !selectedSiteId,
+        onClick: function () {
+          openLocalOrderOrganizer(route, selectedSiteId);
+        }
+      });
+      heading.appendChild(organize);
+    }
     if (entity === 'estructura_org' && metadata.capabilities && metadata.capabilities.canEdit) {
       const selectedSiteId = state.filters.estructura_org.siteId;
       const organize = SUNARPUI.createButton({
@@ -1016,6 +1035,252 @@
     }
   }
 
+
+  function orderedLocalSiblings(editor, parentId) {
+    return editor.nodes
+      .filter(item => String(item.parent_id || '') === String(parentId || ''))
+      .slice()
+      .sort((left, right) => {
+        const orderDifference = structureOrderValue(left.order) - structureOrderValue(right.order);
+        if (orderDifference) return orderDifference;
+        return String(left.name || '').localeCompare(String(right.name || ''), 'es', { sensitivity: 'base' });
+      });
+  }
+
+  function localOrderDraftHasChanges(editor) {
+    if (!editor) return false;
+    const original = new Map(editor.original.map(item => [String(item.id), item]));
+    return editor.nodes.some(item => {
+      const before = original.get(String(item.id));
+      return !before ||
+        String(item.parent_id || '') !== String(before.parent_id || '') ||
+        String(item.order === '' ? '' : item.order) !== String(before.order === '' ? '' : before.order);
+    });
+  }
+
+  function renderLocalOrderNode(route, editor, node, host) {
+    const branch = el('div', 'organization-tree-branch');
+    const row = el('div', 'organization-tree-row');
+    const copy = el('div', 'organization-tree-copy');
+    copy.appendChild(el('strong', '', node.name));
+    if (!isActive(node.active)) {
+      copy.appendChild(el('small', 'organization-tree-inactive', 'Inactivo'));
+    }
+
+    const actions = el('div', 'organization-tree-actions');
+    const siblings = orderedLocalSiblings(editor, node.parent_id);
+    const index = siblings.findIndex(item => String(item.id) === String(node.id));
+    actions.appendChild(makeOrganizerButton(
+      '↑',
+      'organization-tree-icon-button',
+      () => moveLocalSibling(route, node.id, -1),
+      index <= 0,
+      'Subir local dentro de su nivel'
+    ));
+    actions.appendChild(makeOrganizerButton(
+      '↓',
+      'organization-tree-icon-button',
+      () => moveLocalSibling(route, node.id, 1),
+      index < 0 || index >= siblings.length - 1,
+      'Bajar local dentro de su nivel'
+    ));
+
+    row.append(copy, actions);
+    branch.appendChild(row);
+
+    if (node.children && node.children.length) {
+      const children = el('div', 'organization-tree-children');
+      node.children.forEach(child => renderLocalOrderNode(route, editor, child, children));
+      branch.appendChild(children);
+    }
+    host.appendChild(branch);
+  }
+
+  function renderLocalOrderOrganizer(route) {
+    const editor = states[route].localOrderEditor;
+    const config = groups[route];
+    const panel = document.getElementById(config.panelId);
+    if (!panel || !editor) return;
+    destroyTable(route);
+    panel.replaceChildren();
+
+    const heading = el('div', 'maintenance-section-heading');
+    const copy = el('div');
+    copy.appendChild(el('h2', '', 'Organizar locales'));
+    copy.appendChild(el('p', '', editor.siteName));
+    heading.appendChild(copy);
+    heading.appendChild(makeOrganizerButton(
+      'Volver al listado',
+      'sunarp-btn sunarp-btn--outline',
+      () => closeLocalOrderOrganizer(route),
+      false
+    ));
+
+    const help = el(
+      'p',
+      'organization-tree-help',
+      'Ordena los locales dentro de su sede. La sangría muestra la relación con el local padre. Solo se modifica el campo order; las dependencias, los tipos y los estados se conservan.'
+    );
+    const treeHost = el('div', 'organization-tree');
+
+    if (editor.error) {
+      treeHost.appendChild(el('p', 'maintenance-error organization-tree-error', editor.error));
+    } else if (editor.roots && editor.roots.length) {
+      editor.roots.forEach(root => renderLocalOrderNode(route, editor, root, treeHost));
+    } else {
+      treeHost.appendChild(el(
+        'p',
+        'maintenance-placeholder',
+        'No hay locales registrados para esta sede.'
+      ));
+    }
+
+    panel.append(heading, help, treeHost);
+
+    const footer = el('div', 'organization-tree-footer');
+    footer.appendChild(el(
+      'span',
+      'access-field-hint',
+      localOrderDraftHasChanges(editor)
+        ? 'Hay cambios pendientes de guardar.'
+        : 'No hay cambios pendientes.'
+    ));
+    footer.appendChild(makeOrganizerButton(
+      'Guardar orden',
+      'sunarp-btn sunarp-btn--primary',
+      () => saveLocalOrderReorganization(route),
+      !localOrderDraftHasChanges(editor) || editor.previewValid !== true || Boolean(editor.loading)
+    ));
+    panel.appendChild(footer);
+  }
+
+  async function openLocalOrderOrganizer(route, siteId) {
+    const panel = document.getElementById(groups[route].panelId);
+    const finish = beginLoading(panel, 'Cargando los locales de la sede...');
+    try {
+      const editor = await rpc('getLocalOrderEditorData', siteId);
+      editor.original = editor.nodes.map(item => ({
+        id: item.id,
+        parent_id: item.parent_id || '',
+        order: item.order === undefined ? '' : item.order
+      }));
+      editor.previewValid = true;
+      editor.loading = false;
+      editor.error = '';
+      states[route].localOrderEditor = editor;
+      renderLocalOrderOrganizer(route);
+    } catch (error) {
+      notify('error', error.message || 'No se pudo abrir el organizador de locales.');
+    } finally {
+      finish();
+    }
+  }
+
+  async function refreshLocalOrderPreview(route) {
+    const editor = states[route].localOrderEditor;
+    if (!editor) return;
+    const panel = document.getElementById(groups[route].panelId);
+    editor.previewValid = false;
+    editor.loading = true;
+    editor.error = '';
+    const finish = beginLoading(panel, 'Validando el orden de los locales...');
+    try {
+      const proposed = editor.nodes.map(item => ({
+        id: item.id,
+        parent_id: item.parent_id || '',
+        order: item.order === undefined ? '' : item.order
+      }));
+      const preview = await rpc(
+        'previewLocalOrderReorganization',
+        editor.siteId,
+        proposed,
+        editor.original
+      );
+      editor.roots = preview.roots;
+      editor.nodes = preview.nodes;
+      editor.records = preview.records;
+      editor.previewValid = true;
+    } catch (error) {
+      editor.error = error.message || 'El orden propuesto no es válido.';
+    } finally {
+      editor.loading = false;
+      finish();
+      renderLocalOrderOrganizer(route);
+    }
+  }
+
+  async function moveLocalSibling(route, localId, direction) {
+    const editor = states[route].localOrderEditor;
+    if (!editor) return;
+    const local = editor.nodes.find(item => String(item.id) === String(localId));
+    if (!local) return;
+    const siblings = orderedLocalSiblings(editor, local.parent_id);
+    const index = siblings.findIndex(item => String(item.id) === String(localId));
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= siblings.length) return;
+    const current = siblings[index];
+    siblings[index] = siblings[target];
+    siblings[target] = current;
+    siblings.forEach((item, siblingIndex) => {
+      item.order = siblingIndex + 1;
+    });
+    await refreshLocalOrderPreview(route);
+  }
+
+  async function closeLocalOrderOrganizer(route) {
+    const editor = states[route].localOrderEditor;
+    if (localOrderDraftHasChanges(editor)) {
+      const confirmed = await SUNARPUI.confirmAction({
+        title: '¿Descartar el nuevo orden?',
+        text: 'Los cambios que no hayas guardado se perderán.',
+        confirmButtonText: 'Sí, volver al listado',
+        cancelButtonText: 'Continuar organizando'
+      });
+      if (!confirmed) return;
+    }
+    states[route].localOrderEditor = null;
+    renderActiveTab(route);
+  }
+
+  async function saveLocalOrderReorganization(route) {
+    const editor = states[route].localOrderEditor;
+    if (!editor || !editor.previewValid || !localOrderDraftHasChanges(editor)) return;
+    const confirmed = await SUNARPUI.confirmAction({
+      title: '¿Guardar el orden de los locales?',
+      text: 'Se actualizará el orden de los locales de ' + editor.siteName + '. Las relaciones padre-hijo se conservarán.',
+      confirmButtonText: 'Sí, guardar',
+      cancelButtonText: 'Cancelar'
+    });
+    if (!confirmed) return;
+
+    const panel = document.getElementById(groups[route].panelId);
+    const finish = beginLoading(panel, 'Guardando el orden de los locales...');
+    try {
+      const proposed = editor.nodes.map(item => ({
+        id: item.id,
+        parent_id: item.parent_id || '',
+        order: item.order === undefined ? '' : item.order
+      }));
+      const result = await rpc(
+        'reorganizeLocalsOrder',
+        editor.siteId,
+        proposed,
+        editor.original
+      );
+      const updatedRecords = new Map((result.records || []).map(item => [String(item.id), item]));
+      shared.data.catalogs.locales = shared.data.catalogs.locales.map(item =>
+        updatedRecords.get(String(item.id)) || item
+      );
+      states[route].localOrderEditor = null;
+      notifyMutationResult(result, 'El orden de los locales se actualizó correctamente.');
+      renderActiveTab(route);
+    } catch (error) {
+      notify('error', error.message || 'No se pudo guardar el orden de los locales.');
+    } finally {
+      finish();
+    }
+  }
+
   function addHint(wrapper, message) {
     wrapper.appendChild(el('small', 'access-field-hint', message));
   }
@@ -1182,7 +1447,9 @@
         min: 1,
         step: 1,
         placeholder: 'Ej. 1',
-        hint: 'Número entero entre los elementos que comparten sede y elemento padre. No se renumera automáticamente.'
+        hint: entity === 'locales'
+          ? 'Número entero dentro del nivel correspondiente. También puedes reordenar los locales en bloque desde Organizar locales.'
+          : 'Número entero entre los elementos que comparten sede y elemento padre. No se renumera automáticamente.'
       });
 
       if (!editing) {

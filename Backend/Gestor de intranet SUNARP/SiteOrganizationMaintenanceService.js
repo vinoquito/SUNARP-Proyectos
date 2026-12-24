@@ -722,6 +722,238 @@ function reorganizeOrganizationStructure(siteId, nodes, expectedOriginal) {
 }
 
 
+
+/**
+ * Comprueba que la lista de locales no haya cambiado mientras el organizador
+ * estuvo abierto. La operación solo modifica order; parent_id forma parte de
+ * la instantánea para impedir que una edición concurrente cambie la jerarquía.
+ */
+function _somAssertLocalOrderSnapshotCurrent_(currentRecords, expectedOriginal) {
+  if (!Array.isArray(expectedOriginal)) {
+    throw new Error('La versión original de los locales no está disponible. Cierra y vuelve a abrir el organizador.');
+  }
+  const expectedById = new Map();
+  expectedOriginal.forEach(function (item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('La versión original de los locales contiene datos no válidos.');
+    }
+    const id = _somText_(item.id);
+    if (!id || expectedById.has(id)) {
+      throw new Error('La versión original contiene identificadores vacíos o duplicados.');
+    }
+    expectedById.set(id, {
+      parent_id: _somText_(item.parent_id),
+      order: _somParseOrder_(item.order)
+    });
+  });
+
+  if (expectedById.size !== currentRecords.length) {
+    throw new Error('Los locales de la sede cambiaron mientras el organizador estaba abierto. Actualiza la vista y vuelve a organizar.');
+  }
+
+  currentRecords.forEach(function (current) {
+    const id = _somText_(current.id);
+    const expected = expectedById.get(id);
+    if (!expected ||
+        expected.parent_id !== _somText_(current.parent_id) ||
+        String(expected.order) !== String(_somParseOrder_(current.order))) {
+      throw new Error('Los locales de la sede cambiaron mientras el organizador estaba abierto. Actualiza la vista y vuelve a organizar.');
+    }
+  });
+}
+
+/**
+ * Construye el árbol completo de locales de una sede mediante SUNARP Core.
+ * Conserva todos los nodos, incluidos los inactivos, y permite modificar
+ * únicamente order: la relación parent_id permanece intacta.
+ */
+function _somBuildLocalOrderSnapshot_(siteId, catalogs, submittedNodes, expectedOriginal) {
+  const identifier = _somText_(siteId);
+  const site = _somFindById_(catalogs.sede || [], identifier);
+  if (!site) throw new Error('Selecciona una sede existente para organizar sus locales.');
+
+  const currentRecords = (catalogs.locales || []).filter(item =>
+    _somText_(item.sede_id) === identifier
+  );
+  let records = currentRecords.map(item => Object.assign({}, item));
+
+  if (submittedNodes !== undefined) {
+    _somAssertLocalOrderSnapshotCurrent_(currentRecords, expectedOriginal);
+    if (!Array.isArray(submittedNodes)) {
+      throw new Error('La propuesta de orden debe ser una lista de locales.');
+    }
+    const submittedById = new Map();
+    submittedNodes.forEach(function (item) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        throw new Error('La propuesta contiene un local no válido.');
+      }
+      const id = _somText_(item.id);
+      if (!id || submittedById.has(id)) {
+        throw new Error('La propuesta contiene identificadores vacíos o duplicados.');
+      }
+      submittedById.set(id, {
+        parent_id: _somText_(item.parent_id),
+        order: _somParseOrder_(item.order)
+      });
+    });
+
+    if (submittedById.size !== currentRecords.length ||
+        currentRecords.some(item => !submittedById.has(_somText_(item.id)))) {
+      throw new Error('Los locales cambiaron o la propuesta no contiene todos los locales de la sede. Actualiza la vista y vuelve a intentarlo.');
+    }
+
+    records = currentRecords.map(function (current) {
+      const proposed = submittedById.get(_somText_(current.id));
+      if (proposed.parent_id !== _somText_(current.parent_id)) {
+        throw new Error('Organizar locales solo permite cambiar el orden. La relación con el local padre no se modifica.');
+      }
+      return Object.assign({}, current, { order: proposed.order });
+    });
+  }
+
+  const hierarchy = SUNARPCore.buildOrganizationHierarchy(records, {
+    includeInactive: true,
+    sites: [site]
+  });
+  const recordsById = new Map(records.map(item => [_somText_(item.id), item]));
+
+  function enrichFlatNode(node) {
+    const record = recordsById.get(_somText_(node.id));
+    return {
+      id: node.id,
+      name: node.name,
+      sede_id: node.sede_id,
+      parent_id: node.parent_id || '',
+      tipo_local_id: record ? record.tipo_local_id : '',
+      active: record ? record.active : false,
+      order: node.order === undefined ? '' : node.order,
+      depth: node.depth,
+      path: node.path
+    };
+  }
+
+  function enrichTreeNode(node) {
+    const enriched = enrichFlatNode(node);
+    enriched.children = (node.children || []).map(enrichTreeNode);
+    return enriched;
+  }
+
+  return {
+    siteId: identifier,
+    siteName: site.name,
+    total: hierarchy.total,
+    roots: hierarchy.roots.map(enrichTreeNode),
+    nodes: hierarchy.nodes.map(enrichFlatNode),
+    records: hierarchy.nodes.map(function (node) {
+      return Object.assign({}, recordsById.get(_somText_(node.id)));
+    })
+  };
+}
+
+/** Apertura del organizador de locales, restringida al permiso efectivo de edición. */
+function getLocalOrderEditorData(siteId) {
+  _somRequirePermission_('EDITAR');
+  return _somBuildLocalOrderSnapshot_(siteId, _somLoadCatalogs_());
+}
+
+/** Valida una propuesta de orden sin modificar el catálogo maestro. */
+function previewLocalOrderReorganization(siteId, nodes, expectedOriginal) {
+  _somRequirePermission_('EDITAR');
+  return _somBuildLocalOrderSnapshot_(
+    siteId,
+    _somLoadCatalogs_(),
+    nodes,
+    expectedOriginal
+  );
+}
+
+/**
+ * Persiste el nuevo orden de todos los locales afectados en un único lote Core.
+ * No modifica parent_id, tipos, estados ni relaciones estructura_local.
+ */
+function reorganizeLocalsOrder(siteId, nodes, expectedOriginal) {
+  const authorization = _somRequirePermission_('EDITAR');
+  const catalogs = _somLoadCatalogs_();
+  const preview = _somBuildLocalOrderSnapshot_(
+    siteId,
+    catalogs,
+    nodes,
+    expectedOriginal
+  );
+  const currentById = new Map(
+    (catalogs.locales || []).map(item => [_somText_(item.id), item])
+  );
+  const changes = [];
+
+  preview.records.forEach(function (record) {
+    const current = currentById.get(_somText_(record.id));
+    if (!current) {
+      throw new Error('Los locales cambiaron durante la reorganización. Actualiza la vista y vuelve a intentarlo.');
+    }
+    const nextOrder = _somParseOrder_(record.order);
+    const currentOrder = _somParseOrder_(current.order);
+    if (String(nextOrder) === String(currentOrder)) return;
+    changes.push({
+      id: record.id,
+      updates: { order: nextOrder }
+    });
+  });
+
+  if (!changes.length) {
+    return {
+      success: true,
+      updated: 0,
+      records: preview.records,
+      message: 'No hay cambios en el orden de los locales.'
+    };
+  }
+
+  const before = changes.map(function (change) {
+    const record = currentById.get(_somText_(change.id));
+    return {
+      id: record.id,
+      parent_id: _somText_(record.parent_id),
+      order: _somParseOrder_(record.order)
+    };
+  });
+  const after = changes.map(function (change) {
+    const record = currentById.get(_somText_(change.id));
+    return {
+      id: change.id,
+      parent_id: _somText_(record.parent_id),
+      order: change.updates.order
+    };
+  });
+  const event = {
+    accion: 'REORGANIZAR_LOCALES',
+    modulo: SITE_ORGANIZATION_MAINTENANCE_CONFIG.moduleCode,
+    tipo_entidad: 'LOCAL',
+    registro_id: preview.siteId,
+    registro_nombre: preview.siteName,
+    detalle: 'Reordenamiento de locales de la sede. Registros modificados: ' + changes.length + '.',
+    datos_antes: before
+  };
+
+  return _accessRunAudited_(authorization.auth, event, function () {
+    const result = SUNARPCore.updateRecordsByIdBatch(
+      _somSource_('locales'),
+      'id',
+      changes
+    );
+    return {
+      value: {
+        success: true,
+        updated: result.updated,
+        ids: result.ids,
+        records: preview.records,
+        message: 'Se actualizó el orden de los locales de ' + preview.siteName +
+          '. Registros actualizados: ' + result.updated + '.'
+      },
+      auditAfter: after
+    };
+  });
+}
+
 function _somFindSitePrefix_(siteId, catalogs) {
   const site = _somFindById_(catalogs.sede || [], siteId);
   const id = _somText_(siteId).toUpperCase();

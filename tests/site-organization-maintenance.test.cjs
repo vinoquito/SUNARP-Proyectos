@@ -192,7 +192,7 @@ function makeFixture(options) {
     updateRecordsByIdBatch(source, idField, changes) {
       const sheet = source.sheetName;
       assert.equal(source.spreadsheetId, 'MASTER_DATA_TEST', 'La reorganización debe usar la fuente maestra.');
-      assert.equal(sheet, 'estructura_org', 'El lote solo puede actualizar estructura_org.');
+      assert.ok(sheet === 'estructura_org' || sheet === 'locales', 'El lote solo puede reorganizar estructura_org o locales.');
       const matched = changes.map(change => {
         const record = rows[sheet].find(item => String(item[idField]) === String(change.id));
         assert.ok(record, 'Todos los registros del lote deben existir antes de escribir.');
@@ -1022,6 +1022,203 @@ test('rechaza propuestas con una instantánea anterior desactualizada', () => {
   assert.equal(fixture.writes[0].method, 'updateRecord');
 });
 
+
+
+test('el organizador de locales construye el árbol de una sede e incluye locales inactivos', () => {
+  const fixture = makeFixture({
+    locales: [
+      { id: 'ROOT_B', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio B', parent_id: '', order: 2, active: true },
+      { id: 'ROOT_A', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio A', parent_id: '', order: 1, active: true },
+      { id: 'CHILD_B', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'OFICINA_REGISTRAL', name: 'Anexo B', parent_id: 'ROOT_A', order: 2, active: true },
+      { id: 'CHILD_A', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'OFICINA_REGISTRAL', name: 'Anexo A', parent_id: 'ROOT_A', order: 1, active: false },
+      { id: 'ZR_ROOT', sede_id: 'ZR_I', tipo_local_id: 'SEDE_ZONAL', name: 'Local zonal', parent_id: '', order: 1, active: true }
+    ]
+  });
+  const editor = fixture.call("getLocalOrderEditorData('SEDE_CENTRAL')");
+
+  assert.equal(editor.siteName, 'Sede Central');
+  assert.equal(editor.roots.map(item => item.id).join('|'), 'ROOT_A|ROOT_B');
+  assert.equal(editor.roots[0].children.map(item => item.id).join('|'), 'CHILD_A|CHILD_B');
+  assert.equal(editor.nodes.length, 4);
+  assert.equal(editor.nodes.some(item => item.id === 'ZR_ROOT'), false);
+  assert.equal(editor.nodes.find(item => item.id === 'CHILD_A').active, false);
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('reordena locales de una sede en un único lote y conserva padres, tipos, estados y relaciones', () => {
+  const fixture = makeFixture({
+    locales: [
+      { id: 'LOCAL_A', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio A', parent_id: '', order: 1, active: true },
+      { id: 'LOCAL_B', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'EDIFICIO_ADMINISTRATIVO', name: 'Edificio B', parent_id: '', order: 2, active: true },
+      { id: 'LOCAL_CHILD', sede_id: 'SEDE_CENTRAL', tipo_local_id: 'OFICINA_REGISTRAL', name: 'Anexo A', parent_id: 'LOCAL_A', order: 1, active: false }
+    ],
+    estructura_org: [
+      { id: 'ORG_A', sede_id: 'SEDE_CENTRAL', parent_id: '', tipo_estructura_id: 'ORGANO', name: 'Unidad A', order: 1, active: true }
+    ],
+    estructura_local: [
+      { id: 'LINK_A', estructura_id: 'ORG_A', local_id: 'LOCAL_A', referencia: '', active: true },
+      { id: 'LINK_B', estructura_id: 'ORG_A', local_id: 'LOCAL_B', referencia: '', active: true }
+    ]
+  });
+  const editor = fixture.call("getLocalOrderEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const proposed = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.id === 'LOCAL_A' ? 2 : item.id === 'LOCAL_B' ? 1 : item.order
+  }));
+
+  const preview = fixture.call(
+    "previewLocalOrderReorganization('SEDE_CENTRAL'," +
+      JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+  assert.equal(preview.roots.map(item => item.id).join('|'), 'LOCAL_B|LOCAL_A');
+
+  const result = fixture.call(
+    "reorganizeLocalsOrder('SEDE_CENTRAL'," +
+      JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+  );
+
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 2);
+  assert.equal(fixture.rows.locales.find(item => item.id === 'LOCAL_A').order, 2);
+  assert.equal(fixture.rows.locales.find(item => item.id === 'LOCAL_B').order, 1);
+  assert.equal(fixture.rows.locales.find(item => item.id === 'LOCAL_CHILD').order, 1);
+  assert.equal(fixture.rows.locales.find(item => item.id === 'LOCAL_CHILD').parent_id, 'LOCAL_A');
+  assert.equal(fixture.rows.locales.find(item => item.id === 'LOCAL_CHILD').active, false);
+  assert.equal(fixture.rows.locales.find(item => item.id === 'LOCAL_B').tipo_local_id, 'EDIFICIO_ADMINISTRATIVO');
+  assert.equal(fixture.writes.length, 1);
+  assert.equal(fixture.writes[0].method, 'updateRecordsByIdBatch');
+  assert.equal(fixture.writes[0].sheet, 'locales');
+  assert.equal(fixture.writes[0].changes.length, 2);
+  assert.ok(fixture.writes[0].changes.every(item =>
+    Object.keys(item.updates).join('|') === 'order'
+  ));
+  assert.equal(fixture.audit.at(-1).accion, 'REORGANIZAR_LOCALES');
+  assert.equal(fixture.audit.at(-1).tipo_entidad, 'LOCAL');
+  assert.equal(fixture.audit.at(-1).resultado, 'OK');
+  assert.equal(fixture.syncRequests.length, 0);
+
+  const structureEditor = fixture.call("getOrganizationStructureEditorData('SEDE_CENTRAL')");
+  assert.equal(
+    structureEditor.locationGroups.map(item => item.localId).join('|'),
+    'LOCAL_B|LOCAL_A',
+    'La vista de estructura orgánica debe respetar el nuevo orden persistido de locales.'
+  );
+});
+
+test('rechaza propuestas de orden de locales incompletas o que intenten cambiar parent_id', () => {
+  const fixture = makeFixture();
+  const editor = fixture.call("getLocalOrderEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const changedParent = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.id === 'SC_PARDO' ? 'SC_PRIMAVERA' : item.parent_id,
+    order: item.order
+  }));
+
+  assert.throws(
+    () => fixture.call(
+      "previewLocalOrderReorganization('SEDE_CENTRAL'," +
+        JSON.stringify(changedParent) + "," + JSON.stringify(original) + ")"
+    ),
+    /solo permite cambiar el orden/
+  );
+  assert.throws(
+    () => fixture.call(
+      "reorganizeLocalsOrder('SEDE_CENTRAL'," +
+        JSON.stringify(original.slice(1)) + "," + JSON.stringify(original) + ")"
+    ),
+    /no contiene todos los locales/
+  );
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('rechaza guardar el orden cuando los locales cambiaron después de abrir el organizador', () => {
+  const fixture = makeFixture();
+  const editor = fixture.call("getLocalOrderEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const proposed = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.id === 'SC_PRIMAVERA' ? 2 : item.order
+  }));
+  fixture.call(
+    "SUNARPCore.updateRecord({spreadsheetId:'MASTER_DATA_TEST',sheetName:'locales'}," +
+      "'id','SC_PRIMAVERA',{order:9})"
+  );
+
+  assert.throws(
+    () => fixture.call(
+      "reorganizeLocalsOrder('SEDE_CENTRAL'," +
+        JSON.stringify(proposed) + "," + JSON.stringify(original) + ")"
+    ),
+    /cambiaron mientras el organizador estaba abierto/
+  );
+  assert.equal(fixture.writes.length, 1);
+  assert.equal(fixture.writes[0].method, 'updateRecord');
+});
+
+test('el organizador de locales y su escritura batch requieren permiso efectivo de edición', () => {
+  const fixture = makeFixture({
+    allowedPermissions: ['MANTENIMIENTOS_VER', 'MANTENIMIENTOS_CREAR']
+  });
+  assert.throws(
+    () => fixture.call("getLocalOrderEditorData('SEDE_CENTRAL')"),
+    /Permiso denegado/
+  );
+  assert.throws(
+    () => fixture.call("previewLocalOrderReorganization('SEDE_CENTRAL',[])"),
+    /Permiso denegado/
+  );
+  assert.throws(
+    () => fixture.call("reorganizeLocalsOrder('SEDE_CENTRAL',[])"),
+    /Permiso denegado/
+  );
+  assert.equal(fixture.writes.length, 0);
+});
+
+test('no escribe un lote cuando el orden de los locales permanece igual', () => {
+  const fixture = makeFixture();
+  const editor = fixture.call("getLocalOrderEditorData('SEDE_CENTRAL')");
+  const original = editor.nodes.map(item => ({
+    id: item.id,
+    parent_id: item.parent_id || '',
+    order: item.order === undefined ? '' : item.order
+  }));
+  const result = fixture.call(
+    "reorganizeLocalsOrder('SEDE_CENTRAL'," +
+      JSON.stringify(original) + "," + JSON.stringify(original) + ")"
+  );
+  assert.equal(result.success, true);
+  assert.equal(result.updated, 0);
+  assert.equal(fixture.writes.length, 0);
+  assert.equal(fixture.audit.length, 0);
+});
+
+test('la interfaz incluye el organizador de locales independiente y su flujo de guardado', () => {
+  assert.match(uiSource, /label: 'Organizar locales'/);
+  assert.match(uiSource, /getLocalOrderEditorData/);
+  assert.match(uiSource, /previewLocalOrderReorganization/);
+  assert.match(uiSource, /reorganizeLocalsOrder/);
+  assert.match(uiSource, /renderLocalOrderOrganizer/);
+  assert.match(uiSource, /moveLocalSibling/);
+  assert.match(uiSource, /localOrderDraftHasChanges/);
+  assert.match(uiSource, /Solo se modifica el campo order/);
+  assert.match(uiSource, /localOrderEditor: null/);
+});
 
 test('la solicitud del Gestor invoca el receptor sin una segunda lectura ni firma de estructura_org', () => {
   assert.doesNotMatch(serviceSource, /_somBuildExpectedStructureOrgSnapshot_|expectedStructureSnapshot|computeDigest/);
