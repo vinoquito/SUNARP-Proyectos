@@ -1,16 +1,32 @@
 # Integración de cambios de estructura orgánica con Información de personal
 
-## Origen de la solicitud
+## Proyectos y dependencias reales
 
-La solicitud se genera exclusivamente desde el servicio del Gestor que escribe en `MASTER_DATA.estructura_org`. No se origina en Información de personal ni en una fórmula `IMPORTRANGE`.
+**Emisor:** `Backend/Gestor de intranet SUNARP/`, rama `feat/directorio-personas-datos-asignaciones`.
 
-El servicio emisor es:
+**Receptor:** `Backend/Información de personal/Código.js`, rama `feat/backend-informacion-personal`.
 
-- `Backend/Gestor de intranet SUNARP/SiteOrganizationMaintenanceService.js`
+El proyecto receptor tiene este Script ID, tomado de su `.clasp.json`:
+
+```text
+1D40Ire9lkpkvHHR6O3QQ3uBYUb6DS-NbDigldgXGpUkbRoLBeDCzzjnk
+```
+
+El Gestor lo declara en `appsscript.json` como la biblioteca `INFORMACION_PERSONAL_RECEIVER`, versión `0` y modo de desarrollo, siguiendo el patrón de la biblioteca `AGENTE_SUNARP_RECEIVER`.
+
+El proyecto de Información de personal está vinculado al libro **Directorios telefónicos**. Su ID es el mismo que la fuente `DIRECTORY` declarada en `Backend/Gestor de intranet SUNARP/AppConfig.js`:
+
+```text
+1voZ8scqmrhy06J18cS1_rCPrxQADRXUq49x8Owxbg6E
+```
+
+La función receptora abre expresamente ese libro con `SpreadsheetApp.openById()`. No depende del contexto `getActiveSpreadsheet()` del proyecto que realiza la llamada.
+
+## Origen y momento de la solicitud
+
+La solicitud se genera exclusivamente desde el servicio del Gestor que escribe en `MASTER_DATA.estructura_org`. No se origina en Información de personal ni en eventos de la fórmula `IMPORTRANGE`.
 
 La solicitud se realiza únicamente después de que SUNARP Core confirma la escritura maestra.
-
-## Operaciones que generan una solicitud
 
 | Operación del CRUD | Acción enviada |
 |---|---|
@@ -20,56 +36,49 @@ La solicitud se realiza únicamente después de que SUNARP Core confirma la escr
 | Eliminar estructura orgánica | `DELETE` |
 | Guardar una reorganización con cambios | `REORGANIZE` |
 
-La reorganización produce una sola solicitud después del lote `updateRecordsByIdBatch`, sin importar cuántos registros hayan cambiado.
+Una reorganización produce una sola solicitud después de `updateRecordsByIdBatch`, independientemente del número de filas modificadas.
 
-No se solicita sincronización al consultar catálogos, abrir el organizador, generar una vista previa, mover elementos todavía no guardados, cancelar una edición ni guardar una reorganización sin cambios.
+No se solicita sincronización al consultar catálogos, abrir el organizador, generar una vista previa, mover elementos sin guardar, cancelar una edición ni guardar una reorganización sin cambios.
 
-## Contrato del receptor
+## Verificación del espejo
 
-El proyecto de Información de personal debe exponer una función pública de biblioteca con esta firma:
+Después de la escritura, el emisor consulta nuevamente `MASTER_DATA.estructura_org` mediante `SUNARPCore.listRecordsFromSources()` y calcula una firma SHA-256 de la instantánea completa.
 
-```javascript
-sincronizarEstructuraDesdeGlobalParameters(request)
+La firma se calcula sobre los siete campos de la estructura, canonizados y ordenados por `id`:
+
+```text
+id, sede_id, parent_id, tipo_estructura_id, name, order, active
 ```
 
-La llamada se realiza desde el servidor del Gestor mediante la dependencia:
+El receptor abre el libro Directorios telefónicos y compara esa firma con los valores actuales de su pestaña espejo `estructura_org`. Consulta el espejo cada 2 segundos, hasta un máximo de 60 segundos.
+
+Esto permite verificar también cambios que solo alteren `order` o `active`, además de altas, ediciones, eliminaciones y cambios de `parent_id`. La comparación no depende del orden físico de las filas.
+
+**Si el espejo no coincide, la función no ejecuta la reconstrucción** y devuelve un error concreto. No publica datos utilizando una jerarquía anterior ni declara éxito anticipadamente.
+
+La fórmula `IMPORTRANGE` continúa siendo el mecanismo de réplica de los catálogos en el libro Directorios telefónicos; no es el disparador de la sincronización. El disparador funcional entre proyectos es la llamada de biblioteca desde el CRUD del Gestor, seguida de la verificación explícita del espejo.
+
+## Función receptora y salidas
+
+El Gestor invoca:
 
 ```javascript
 INFORMACION_PERSONAL_RECEIVER.sincronizarEstructuraDesdeGlobalParameters(request)
 ```
 
-El objeto `request` contiene:
-
-- `requestId`: identificador único de la solicitud.
-- `origin`: `GLOBAL_PARAMETERS`.
-- `source`: `GESTOR_INTRANET_MANTENIMIENTOS`.
-- `entity`: `estructura_org`.
-- `operation`: una de las acciones de la tabla anterior.
-- `siteId`: sede afectada, cuando corresponde.
-- `recordIds`: identificadores de los registros afectados.
-- `records`: valores esperados después de crear/editar/activar/desactivar, valores anteriores para eliminar o pares `id`, `parent_id`, `order` para reorganizar.
-
-El receptor debe validar el origen, la entidad, la operación y los identificadores permitidos. No debe aceptar solicitudes del navegador ni exponer directamente `sincronizarDataServidores()`.
-
-## Responsabilidades del receptor
-
-Antes de reconstruir las salidas, el proyecto de Información de personal debe comprobar que su hoja espejo de `estructura_org` ya refleja los valores esperados en la solicitud. Para una eliminación, debe comprobar que el identificador ya no exista; para una reorganización, debe verificar todos los pares `parent_id` y `order` del lote.
-
-La comprobación debe leer el espejo y comparar valores; no debe usar el evento de actualización de `IMPORTRANGE` como disparador. Si el espejo todavía no coincide, el receptor debe reintentar de forma acotada y devolver un resultado no exitoso si no logra confirmar la actualización.
-
-Solo después de validar el espejo, el receptor invoca una vez:
+El receptor valida `requestId`, origen, sistema emisor, entidad, operación y firma esperada. Cuando confirma que el espejo está actualizado, ejecuta una sola vez:
 
 ```javascript
 sincronizarDataServidores()
 ```
 
-Para confirmar la finalización debe devolver, como mínimo:
+Esta función reconstruye conjuntamente las tres salidas del proyecto:
 
-```javascript
-{ success: true, message: '...' }
-```
+- `data servidores`
+- `data telefonos`
+- `data anexos ambientes`
 
-Si el proceso falla o el espejo no está actualizado, debe devolver `{ success: false, message: '...' }` o lanzar un error. No debe informar éxito anticipadamente.
+El receptor devuelve `success: true` junto con la firma verificada y el resumen de filas publicadas. Si el espejo no se actualiza dentro del límite de espera o falla la reconstrucción, devuelve un error.
 
 ## Comportamiento del emisor ante errores
 
@@ -80,8 +89,17 @@ El guardado en `Global parameters` y la sincronización son dos resultados disti
 - El Gestor devuelve `success: true` para la escritura e incluye `synchronization.success: false` y el detalle del fallo.
 - La interfaz informa que el cambio quedó guardado, pero que la sincronización está pendiente o falló. No comunica que el guardado principal se revirtió.
 
-## Dependencia externa pendiente
+## Sincronización inicial y despliegue
 
-El repositorio contiene el emisor y sus pruebas, pero no contiene el proyecto Apps Script de Información de personal ni su identificador de biblioteca. Por ello, la dependencia `INFORMACION_PERSONAL_RECEIVER` y la función receptora todavía deben incorporarse al proyecto destino y registrarse en el manifiesto del Gestor. Hasta entonces, el emisor devuelve el estado `NOT_CONFIGURED`; no simula una sincronización completada.
+La llamada automática cubre los cambios que se guarden después de instalar esta integración. Para incorporar al directorio los cambios que ya existían, después de subir el código del proyecto Información de personal se debe ejecutar **una vez** `sincronizarDataServidores()` manualmente desde ese proyecto.
 
-Antes de habilitar la integración se debe revisar el código del proyecto destino, en particular `sincronizarDataServidores()`, la ubicación/estructura de la hoja espejo y el contrato de las otras dos salidas derivadas.
+Para desplegar los cambios:
+
+1. En `Backend/Información de personal`, ejecutar `clasp push` para publicar el receptor y la apertura explícita del libro.
+2. En `Backend/Gestor de intranet SUNARP`, ejecutar `clasp push` para incorporar la biblioteca receptora y el emisor con firma.
+3. Ejecutar una vez `sincronizarDataServidores()` en Información de personal para reconstruir el estado actual.
+4. Probar un cambio nuevo en `estructura_org` desde el CRUD y comprobar que el resultado de la operación informa `synchronization.status: COMPLETED`.
+
+La cuenta con la que se ejecuta el Web App del Gestor debe tener acceso de edición al libro Directorios telefónicos para que la biblioteca pueda publicar las tres salidas.
+
+No se requiere instalar disparadores para esta integración entre proyectos.
