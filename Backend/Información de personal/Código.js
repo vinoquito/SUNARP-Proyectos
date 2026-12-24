@@ -1884,11 +1884,21 @@ function instalarDisparadoresDataServidores() {
 function _firmaEstructuraOrgDataServidores_(registros) {
   const ids = new Set();
   const filas = (registros || []).map(registro => {
+    const estado = textoDataServidores_(
+      obtenerCampoDataServidores_(registro, 'active')
+    ).toUpperCase();
+    const activo = ['TRUE', '1', 'SI', 'SÍ', 'YES'].includes(estado)
+      ? 'TRUE'
+      : 'FALSE';
+
     const fila = [
       textoDataServidores_(obtenerCampoDataServidores_(registro, 'id')),
-      textoDataServidores_(obtenerCampoDataServidores_(registro, 'name')),
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'sede_id')),
       textoDataServidores_(obtenerCampoDataServidores_(registro, 'parent_id')),
-      textoDataServidores_(obtenerCampoDataServidores_(registro, 'sede_id'))
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'tipo_estructura_id')),
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'name')),
+      textoDataServidores_(obtenerCampoDataServidores_(registro, 'order')),
+      activo
     ];
 
     if (!fila[0]) {
@@ -1938,7 +1948,7 @@ function _esperarEspejoEstructuraOrgDataServidores_(ss, esperado) {
     try {
       const registros = leerRegistrosDataServidores_(
         hoja,
-        ['id', 'name', 'parent_id', 'sede_id']
+        ['id', 'sede_id', 'parent_id', 'tipo_estructura_id', 'name', 'order', 'active']
       );
       observado = _firmaEstructuraOrgDataServidores_(registros);
 
