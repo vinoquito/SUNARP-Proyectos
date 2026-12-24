@@ -919,6 +919,11 @@ test('la reorganización permite mover nodos y reordenar hermanos en un solo lot
   assert.equal(fixture.syncRequests[0].operation, 'REORGANIZE');
   assert.equal(fixture.syncRequests[0].siteId, 'SEDE_CENTRAL');
   assert.deepEqual(fixture.syncRequests[0].recordIds.sort(), ['CHILD_A', 'ROOT_A', 'ROOT_B']);
+  assert.equal(fixture.syncRequests[0].records.length, 3);
+  assert.equal(
+    fixture.syncRequests[0].records.find(item => item.id === 'CHILD_A').parent_id,
+    'ROOT_B'
+  );
 });
 
 test('el organizador rechaza ciclos, referencias de otra sede y propuestas incompletas antes de escribir', () => {
