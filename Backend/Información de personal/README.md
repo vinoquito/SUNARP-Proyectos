@@ -26,7 +26,7 @@ La función pública de integración es:
 sincronizarEstructuraDesdeGlobalParameters(request)
 ```
 
-El Gestor la invoca después de confirmar un cambio en `MASTER_DATA.estructura_org`. El receptor verifica que la pestaña espejo `estructura_org` del libro Directorios telefónicos refleje la instantánea maestra y, solo entonces, ejecuta `sincronizarDataServidores()`.
+El Gestor la invoca directamente después de confirmar un cambio en `MASTER_DATA.estructura_org`. El receptor ejecuta `sincronizarDataServidores()`, que abre el libro Directorios telefónicos por su ID y reconstruye las salidas a partir de sus tablas y catálogos disponibles, incluida la pestaña `estructura_org` mantenida mediante `IMPORTRANGE`. No calcula firmas ni espera o sondea el espejo.
 
 La sincronización abre el libro por el ID configurado en `DATA_SERVIDORES_CONFIG.SPREADSHEET_ID`; no depende de `getActiveSpreadsheet()` al ejecutarse como biblioteca.
 
