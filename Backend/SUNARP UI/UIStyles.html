@@ -222,13 +222,56 @@
   .sunarp-topbar-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 0;
     min-width: 0;
   }
 
+  .sunarp-topbar-brand {
+    flex: 0 1 auto;
+  }
+
   .sunarp-topbar-brand strong {
+    min-width: 0;
     overflow: hidden;
     font-size: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sunarp-sidebar-toggle-button {
+    display: inline-grid;
+  }
+
+  .sunarp-user-profile {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    min-width: 0;
+    max-width: min(42vw, 420px);
+    margin-left: auto;
+    line-height: 1.25;
+    text-align: right;
+  }
+
+  .sunarp-user-name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-ink);
+    font-size: 13px;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .sunarp-user-role {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--ui-muted);
+    font-size: 11px;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -579,8 +622,8 @@
   }
 
   .sunarp-datatable-control input,
-  .sunarp-datatable-control select,
-  .sunarp-datatable-page-size select {
+  .sunarp-datatable-control select:not(.sunarp-select),
+  .sunarp-datatable-page-size select:not(.sunarp-select) {
     width: 100%;
     min-width: 0;
     min-height: 38px;
@@ -593,8 +636,8 @@
   }
 
   .sunarp-datatable-control input:focus,
-  .sunarp-datatable-control select:focus,
-  .sunarp-datatable-page-size select:focus {
+  .sunarp-datatable-control select:not(.sunarp-select):focus,
+  .sunarp-datatable-page-size select:not(.sunarp-select):focus {
     outline: 2px solid var(--ui-focus);
     outline-offset: 1px;
     border-color: #9ABF67;
@@ -666,7 +709,105 @@
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 14px;
-    padding-top: 16px;
+    padding: 0 0 14px;
+  }
+
+  .sunarp-datatable-footer-left {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  .sunarp-datatable-pagination-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-top: 12px;
+  }
+
+  .sunarp-datatable-pagination-footer .sunarp-datatable-pagination {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .sunarp-datatable-export {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ui-muted);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .sunarp-datatable-export select {
+    min-width: 165px;
+    min-height: 34px;
+  }
+
+  .sunarp-datatable-clear-filters {
+    align-self: flex-end;
+    min-height: 38px;
+    white-space: nowrap;
+  }
+
+  .sunarp-record-details-list {
+    display: grid;
+    grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.6fr);
+    margin: 0;
+    gap: 0;
+  }
+
+  .sunarp-record-details-list dt,
+  .sunarp-record-details-list dd {
+    margin: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--ui-border);
+    overflow-wrap: anywhere;
+  }
+
+  .sunarp-record-details-list dt {
+    color: var(--ui-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .sunarp-record-details-list dd {
+    color: var(--ui-ink);
+    font-size: 13px;
+  }
+
+  @media (max-width: 520px) {
+    .sunarp-datatable-footer-left {
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sunarp-datatable-pagination-footer,
+    .sunarp-datatable-pagination-footer .sunarp-datatable-pagination {
+      justify-content: flex-start;
+    }
+
+    .sunarp-datatable-export {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .sunarp-record-details-list {
+      grid-template-columns: 1fr;
+    }
+
+    .sunarp-record-details-list dt {
+      padding-bottom: 2px;
+      border-bottom: 0;
+    }
+
+    .sunarp-record-details-list dd {
+      padding-top: 4px;
+    }
   }
 
   .sunarp-datatable-summary {
@@ -696,7 +837,9 @@
     width: auto;
     min-width: 65px;
     min-height: 32px;
-    padding: 0 7px;
+    padding: 4px 27px 4px 8px;
+    background-position: right 6px center;
+    background-size: 14px;
   }
 
   .sunarp-datatable-page-info {
@@ -714,6 +857,30 @@
   .sunarp-datatable-pagination .sunarp-btn:disabled {
     opacity: .4;
     cursor: not-allowed;
+  }
+
+  /* ============================================================
+   CONTRACCIÓN DEL MENÚ LATERAL EN ESCRITORIO
+============================================================ */
+
+  @media (min-width: 768px) {
+    .sunarp-sidebar {
+      transition: transform .2s ease, visibility 0s linear;
+    }
+
+    .sunarp-shell.is-sidebar-collapsed .sunarp-sidebar {
+      visibility: hidden;
+      transform: translateX(-100%);
+      transition: transform .2s ease, visibility 0s linear .2s;
+    }
+
+    .sunarp-main {
+      transition: margin-left .2s ease;
+    }
+
+    .sunarp-shell.is-sidebar-collapsed .sunarp-main {
+      margin-left: 0;
+    }
   }
 
   /* ============================================================
@@ -776,15 +943,39 @@
 
     .sunarp-topbar {
       left: 0;
-      padding: 0 14px;
+      gap: 8px;
+      padding: 0 10px;
     }
 
     .sunarp-mobile-menu-button {
       display: inline-grid !important;
+      flex: 0 0 36px;
+    }
+
+    .sunarp-sidebar-toggle-button {
+      display: none !important;
+    }
+
+    .sunarp-topbar-brand {
+      flex: 1 1 auto;
+      gap: 6px;
     }
 
     .sunarp-topbar-brand strong {
       font-size: 13px;
+    }
+
+    .sunarp-user-profile {
+      flex: 0 1 38%;
+      max-width: 38%;
+    }
+
+    .sunarp-user-name {
+      font-size: 11px;
+    }
+
+    .sunarp-user-role {
+      font-size: 10px;
     }
 
     .sunarp-main {
@@ -1036,6 +1227,11 @@
       visibility .22s ease;
   }
 
+  .sunarp-loader.is-translucent {
+    background: rgba(255, 255, 255, 0.58);
+    backdrop-filter: blur(1.5px);
+  }
+
   .sunarp-loader[hidden] {
     display: none !important;
   }
@@ -1092,6 +1288,54 @@
     .sunarp-loader {
       transition: none;
     }
+  }
+
+
+  /* ============================================================
+   LOADER LOCALIZADO PARA SECCIONES Y FORMULARIOS
+============================================================ */
+
+  .sunarp-section-loading-host {
+    position: relative !important;
+    min-height: 76px;
+  }
+
+  .sunarp-section-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 76px;
+    padding: 14px;
+    border-radius: inherit;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(1px);
+  }
+
+  .sunarp-section-loader-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  .sunarp-section-loader .sunarp-loader-spinner {
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    border-width: 3px;
+  }
+
+  .sunarp-section-loader-message {
+    margin: 0;
+    color: var(--ui-muted);
+    font-size: 12px;
+    line-height: 1.4;
   }
 
 
@@ -1339,7 +1583,7 @@
   }
 
   .sunarp-form-field input,
-  .sunarp-form-field select {
+  .sunarp-form-field select:not(.sunarp-select) {
     width: 100%;
     min-width: 0;
     min-height: 40px;
@@ -1351,7 +1595,7 @@
   }
 
   .sunarp-form-field input:focus,
-  .sunarp-form-field select:focus {
+  .sunarp-form-field select:not(.sunarp-select):focus {
     outline: 2px solid var(--ui-focus);
     outline-offset: 1px;
     border-color: #9ABF67;
@@ -1496,6 +1740,19 @@
     margin-bottom: 3px;
     font-size: 14px;
     font-weight: 600;
+  }
+
+  .sunarp-alert-details {
+    display: grid;
+    gap: 2px;
+    margin: 5px 0 6px;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .sunarp-alert-detail:first-child {
+    font-size: 13px;
+    font-weight: 700;
   }
 
   .sunarp-alert-message {
@@ -1791,7 +2048,8 @@
     font-weight: 700;
   }
 
-  .access-control {
+  input.access-control,
+  textarea.access-control {
     width: 100%;
     min-height: 40px;
     padding: 9px 11px;
@@ -1802,7 +2060,8 @@
     outline: none;
   }
 
-  .access-control:focus {
+  input.access-control:focus,
+  textarea.access-control:focus {
     border-color: var(--sunarp-turquoise);
     box-shadow: 0 0 0 3px rgb(0 165 165 / 12%);
   }

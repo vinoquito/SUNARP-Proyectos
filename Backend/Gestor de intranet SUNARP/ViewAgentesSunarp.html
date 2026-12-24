@@ -1,0 +1,27 @@
+<section data-app-view="agentes-sunarp" hidden>
+  <div class="directory-page">
+    <article class="sunarp-card">
+      <div class="sunarp-filter-bar">
+        <div class="sunarp-filter" id="agentsSunarpSedeFilterField">
+          <label for="agentsSunarpSedeFilter">Sede</label>
+          <select id="agentsSunarpSedeFilter" class="sunarp-select">
+            <option value="">Selecciona una sede</option>
+          </select>
+        </div>
+      </div>
+      <p id="agentsSunarpScopeNotice" class="access-field-hint" role="status" hidden></p>
+      <div id="agentsSunarpTable" aria-live="polite"></div>
+    </article>
+  </div>
+</section>
+
+<style>
+  .agents-sunarp-ubigeo {
+    display: inline-block;
+    min-width: 150px;
+    color: var(--ui-ink);
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: normal;
+  }
+</style>

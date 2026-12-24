@@ -1,0 +1,301 @@
+<style>
+  .maintenance-card {
+    padding: 22px;
+  }
+
+  .maintenance-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 0 0 16px;
+  }
+
+  .maintenance-section-heading h2 {
+    margin: 0;
+    color: var(--ui-ink);
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .maintenance-section-heading p {
+    margin: 4px 0 0;
+    color: var(--ui-muted);
+    font-size: 12px;
+  }
+
+  .maintenance-table-host {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .maintenance-error,
+  .maintenance-placeholder {
+    margin: 0;
+    padding: 14px;
+    border: 1px solid var(--ui-border);
+    border-radius: 6px;
+    background: var(--ui-background);
+    color: var(--ui-muted);
+    font-size: 13px;
+  }
+
+  .maintenance-error {
+    border-color: #f0c4bd;
+    background: var(--ui-red-soft);
+    color: #a82b1a;
+  }
+
+  .maintenance-card .sunarp-form-field > span {
+    color: var(--ui-ink);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .maintenance-card .access-field-hint {
+    color: var(--ui-muted);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .maintenance-status-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+
+  .maintenance-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    max-width: 900px;
+    margin: 0 0 16px;
+  }
+
+  .organization-tree-help {
+    margin: 0 0 18px;
+    color: var(--ui-muted);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  .organization-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    margin-top: 14px;
+  }
+
+  .organization-location-group {
+    padding: 14px 0 16px;
+    border-bottom: 1px solid var(--ui-border);
+  }
+
+  .organization-location-group:first-child {
+    padding-top: 0;
+  }
+
+  .organization-location-title {
+    margin: 0 0 8px;
+    color: var(--ui-ink);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-location-tree,
+  .organization-tree-branch {
+    min-width: 0;
+  }
+
+  .organization-tree-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 32px;
+    padding: 3px 0;
+  }
+
+  .organization-tree-copy {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .organization-tree-copy strong {
+    color: var(--ui-ink);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
+  .organization-tree-inactive {
+    color: var(--ui-muted);
+    font-size: 10px;
+  }
+
+  .organization-tree-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .organization-tree-move {
+    padding: 3px 7px;
+    border: 0;
+    background: transparent;
+    color: var(--ui-muted);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .organization-tree-move:hover {
+    color: var(--ui-ink);
+    text-decoration: underline;
+  }
+
+  .organization-tree-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 25px;
+    height: 25px;
+    padding: 0;
+    border: 1px solid var(--ui-border);
+    border-radius: 5px;
+    background: var(--ui-surface);
+    color: var(--ui-muted);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .organization-tree-icon-button:hover:not(:disabled) {
+    color: var(--ui-ink);
+    background: var(--ui-surface);
+  }
+
+  .organization-tree-icon-button:disabled {
+    opacity: .35;
+    cursor: not-allowed;
+  }
+
+  .organization-tree-parent {
+    min-width: 240px;
+    margin: 0;
+  }
+
+  .organization-tree-apply,
+  .organization-tree-cancel {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .organization-tree-children {
+    margin: 1px 0 1px 17px;
+    padding-left: 16px;
+    border-left: 1px solid var(--ui-border);
+  }
+
+  .organization-tree-error {
+    margin-bottom: 12px;
+  }
+
+  .organization-tree-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--ui-border);
+  }
+
+  @media (max-width: 767.98px) {
+    .maintenance-card {
+      padding: 16px;
+    }
+
+    .maintenance-section-heading {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .organization-tree-row {
+      align-items: flex-start;
+    }
+
+    .organization-tree-actions {
+      gap: 2px;
+    }
+
+    .organization-tree-parent {
+      min-width: 180px;
+    }
+
+    .organization-tree-children {
+      margin-left: 9px;
+      padding-left: 10px;
+    }
+  }
+</style>
+
+<section data-app-view="ubicacion-geografica" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div id="geographicMaintenanceTabs"></div>
+    <div id="geographicMaintenancePanel" aria-live="polite"></div>
+  </div>
+</section>
+
+<section data-app-view="sedes-locales" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div id="maintenanceSedesTabs"></div>
+    <div id="maintenanceSedesPanel" class="maintenance-placeholder" aria-live="polite"></div>
+  </div>
+</section>
+
+<section data-app-view="organizacion-institucional" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div id="maintenanceOrganizacionTabs"></div>
+    <div id="maintenanceOrganizacionPanel" class="maintenance-placeholder" aria-live="polite"></div>
+  </div>
+</section>
+
+<section data-app-view="datos-personal" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div id="maintenancePersonalTabs"></div>
+    <div id="maintenancePersonalPanel" class="maintenance-placeholder" aria-live="polite"></div>
+  </div>
+</section>
+
+<section data-app-view="directorio-telefonico" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div id="maintenanceTelefonicoTabs"></div>
+    <div id="maintenanceTelefonicoPanel" class="maintenance-placeholder" aria-live="polite"></div>
+  </div>
+</section>
+
+
+<section data-app-view="seguridad" hidden>
+  <div class="sunarp-card maintenance-card">
+    <div id="maintenanceSecurityTabs"></div>
+    <div id="maintenanceSecurityPanel" aria-live="polite"></div>
+  </div>
+</section>
