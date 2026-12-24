@@ -105,57 +105,6 @@ function _somSource_(sheetName, sourceKey) {
 }
 
 /**
- * Obtiene una instantánea fresca de MASTER_DATA.estructura_org después de
- * confirmar la escritura. La firma incluye los campos que consume Información
- * de personal y se calcula con el mismo orden/canonización que el receptor.
- */
-function _somBuildExpectedStructureOrgSnapshot_() {
-  const result = SUNARPCore.listRecordsFromSources([{
-    key: 'estructura_org',
-    source: _somSource_('estructura_org'),
-    requiredHeaders: SITE_ORGANIZATION_MAINTENANCE_CONFIG.headers.estructura_org,
-    valueMode: 'display'
-  }]);
-
-  const records = _somNormalizeRecords_(
-    'estructura_org',
-    result && Array.isArray(result.estructura_org) ? result.estructura_org : []
-  );
-
-  const ids = new Set();
-  const rows = records.map(function (record) {
-    const row = [
-      _somText_(record.id),
-      _somText_(record.sede_id),
-      _somText_(record.parent_id),
-      _somText_(record.tipo_estructura_id),
-      _somText_(record.name),
-      _somText_(record.order),
-      record.active === true ? 'TRUE' : 'FALSE'
-    ];
-    if (!row[0]) throw new Error('MASTER_DATA.estructura_org contiene un registro sin ID.');
-    if (ids.has(row[0])) throw new Error('MASTER_DATA.estructura_org contiene el ID duplicado "' + row[0] + '".');
-    ids.add(row[0]);
-    return row;
-  });
-
-  rows.sort(function (left, right) {
-    return left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0;
-  });
-
-  const digest = Utilities.computeDigest(
-    Utilities.DigestAlgorithm.SHA_256,
-    JSON.stringify(rows),
-    Utilities.Charset.UTF_8
-  );
-
-  return {
-    recordCount: rows.length,
-    sha256: Utilities.base64Encode(digest)
-  };
-}
-
-/**
  * Solicita la reconstrucción de las salidas derivadas de Información de
  * personal después de que estructura_org ya fue persistida en MASTER_DATA.
  *
@@ -200,11 +149,6 @@ function _somRequestInformationPersonalSync_(operation, details) {
         message: 'No está configurada la conexión con el proyecto Información de personal (biblioteca INFORMACION_PERSONAL_RECEIVER).'
       };
     }
-
-    // La firma se calcula después de la escritura maestra, con una lectura
-    // nueva de Core. El receptor espera hasta que DIRECTORY.estructura_org
-    // (espejo IMPORTRANGE) coincida antes de reconstruir las salidas.
-    request.expectedStructureSnapshot = _somBuildExpectedStructureOrgSnapshot_();
 
     const response = receiver.sincronizarEstructuraDesdeGlobalParameters(request);
     if (!response || response.success !== true) {
