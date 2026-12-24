@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const crypto = require('node:crypto');
 
 const root = path.join(__dirname, '..');
 const serviceSource = fs.readFileSync(
@@ -39,6 +40,10 @@ const contractSource = fs.readFileSync(
   path.join(root, 'Documentacion/Contrato de datos - Global parameters.md'),
   'utf8'
 );
+const appScriptManifest = JSON.parse(fs.readFileSync(
+  path.join(root, 'Backend/Gestor de intranet SUNARP/appsscript.json'),
+  'utf8'
+));
 
 function makeFixture(options) {
   options = options || {};
@@ -221,7 +226,17 @@ function makeFixture(options) {
 
   const sandbox = {
     console,
-    Utilities: { getUuid: () => 'SYNC_TEST_' + (++syncRequestNumber) },
+    Utilities: {
+      getUuid: () => 'SYNC_TEST_' + (++syncRequestNumber),
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' },
+      computeDigest(_algorithm, value) {
+        return Array.from(crypto.createHash('sha256').update(String(value), 'utf8').digest());
+      },
+      base64Encode(bytes) {
+        return Buffer.from(bytes.map(value => value < 0 ? value + 256 : value)).toString('base64');
+      }
+    },
     INFORMACION_PERSONAL_RECEIVER: syncReceiver,
     SUNARPCore: core,
     getIntranetDataSource(sourceKey, sheetName, headerRow) {
@@ -283,6 +298,19 @@ function makeFixture(options) {
     }
   };
 }
+
+test('registra la biblioteca real de Información de personal en el manifiesto del Gestor', () => {
+  const receiver = appScriptManifest.dependencies.libraries.find(
+    library => library.userSymbol === 'INFORMACION_PERSONAL_RECEIVER'
+  );
+  assert.ok(receiver, 'El Gestor debe declarar la biblioteca receptora.');
+  assert.equal(
+    receiver.libraryId,
+    '1D40Ire9lkpkvHHR6O3QQ3uBYUb6DS-NbDigldgXGpUkbRoLBeDCzzjnk'
+  );
+  assert.equal(receiver.version, '0');
+  assert.equal(receiver.developmentMode, true);
+});
 
 test('carga los cinco catálogos y estructura_local en un solo lote cacheado de Core', () => {
   const fixture = makeFixture();
@@ -408,6 +436,17 @@ test('crea sedes y tipos sin columnas inventadas, y crea locales y estructuras a
   assert.equal(fixture.syncRequests[0].entity, 'estructura_org');
   assert.equal(fixture.syncRequests[0].operation, 'CREATE');
   assert.deepEqual(fixture.syncRequests[0].recordIds, ['SC_UF_ADMINISTRACION']);
+  assert.equal(
+    fixture.syncRequests[0].expectedStructureSnapshot.recordCount,
+    fixture.rows.estructura_org.length
+  );
+  const expectedRows = fixture.rows.estructura_org
+    .map(record => [record.id, record.name, record.parent_id || '', record.sede_id])
+    .sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0);
+  assert.equal(
+    fixture.syncRequests[0].expectedStructureSnapshot.sha256,
+    crypto.createHash('sha256').update(JSON.stringify(expectedRows), 'utf8').digest('base64')
+  );
 });
 
 test('rechaza identificadores manuales que no correspondan al generador del servidor', () => {
