@@ -97,7 +97,7 @@ test('el punto de entrada no calcula firmas, no consulta el espejo ni espera', (
   const end = source.indexOf('\n}', start) + 2;
   const receiver = source.slice(start, end);
 
-  assert.match(receiver, /const resumen = sincronizarDataServidores\(\)/);
+  assert.match(receiver, /const resumen = sincronizarDataServidores\(\{/);
   assert.doesNotMatch(receiver, /expectedStructureSnapshot|_esperarEspejo|_firmaEstructura|Utilities\.sleep|SpreadsheetApp\.openById/);
   assert.doesNotMatch(source, /MIRROR_WAIT_TIMEOUT_MS|MIRROR_POLL_INTERVAL_MS|_esperarEspejoEstructuraOrgDataServidores_|_firmaEstructuraOrgDataServidores_/);
 });
